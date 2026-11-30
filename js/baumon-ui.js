@@ -302,7 +302,8 @@ export function renderMonPlan(app) {
     return `<button type="button" class="g-bue ${due ? "due" : ""} ${b.abgemeldetAm ? "done" : ""} ${von < days[0] ? "cut-l" : ""} ${bis > days[20] ? "cut-r" : ""}" data-bid="${h(b.id)}" style="grid-column:${2 + s0} / ${3 + e0};grid-row:${gridRow};--c:${color}" title="${h(M.buehneText(b))} · ${h(M.baustelleLabel(b))} · ${h(vermieterName(b.vermieterId))} · Mietbeginn ${h(M.shortDate(von))} · Mietende ${b.bis ? h(M.shortDate(b.bis)) : "fehlt"}${h(mfTxt)}${due ? " – abmelden!" : ""}">${mf}${editable() && !b.abgemeldetAm && von >= days[0] ? '<span class="g-h l" data-h="start" aria-hidden="true"></span>' : ""}${due ? '<span class="bue-dot" title="abmelden!"></span>' : ""}<span class="g-bue-t">${h(vermieterName(b.vermieterId))}${b.abgemeldetAm ? " · abgemeldet" : ""}</span>${editable() && !b.abgemeldetAm && b.bis && b.bis <= days[20] ? '<span class="g-h r" data-h="end" aria-hidden="true"></span>' : ""}</button>`;
   }
   // Kopf: Wochen + Tage
-  let head = `<div class="g-corner">Trupp</div>`;
+  const unRow = zoom === "personal"; // eigene schmale Zeile: Anzahl nicht eingeteilter Personen je Tag
+  let head = `<div class="g-corner" ${unRow ? 'style="grid-row:1 / span 3"' : ""}>Trupp</div>`;
   for (let w = 0; w < 3; w++) {
     const d0 = days[w * 7];
     const cur = M.mondayOf(t) === d0;
@@ -312,14 +313,15 @@ export function renderMonPlan(app) {
     const we = ["Sa", "So"].includes(M.wdName(d));
     const hol = M.holiday(d);
     const fer = schoolHoliday(d);
-    const fr = zoom === "personal" && !we && !hol ? freiePersonen(d) : [];
-    head += `<div class="g-day ${we ? "we" : ""} ${hol ? "hol" : ""} ${fer ? "fer" : ""} ${d === t ? "today" : ""}" data-day="${d}" style="grid-column:${2 + i}" ${hol || fer ? `title="${h([hol, fer ? fer + " (Schulferien BW)" : ""].filter(Boolean).join(" · "))}"` : ""}>${M.wdName(d)}<b>${Number(d.slice(8))}</b><i class="g-hol">${hol ? h(HOL_SHORT[hol] || hol) : "&nbsp;"}</i>${fr.length ? `<button type="button" class="g-unass" data-uday="${d}" title="${fr.length} nicht eingeteilt: ${h(fr.map((p) => p.name).join(", "))}">${fr.length}</button>` : ""}</div>`;
+    const fr = unRow && !we && !hol ? freiePersonen(d) : [];
+    head += `<div class="g-day ${we ? "we" : ""} ${hol ? "hol" : ""} ${fer ? "fer" : ""} ${d === t ? "today" : ""}" data-day="${d}" style="grid-column:${2 + i}" ${hol || fer ? `title="${h([hol, fer ? fer + " (Schulferien BW)" : ""].filter(Boolean).join(" · "))}"` : ""}>${M.wdName(d)}<b>${Number(d.slice(8))}</b><i class="g-hol">${hol ? h(HOL_SHORT[hol] || hol) : "&nbsp;"}</i></div>`;
+    if (unRow) head += `<div class="g-unrow ${we ? "we" : ""}" style="grid-column:${2 + i};grid-row:3">${fr.length ? `<button type="button" class="g-unass" data-uday="${d}" title="${fr.length} nicht eingeteilt: ${h(fr.map((p) => p.name).join(", "))}">${fr.length}</button>` : ""}</div>`;
   });
   g.insertAdjacentHTML("beforeend", head);
 
   // Zeilenhöhen: Trupp-Zeilen fest, Trennzeile (Maler) schmal
-  g.style.gridTemplateRows = "auto auto " + rows.map((r) => (r.sep ? "30px" : r.orphan ? "44px" : ["var(--rowh)", ...(r.subs || []).map(() => "var(--subh)")].join(" "))).join(" ");
-  let gridRow = 3;
+  g.style.gridTemplateRows = (unRow ? "auto auto auto " : "auto auto ") + rows.map((r) => (r.sep ? "30px" : r.orphan ? "44px" : ["var(--rowh)", ...(r.subs || []).map(() => "var(--subh)")].join(" "))).join(" ");
+  let gridRow = unRow ? 4 : 3;
   for (const r of rows) {
     if (r.sep) {
       g.insertAdjacentHTML("beforeend", `<div class="g-sep" style="grid-row:${gridRow}"><span>${h(r.sep)}${r.add ? ` <button type="button" class="g-sep-add" id="abwAdd">+ Abwesenheit</button>` : ""}</span></div>`);
