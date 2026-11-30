@@ -14,9 +14,9 @@ const RED = [202, 50, 45], DARK = [40, 40, 38], GRAY = [71, 70, 66], MUTED = [12
 // gleiche Farben wie in der App (index.html, .gantt.kon)
 export const KON_COLORS = {
   stahl0: [214, 213, 209], stahl1: [184, 182, 176], roh0: [236, 192, 186], roh1: [214, 149, 141],
-  urlaub: [169, 212, 180], krank: [243, 166, 50], ausgleich: [211, 232, 184], schule: [245, 230, 160], schulung: [196, 170, 232], feiertag: [185, 220, 239], frei: [191, 224, 238],
+  urlaub: [169, 212, 180], krank: [243, 166, 50], ausgleich: [211, 232, 184], schule: [245, 230, 160], schulung: [196, 170, 232], feiertag: [185, 220, 239], frei: [226, 219, 203],
 };
-const LABEL = { urlaub: "Urlaub", krank: "Krank", ausgleich: "Ausgleich", schule: "Schule", schulung: "Schulung", feiertag: "Feiertag", frei: "frei" };
+const LABEL = { urlaub: "Urlaub", krank: "Krank", ausgleich: "Ausgleich", schule: "Schule", schulung: "Schulung", feiertag: "Feiertag", frei: "Teilzeit (frei)" };
 const SHORT = { urlaub: "U", krank: "K", ausgleich: "A", schule: "S", schulung: "S", feiertag: "FT", frei: "T" };
 
 export async function buildKonPdf({ start: from, weeks = 5 }) {
@@ -73,7 +73,8 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
     return 70;
   }
 
-  const NAME_W = 120;
+  font("bold", 8.5);
+  const NAME_W = Math.max(60, Math.min(120, Math.ceil(Math.max(0, ...K.sortedKonstrukteure().map((k) => pdf.getTextWidth(pdfSafe(k.name))))) + 12));
   const gx = ML + NAME_W, gw = W - ML - gx, cw = gw / days.length;
   const colX = (i) => gx + i * cw;
   const L1 = 14, L2 = 11, ROW = L1 + L2;
@@ -128,7 +129,7 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
     }
     // Name + Kennzeichen
     font("bold", 8.5, DARK);
-    pdf.text(fit(k.name + (k.azubi ? "  A" : "") + (k.teilzeit ? "  T" : ""), NAME_W - 8), ML, y + ROW / 2 + 3);
+    pdf.text(fit(k.name, NAME_W - 8), ML, y + ROW / 2 + 3);
     // Balken
     const zs = K.list("zuteilungen").filter((z) => z.kId === k.id).sort((a, b) => a.von.localeCompare(b.von) || a.id.localeCompare(b.id));
     zs.forEach((z, idx) => {
@@ -144,15 +145,25 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
       }
       if (!segs.length) segs.push([s, e]);
       const lbl = [z.bvNumber, z.baustelle].filter(Boolean).join(" ") + (z.text ? " · " + z.text : "");
+      let rest = lbl;
       segs.forEach(([a, b], si) => {
         const x0 = colX(a) + 1, x1 = colX(b + 1) - 1;
         if (art) { fill(KON_COLORS[art + (idx % 2)]); pdf.rect(x0, y + 1.5, x1 - x0, ROW - 3, "F"); }
         else { fill([255, 255, 255]); draw([150, 148, 143]); pdf.setLineWidth(0.7); pdf.rect(x0, y + 1.5, x1 - x0, ROW - 3, "FD"); }
         font("bold", 7.5, DARK);
-        const t = a === b ? (z.bvNumber ? z.bvNumber.slice(-3) : lbl.slice(0, 3)) : (si ? "…" : "") + lbl;
-        let f = fit(t, x1 - x0 - 6);
-        if (si < segs.length - 1 && a !== b && !f.endsWith("…")) f = fit(t + "…", x1 - x0 - 6);
-        pdf.text(f, x0 + 3, y + 10.5);
+        // nur ein Stück: wie bisher; unterbrochen: Text läuft fortlaufend weiter („21075 Bö…“ | S | „…hme, Ort“)
+        if (segs.length === 1) {
+          pdf.text(fit(a === b ? (z.bvNumber ? z.bvNumber.slice(-3) : lbl.slice(0, 3)) : lbl, x1 - x0 - 6), x0 + 3, y + 10.5);
+          return;
+        }
+        const avail = x1 - x0 - 6, one = a === b;
+        const pre = si && !one ? "…" : "";
+        if (si === segs.length - 1) { if (rest) pdf.text(fit(pre + rest, avail), x0 + 3, y + 10.5); return; }
+        const post = one ? "" : "…";
+        let n = rest.length;
+        while (n > 0 && pdf.getTextWidth(pdfSafe(pre + rest.slice(0, n) + post)) > avail) n--;
+        if (n) pdf.text(pre + rest.slice(0, n) + (n < rest.length ? post : ""), x0 + 3, y + 10.5);
+        rest = rest.slice(n).replace(/^\s+/, "");
       });
       font("bold", 7, DARK);
       for (let i = s; i <= e; i++) {
@@ -194,11 +205,10 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
     lx += 18 + pdf.getTextWidth(t) + 14;
   };
   leg([255, 255, 255], "Platzhalter", true);
-  leg(KON_COLORS.stahl0, "Stahlbau"); leg(KON_COLORS.roh0, "Rohbau");
-  for (const t of ["urlaub", "krank", "ausgleich", "schule", "schulung", "frei", "feiertag"]) leg(KON_COLORS[t], `${SHORT[t]} ${t === "frei" ? "frei (Teilzeit)" : LABEL[t]}`);
-  y += 13;
-  font("normal", 7.5, GRAY);
-  pdf.text(`Stahlbau: ${K.STAHL.map((c) => `${c} ${K.CODE_NAMES[c]}`).join(" · ")}     Rohbau: ${K.ROH.map((c) => `${c} ${K.CODE_NAMES[c]}`).join(" · ")}     A = Azubi · T = Teilzeit`, ML, y);
+  for (const t of ["urlaub", "krank", "ausgleich", "schule", "schulung", "frei", "feiertag"]) leg(KON_COLORS[t], `${SHORT[t]} ${LABEL[t]}`);
+  const codes = (cs) => cs.map((c) => `${c} ${K.CODE_NAMES[c]}`).join(" · ");
+  y += 13; lx = ML; leg(KON_COLORS.stahl0, `Stahlbau: ${codes(["M", "U", "V", "D", "A", "W"])}`);
+  y += 13; lx = ML; leg(KON_COLORS.roh0, `Rohbau: ${codes(["F", "S", "B"])}`);
 
   /* ---------- Fußzeile ---------- */
   const total = pdf.getNumberOfPages();
