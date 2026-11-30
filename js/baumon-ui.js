@@ -7,7 +7,7 @@ import * as M from "./baumon.js";
 import { S } from "./store.js";
 import { escapeHtml as h, toast } from "./util.js";
 import { buildPlanPdf } from "./baumon-pdf.js";
-import { HOL_SHORT } from "./plan-core.js";
+import { HOL_SHORT, schoolHoliday } from "./plan-core.js";
 
 let U = null; // Hilfsfunktionen aus app.js: el, $, $$, go, render, schedule, account, projects
 export function initMonUI(helpers) { U = helpers; }
@@ -281,7 +281,8 @@ export function renderMonPlan(app) {
   days.forEach((d, i) => {
     const we = ["Sa", "So"].includes(M.wdName(d));
     const hol = M.holiday(d);
-    head += `<div class="g-day ${we ? "we" : ""} ${hol ? "hol" : ""} ${d === t ? "today" : ""}" data-day="${d}" style="grid-column:${2 + i}" ${hol ? `title="${h(hol)}"` : ""}>${M.wdName(d)}<b>${Number(d.slice(8))}</b><i class="g-hol">${hol ? h(HOL_SHORT[hol] || hol) : "&nbsp;"}</i></div>`;
+    const fer = schoolHoliday(d);
+    head += `<div class="g-day ${we ? "we" : ""} ${hol ? "hol" : ""} ${fer ? "fer" : ""} ${d === t ? "today" : ""}" data-day="${d}" style="grid-column:${2 + i}" ${hol || fer ? `title="${h([hol, fer ? fer + " (Schulferien BW)" : ""].filter(Boolean).join(" · "))}"` : ""}>${M.wdName(d)}<b>${Number(d.slice(8))}</b><i class="g-hol">${hol ? h(HOL_SHORT[hol] || hol) : "&nbsp;"}</i></div>`;
   });
   g.insertAdjacentHTML("beforeend", head);
 

@@ -6,7 +6,7 @@
    der Ton wechselt von BV zu BV. Abwesenheiten liegen farbig über beiden Zeilen.
 ========================================================= */
 import * as K from "./baukon.js";
-import { addDays, mondayOf, isoWeek, wdName, shortDate, longDate, holiday, parseDay, HOL_SHORT } from "./plan-core.js";
+import { addDays, mondayOf, isoWeek, wdName, shortDate, longDate, holiday, parseDay, HOL_SHORT, schoolHoliday } from "./plan-core.js";
 import { escapeHtml as h, toast } from "./util.js";
 import { modal, siteField } from "./baumon-ui.js";
 import { buildKonPdf } from "./baukon-pdf.js";
@@ -16,7 +16,7 @@ export function initKonUI(helpers) { U = helpers; }
 
 const editable = () => K.canEdit();
 const changed = () => { keepScroll(); U.schedule(); U.render(); };
-const WEEKS = 5; // Standard: 5 Wochen
+const WEEKS = 7; // Standard: 7 Wochen
 let weekOffset = 0;
 let keep = null; // Scrollposition nach Änderungen behalten
 function keepScroll() { const sc = document.querySelector(".kon-plan-card .g-scroll"); keep = { x: sc ? sc.scrollLeft : 0, y: window.scrollY }; }
@@ -164,7 +164,8 @@ export function renderKonPlan(app) {
   }
   days.forEach((d, i) => {
     const hol = holiday(d);
-    html += `<div class="g-day ${i % 5 === 0 ? "wk" : ""} ${hol ? "hol" : ""} ${d === t ? "today" : ""}" data-day="${d}" style="grid-column:${2 + i};grid-row:3" ${hol ? `title="${h(hol)}"` : ""}>${wdName(d)}<b>${Number(d.slice(8))}</b><i class="g-hol">${hol ? h(HOL_SHORT[hol] || hol) : "&nbsp;"}</i></div>`;
+    const fer = schoolHoliday(d);
+    html += `<div class="g-day ${i % 5 === 0 ? "wk" : ""} ${hol ? "hol" : ""} ${fer ? "fer" : ""} ${d === t ? "today" : ""}" data-day="${d}" style="grid-column:${2 + i};grid-row:3" ${hol || fer ? `title="${h([hol, fer ? fer + " (Schulferien BW)" : ""].filter(Boolean).join(" · "))}"` : ""}>${wdName(d)}<b>${Number(d.slice(8))}</b><i class="g-hol">${hol ? h(HOL_SHORT[hol] || hol) : "&nbsp;"}</i></div>`;
   });
   g.style.gridTemplateRows = "auto auto auto " + people.map(() => "var(--k1) var(--k2)").join(" ");
   const col = (d, dir) => { // Spalte eines Tages (Wochenende -> nächster/vorheriger Werktag)
@@ -485,7 +486,7 @@ function enableDrag(g, days) {
         kind: hd ? hd.dataset.h : "move", s: days.indexOf(ab.dataset.day), e: days.indexOf(ab.dataset.end) };
       st.c0 = colAt(ev.clientX);
       if (st.touch) st.timer = setTimeout(() => { if (st && !st.active) begin(ev); }, 350);
-      else if (hd) begin(ev);
+      // Maus: auch an den Griffen erst ab 4 px Bewegung ziehen – ein Klick öffnet den Eintrag
       return;
     }
     const bg = !bar && !code && ev.target.closest(".k-bg");
@@ -510,7 +511,7 @@ function enableDrag(g, days) {
     st.c0 = colAt(ev.clientX);
     st.a = st.b = st.c0;
     if (st.touch) st.timer = setTimeout(() => { if (st && !st.active) begin(ev); }, 350);
-    else if (hd) begin(ev);
+    // Maus: auch an den Griffen erst ab 4 px Bewegung ziehen – ein Klick öffnet den Eintrag
   });
   g.addEventListener("pointermove", move);
   g.addEventListener("pointerup", end);

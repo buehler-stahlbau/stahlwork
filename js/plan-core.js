@@ -83,6 +83,30 @@ export function holidaysBW(y) {
 export function holiday(day) { return holidaysBW(Number(day.slice(0, 4)))[day] || ""; }
 
 
+/* ---------- Schulferien Baden-Württemberg ----------
+   Nur zur Orientierung (dann kommen eher Urlaubsanträge): in der Planung wird die Tageszeile leicht hinterlegt.
+   Termine aus öffentlichen Ferienkalendern – mit „?“ markierte Angaben weichen je Quelle ab, bitte bei Bedarf
+   mit dem Kultusministerium abgleichen und hier anpassen. Faschingsferien (Woche um Rosenmontag) werden berechnet. */
+const FERIEN_BW = [
+  ["2025-10-27", "2025-10-31", "Herbstferien"], ["2025-12-22", "2026-01-05", "Weihnachtsferien"],
+  ["2026-03-30", "2026-04-11", "Osterferien"], ["2026-05-26", "2026-06-05", "Pfingstferien"], ["2026-07-30", "2026-09-12", "Sommerferien"],
+  ["2026-10-26", "2026-10-30", "Herbstferien"], ["2026-12-23", "2027-01-09", "Weihnachtsferien"],
+  ["2027-03-30", "2027-04-03", "Osterferien"], ["2027-05-18", "2027-05-29", "Pfingstferien"], ["2027-07-29", "2027-09-11", "Sommerferien"],
+  ["2027-11-02", "2027-11-06", "Herbstferien"], ["2027-12-23", "2028-01-08", "Weihnachtsferien"],
+  ["2028-04-18", "2028-04-22", "Osterferien"], /* ? teils 13.04.–22.04. */ ["2028-06-06", "2028-06-17", "Pfingstferien"], ["2028-07-27", "2028-09-09", "Sommerferien"],
+  ["2028-10-30", "2028-11-03", "Herbstferien"], /* ? */ ["2028-12-23", "2029-01-05", "Weihnachtsferien"], /* ? */
+  ["2029-03-26", "2029-04-07", "Osterferien"], /* ? */ ["2029-05-22", "2029-06-01", "Pfingstferien"], /* ? */ ["2029-07-26", "2029-09-08", "Sommerferien"],
+  ["2029-10-29", "2029-11-02", "Herbstferien"], /* ? */
+];
+export function schoolHoliday(day) {
+  const y = Number(day.slice(0, 4));
+  // Faschingsferien: Woche des Rosenmontags (Mo–Fr; Rosenmontag = Ostersonntag − 48 Tage)
+  const rm = addDays(easter(y), -48);
+  if (day >= rm && day <= addDays(rm, 4)) return "Faschingsferien";
+  for (const [v, b, n] of FERIEN_BW) if (day >= v && day <= b) return n;
+  return "";
+}
+
 // Kurzformen der Feiertage für die schmale Tagesspalte
 export const HOL_SHORT = { "Heilige Drei Könige": "Hl. 3 Kön.", "Ostermontag": "Ostermo.", "Tag der Arbeit": "1. Mai", "Christi Himmelfahrt": "Himmelf.",
   "Pfingstmontag": "Pfingstmo.", "Fronleichnam": "Fronleichn.", "Tag der Deutschen Einheit": "Dt. Einheit", "Allerheiligen": "Allerheil.",
