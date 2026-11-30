@@ -2177,11 +2177,14 @@ async function renderPdfPages(blob, container) {
   const doc = await lib.getDocument({ data, isEvalSupported: false }).promise;
   container.innerHTML = "";
   const dpr = Math.min(3, window.devicePixelRatio || 1);
-  const cssW = Math.min(container.clientWidth - 16, 900);
+  const maxW = container.clientWidth - 16;
   for (let n = 1; n <= doc.numPages; n++) {
     if (!container.isConnected || $("#pdfModal").style.display === "none") return;
     const page = await doc.getPage(n);
     const base = page.getViewport({ scale: 1 });
+    // Hochformat: höchstens 900 px breit; Querformat (Planung, Einteilung): so groß, dass die Seite ganz ins Fenster passt
+    const fitH = (container.clientHeight - 16) * (base.width / base.height);
+    const cssW = Math.round(base.width > base.height ? Math.min(maxW, Math.max(900, fitH)) : Math.min(maxW, 900));
     const scale = (cssW / base.width) * dpr;
     const vp = page.getViewport({ scale });
     const canvas = document.createElement("canvas");
