@@ -187,11 +187,27 @@ export function renderKonPlan(app) {
       if (s < 0 || e < s) continue;
       const tc = toneCls(z, tones.get(z.id) || 0);
       const cutL = z.von < days[0], cutR = z.bis > days[last];
-      const one = e === s; // nur ein Tag breit: kurz die letzten 3 Ziffern der BV-Nummer (wie in BauMon)
-      const label = one ? `<span class="g-num">${h(z.bvNumber ? z.bvNumber.slice(-3) : (z.baustelle || "?").slice(0, 3))}</span>` : `<span class="g-num">${h(z.bvNumber)}</span> ${h(z.baustelle || "")}`;
-      html += `<button type="button" class="k-bar ${tc} ${one ? "one" : ""} ${s % 5 === 0 ? "wk" : ""} ${cutL ? "cut-l" : ""} ${cutR ? "cut-r" : ""} ${flashBv && z.bvNumber === flashBv ? "flash-bar" : ""}" data-zid="${h(z.id)}" style="grid-column:${2 + s} / ${3 + e};grid-row:${r}"
-        title="${h(K.bvLabel(z))}${z.text ? " · " + h(z.text) : ""}: ${h(longDate(z.von))} – ${h(longDate(z.bis))}">${editable() && !cutL ? '<span class="g-h l" data-h="start" aria-hidden="true"></span>' : ""}<span class="k-bar-t">${z.bvNumber || one ? label : h(z.baustelle || "Bauvorhaben")}${z.text && !one ? ` <small>· ${h(z.text)}</small>` : ""}</span>${editable() && !cutR ? '<span class="g-h r" data-h="end" aria-hidden="true"></span>' : ""}</button>`;
+      // an freien Tagen (Abwesenheit, Schule, Feiertag, Teilzeit-frei) wird der Balken unterbrochen:
+      // „26083 Dürr…“ | frei | „…26083 Dürr“
+      const segs = [];
       for (let i = s; i <= e; i++) {
+        if (K.dayInfo(k, days[i])) continue;
+        const L = segs[segs.length - 1];
+        if (L && L[1] === i - 1) L[1] = i; else segs.push([i, i]);
+      }
+      if (!segs.length) segs.push([s, e]);
+      const short3 = `<span class="g-num">${h(z.bvNumber ? z.bvNumber.slice(-3) : (z.baustelle || "?").slice(0, 3))}</span>`;
+      const full = z.bvNumber ? `<span class="g-num">${h(z.bvNumber)}</span> ${h(z.baustelle || "")}` : h(z.baustelle || "Bauvorhaben");
+      segs.forEach(([a, b], si) => {
+        const first = si === 0, lastSeg = si === segs.length - 1;
+        const one = a === b; // nur ein Tag breit: kurz die letzten 3 Ziffern der BV-Nummer (wie in BauMon)
+        const cl = first && cutL, cr = lastSeg && cutR;
+        const txt = one ? short3 : `${first ? "" : "…"}${full}${z.text ? ` <small>· ${h(z.text)}</small>` : ""}${lastSeg ? "" : "…"}`;
+        html += `<button type="button" class="k-bar ${tc} ${one ? "one" : ""} ${a % 5 === 0 ? "wk" : ""} ${cl ? "cut-l" : ""} ${cr ? "cut-r" : ""} ${flashBv && z.bvNumber === flashBv ? "flash-bar" : ""}" data-zid="${h(z.id)}" data-s="${s}" data-e="${e}" style="grid-column:${2 + a} / ${3 + b};grid-row:${r}"
+          title="${h(K.bvLabel(z))}${z.text ? " · " + h(z.text) : ""}: ${h(longDate(z.von))} – ${h(longDate(z.bis))}">${editable() && first && !cl ? '<span class="g-h l" data-h="start" aria-hidden="true"></span>' : ""}<span class="k-bar-t">${txt}</span>${editable() && lastSeg && !cr ? '<span class="g-h r" data-h="end" aria-hidden="true"></span>' : ""}</button>`;
+      });
+      for (let i = s; i <= e; i++) {
+        if (!segs.some(([a, b]) => i >= a && i <= b)) continue;
         const d = days[i], c = (z.codes || {})[d] || "";
         html += `<div class="k-code ${tc} ${i % 5 === 0 ? "wk" : ""}" data-zid="${h(z.id)}" data-day="${d}" style="grid-column:${2 + i};grid-row:${r + 1}" title="${c ? h(c + " – " + K.CODE_NAMES[c]) : "Kürzel eintragen"}">${h(c)}</div>`;
       }
@@ -202,8 +218,9 @@ export function renderKonPlan(app) {
       if (!run) return;
       const one = run.e === run.s;
       const rec = run.aid ? K.get("abwesenheiten", run.aid) : null;
-      const hl = rec && editable() && rec.von >= days[0], hr = rec && editable() && rec.bis <= days[last];
-      html += `<button type="button" class="k-st ${run.typ} ${one ? "one" : ""} ${run.s % 5 === 0 ? "wk" : ""}" data-kid="${h(k.id)}" data-day="${days[run.s]}" data-end="${days[run.e]}" ${run.aid ? `data-aid="${h(run.aid)}"` : ""} style="grid-column:${2 + run.s} / ${3 + run.e};grid-row:${r} / span 2" title="${h(k.name)}: ${h(run.title)}">${hl ? '<span class="g-h l" data-h="start" aria-hidden="true"></span>' : ""}<span class="s">${h(ABW_ONE[run.typ] || "")}</span>${hr ? '<span class="g-h r" data-h="end" aria-hidden="true"></span>' : ""}</button>`;
+      const pat = run.pat && editable();
+      const hl = pat || rec && editable() && rec.von >= days[0], hr = pat || rec && editable() && rec.bis <= days[last];
+      html += `<button type="button" class="k-st ${run.typ} ${one ? "one" : ""} ${run.s % 5 === 0 ? "wk" : ""}" data-kid="${h(k.id)}" data-day="${days[run.s]}" data-end="${days[run.e]}" ${run.aid ? `data-aid="${h(run.aid)}"` : ""} ${pat ? 'data-pat="1"' : ""} style="grid-column:${2 + run.s} / ${3 + run.e};grid-row:${r} / span 2" title="${h(k.name)}: ${h(run.title)}">${hl ? '<span class="g-h l" data-h="start" aria-hidden="true"></span>' : ""}<span class="s">${h(ABW_ONE[run.typ] || "")}</span>${hr ? '<span class="g-h r" data-h="end" aria-hidden="true"></span>' : ""}</button>`;
       run = null;
     };
     days.forEach((d, i) => {
@@ -211,7 +228,7 @@ export function renderKonPlan(app) {
       const key = info ? (info.rec ? "a:" + info.rec.id : info.typ) : null;
       if (run && (key !== run.key || i % 5 === 0 && run.typ === "feiertag")) flush();
       if (!info) return;
-      if (!run) run = { key, typ: info.typ, s: i, e: i, aid: info.rec ? info.rec.id : "", title: info.rec ? `${ABW_LABEL[info.typ]} ${shortDate(info.rec.von)}–${shortDate(info.rec.bis)}${info.rec.notiz ? " · " + info.rec.notiz : ""}` : info.typ === "feiertag" ? info.name : ABW_LABEL[info.typ] + (info.pattern ? " (regelmäßig)" : "") };
+      if (!run) run = { key, typ: info.typ, s: i, e: i, aid: info.rec ? info.rec.id : "", pat: info.pattern && info.typ === "schule", title: info.rec ? `${ABW_LABEL[info.typ]} ${shortDate(info.rec.von)}–${shortDate(info.rec.bis)}${info.rec.notiz ? " · " + info.rec.notiz : ""}` : info.typ === "feiertag" ? info.name : ABW_LABEL[info.typ] + (info.pattern ? " (regelmäßig)" : "") };
       else run.e = i;
     });
     flush();
@@ -229,6 +246,7 @@ export function renderKonPlan(app) {
       if (dragJustEnded || menuJustClosed()) return;
       if (b.classList.contains("feiertag")) { toast(`${shortDate(b.dataset.day)}: ${holiday(b.dataset.day)}`, "info", 2500); return; }
       if (b.dataset.aid) { openAbw(K.get("abwesenheiten", b.dataset.aid)); return; }
+      if (b.dataset.pat) { openAbw(null, { kId: b.dataset.kid, typ: "schule", von: b.dataset.day, bis: b.dataset.end, pat: true }); return; }
       if (editable()) dayMenu(ev.clientX, ev.clientY, b.dataset.kid, dayAt(b, ev.clientX, days));
     };
   });
@@ -287,6 +305,11 @@ function setDayAbsence0(k, day, typ) {
   else K.put("abwesenheiten", { kId: k.id, typ, von: day, bis: day, notiz: "" });
   toast(`${k.name}: ${K.ABW_TYPES[typ]} am ${longDate(day)}`, "info", 2500);
 }
+// Abwesenheit löschen; bei Schule bleiben die regelmäßigen Schultage in diesem Zeitraum ebenfalls frei
+function delAbw(a) {
+  const k = K.get("konstrukteure", a.kId);
+  absChange([a.kId], () => { K.remove("abwesenheiten", a.id); if (a.typ === "schule") K.keepSchoolFree(k, a.von, a.bis); });
+}
 function absenceItems(k, day) {
   const info = K.dayInfo(k, day);
   const arb = K.arbeitRec(k.id, day);
@@ -305,7 +328,7 @@ function absenceItems(k, day) {
 function absencePick(q, k, day) {
   const info = K.dayInfo(k, day);
   if (q === "edit") return openAbw(info.rec);
-  if (q === "del") { if (!confirm(`${K.ABW_TYPES[info.typ]} von ${k.name} (${shortDate(info.rec.von)}–${shortDate(info.rec.bis)}) löschen?`)) return; absChange([k.id], () => K.remove("abwesenheiten", info.rec.id)); changed(); return; }
+  if (q === "del") { if (!confirm(`${K.ABW_TYPES[info.typ]} von ${k.name} (${shortDate(info.rec.von)}–${shortDate(info.rec.bis)}) löschen?`)) return; delAbw(info.rec); changed(); return; }
   if (q === "range") return openAbw(null, { kId: k.id, von: day, bis: day });
   if (q === "arbeit") { absChange([k.id], () => K.put("abwesenheiten", { kId: k.id, typ: "arbeit", von: day, bis: day, notiz: "" })); changed(); return; }
   if (q === "arbeit-weg") { const a = K.arbeitRec(k.id, day); if (a) absChange([k.id], () => K.remove("abwesenheiten", a.id)); changed(); return; }
@@ -379,7 +402,11 @@ function enableDrag(g, days) {
     st.active = true;
     document.body.classList.add("dragging");
     if (st.touch && navigator.vibrate) { try { navigator.vibrate(15); } catch {} }
-    if (st.kind === "codes") markCodes(); else if (st.kind === "new") markNew(); else st.bar.classList.add("drag");
+    if (st.kind === "codes") markCodes(); else if (st.kind === "new") markNew();
+    else {
+      st.bar.classList.add("drag");
+      if (st.zid) U.$$(`.k-bar[data-zid="${CSS.escape(st.zid)}"]`, g).forEach((x) => { if (x !== st.bar) x.style.visibility = "hidden"; });
+    }
   };
   const move = (ev) => {
     if (!st || ev.pointerId !== st.pid) return;
@@ -433,7 +460,7 @@ function enableDrag(g, days) {
       return;
     }
     if (s0.abw) {
-      const a = K.get("abwesenheiten", s0.aid);
+      const a = s0.pat ? { id: null, kId: s0.kid, typ: "schule", von: s0.day, bis: s0.end, notiz: "" } : K.get("abwesenheiten", s0.aid);
       const delta = s0.delta || 0;
       if (!a || !delta) { U.render(); return; }
       let von = a.von, bis = a.bis;
@@ -442,7 +469,12 @@ function enableDrag(g, days) {
       else { bis = K.shiftWeekdays(K.prevWeekday(a.bis), delta); if (bis < a.von) bis = K.nextWeekday(a.von); }
       const ov = K.list("abwesenheiten").find((x) => x.id !== a.id && x.kId === a.kId && x.typ !== "arbeit" && x.von <= bis && x.bis >= von && !([a.typ, x.typ].includes("krank") && [a.typ, x.typ].includes("urlaub")));
       if (ov) { toast(`Überschneidet sich mit ${K.ABW_TYPES[ov.typ]} ${shortDate(ov.von)}–${shortDate(ov.bis)}.`, "warn", 4000); U.render(); return; }
-      absChange([a.kId], () => K.put("abwesenheiten", { ...a, von, bis }));
+      const k = K.get("konstrukteure", a.kId);
+      absChange([a.kId], () => {
+        const { id, ...rest } = a;
+        K.put("abwesenheiten", id ? { ...a, von, bis } : { ...rest, von, bis });
+        if (a.typ === "schule") K.keepSchoolFree(k, a.von, a.bis, von, bis); // alter Schultag wird frei
+      });
       changed();
       return;
     }
@@ -461,6 +493,17 @@ function enableDrag(g, days) {
     if (!delta && !moveTo) { U.render(); return; }
     let next;
     const kOld = K.get("konstrukteure", z.kId), kNew = K.get("konstrukteure", moveTo || z.kId);
+    if (s0.kind === "move" && !moveTo) {
+      const res = K.planMove(z.id, delta);
+      if (res.err) { toast(res.err, "warn", 5000); U.render(); return; }
+      if (!res.recs.length) { U.render(); return; }
+      for (const r of res.recs) K.put("zuteilungen", r);
+      K.settle();
+      if (res.recs.length > 1) toast(`${res.recs.length - 1} weitere${res.recs.length > 2 ? "" : "s"} BV mitgeschoben.`, "info", 3000);
+      changed();
+      return;
+    }
+    if (s0.kind === "move" && z.von < K.today()) { toast("Dieses BV hat schon begonnen – Verschieben würde die vergangene Planung ändern.", "warn", 5000); U.render(); return; }
     if (s0.kind === "move") {
       const n = Math.max(1, K.workDays(kOld, z.von, z.bis).length);
       const nd = K.layoutDays(kNew, K.shiftWeekdays(z.von, delta), n);
@@ -481,10 +524,10 @@ function enableDrag(g, days) {
     const hd = ev.target.closest(".g-h");
     const bar = ev.target.closest(".k-bar");
     const code = ev.target.closest(".k-code");
-    const ab = !bar && !code && ev.target.closest(".k-st[data-aid]");
+    const ab = !bar && !code && ev.target.closest(".k-st[data-aid], .k-st[data-pat]");
     if (ab) {
       const cols = [...g.querySelectorAll(".g-day")].map((c) => c.getBoundingClientRect());
-      st = { pid: ev.pointerId, x0: ev.clientX, y0: ev.clientY, touch: ev.pointerType !== "mouse", active: false, abw: true, aid: ab.dataset.aid, bar: ab, cols,
+      st = { pid: ev.pointerId, x0: ev.clientX, y0: ev.clientY, touch: ev.pointerType !== "mouse", active: false, abw: true, aid: ab.dataset.aid, pat: !!ab.dataset.pat, kid: ab.dataset.kid, day: ab.dataset.day, end: ab.dataset.end, bar: ab, cols,
         kind: hd ? hd.dataset.h : "move", s: days.indexOf(ab.dataset.day), e: days.indexOf(ab.dataset.end) };
       st.c0 = colAt(ev.clientX);
       if (st.touch) st.timer = setTimeout(() => { if (st && !st.active) begin(ev); }, 350);
@@ -506,9 +549,8 @@ function enableDrag(g, days) {
     if (!z) return;
     const cols = [...g.querySelectorAll(".g-day")].map((c) => c.getBoundingClientRect());
     const barEl = bar || g.querySelector(`.k-bar[data-zid="${CSS.escape(zid)}"]`);
-    const span = U.$$(`.k-code[data-zid="${CSS.escape(zid)}"]`, g).map((c) => days.indexOf(c.dataset.day));
     st = { pid: ev.pointerId, x0: ev.clientX, y0: ev.clientY, touch: ev.pointerType !== "mouse", active: false, zid, bar: barEl, cols,
-      kind: code ? "codes" : hd ? hd.dataset.h : "move", s: Math.min(...span), e: Math.max(...span) };
+      kind: code ? "codes" : hd ? hd.dataset.h : "move", s: Number(barEl.dataset.s), e: Number(barEl.dataset.e) };
     if (st.kind === "move") st.rows = U.$$(".k-name", g).map((n) => { const r = n.getBoundingClientRect(); return { kid: n.dataset.kid, top: r.top, bottom: r.bottom, r: parseInt(n.style.gridRowStart, 10) }; });
     st.c0 = colAt(ev.clientX);
     st.a = st.b = st.c0;
@@ -600,6 +642,7 @@ export function openAbw(a, preset = {}) {
   const isNew = !a;
   const t = K.today();
   const cur = a ? { ...a } : { id: null, kId: preset.kId || "", typ: preset.typ || "urlaub", von: preset.von || t, bis: preset.bis || preset.von || t, notiz: "" };
+  const pat = !a && preset.pat; // regelmäßiger Schultag (aus dem Rhythmus) – wird beim Speichern ein normaler Eintrag
   const ro = !editable();
   const body = U.el(`<div class="mon-form">
     <label class="field-label">Person</label>${personSelect(cur.kId)}
@@ -626,15 +669,24 @@ export function openAbw(a, preset = {}) {
     if (!von || !bis || bis < von) { toast("Bitte einen gültigen Zeitraum angeben (bis ≥ von).", "warn"); return false; }
     const ov = K.list("abwesenheiten").find((x) => x.id !== cur.id && x.kId === kId && x.typ !== "arbeit" && x.von <= bis && x.bis >= von && !([typ, x.typ].includes("krank") && [typ, x.typ].includes("urlaub")));
     if (ov) { toast(`Überschneidet sich mit ${K.ABW_TYPES[ov.typ]} ${shortDate(ov.von)}–${shortDate(ov.bis)}.`, "warn", 5000); return false; }
-    absChange([kId, cur.kId], () => K.put("abwesenheiten", { ...cur, kId, typ, von, bis, notiz: body.querySelector(".f-notiz").value.trim() }));
+    absChange([kId, cur.kId], () => {
+      const { id, ...rest } = cur;
+      K.put("abwesenheiten", id ? { ...cur, kId, typ, von, bis, notiz: body.querySelector(".f-notiz").value.trim() } : { ...rest, kId, typ, von, bis, notiz: body.querySelector(".f-notiz").value.trim() });
+      // Schultag verschoben/verkürzt: die alten Tage werden frei (auch regelmäßige Schultage)
+      if (cur.typ === "schule" && (pat || !isNew)) K.keepSchoolFree(K.get("konstrukteure", cur.kId), cur.von, cur.bis, kId === cur.kId ? von : null, kId === cur.kId ? bis : null);
+    });
     changed();
   };
   const actions = ro ? [{ label: "Schließen", fn: () => {} }] : [
-    ...(isNew ? [] : [{ label: "Löschen", cls: "danger-outline", fn: () => { if (!confirm("Eintrag löschen?")) return false; absChange([cur.kId], () => K.remove("abwesenheiten", cur.id)); changed(); } }]),
+    ...(isNew && !pat ? [] : [{ label: "Löschen", cls: "danger-outline", fn: () => {
+      if (!confirm(pat ? `Schule ${shortDate(cur.von)}${cur.bis !== cur.von ? "–" + shortDate(cur.bis) : ""} entfällt?` : "Eintrag löschen?")) return false;
+      if (pat) absChange([cur.kId], () => K.keepSchoolFree(K.get("konstrukteure", cur.kId), cur.von, cur.bis)); else delAbw(cur);
+      changed();
+    } }]),
     { label: "Abbrechen", fn: () => {} },
     { label: isNew ? "Eintragen" : "Speichern", cls: "primary", fn: save },
   ];
-  modal(isNew ? "Abwesenheit eintragen" : "Abwesenheit", body, actions);
+  modal(pat ? "Schule (regelmäßig)" : isNew ? "Abwesenheit eintragen" : "Abwesenheit", body, actions);
 }
 
 // Betriebsurlaub: Zeitraum für mehrere Konstrukteure auf einmal (je Person ein normaler Urlaub)

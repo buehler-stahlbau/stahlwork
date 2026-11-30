@@ -126,7 +126,26 @@ export function rhythmText(r) {
   return r.w2 ? `14-tägig: Woche A ${n(r.a)} · Woche B ${n(r.b)}` : `jede Woche ${n(r.a)}`;
 }
 
-export function absRec(kId, d) { return list("abwesenheiten").find((a) => a.kId === kId && a.von <= d && a.bis >= d) || null; }
+export function absRec(kId, d) {
+  let arb = null;
+  for (const a of list("abwesenheiten")) if (a.kId === kId && a.von <= d && a.bis >= d) { if (a.typ !== "arbeit") return a; arb = a; }
+  return arb;
+}
+// Regelmäßige Schultage (Azubi), die in von…bis liegen, aber nicht mehr in keepVon…keepBis:
+// als „Arbeitstag (Ausnahme)“ eintragen – so verschwindet ein verschobener/gelöschter Schultag dort wirklich
+export function keepSchoolFree(k, von, bis, keepVon = null, keepBis = null) {
+  if (!k || !k.azubi || !k.schule || !von || !bis) return 0;
+  let run = null, n = 0;
+  const flush = () => { if (run) { put("abwesenheiten", { kId: k.id, typ: "arbeit", von: run[0], bis: run[1], notiz: "" }); n++; run = null; } };
+  for (let d = von; d <= bis; d = addDays(d, 1)) {
+    const keep = keepVon && d >= keepVon && d <= keepBis;
+    if (!keep && isWeekday(d) && !holiday(d) && rhythmHit(k.schule, d) && !absRec(k.id, d)) {
+      if (run && addDays(run[1], 1) === d) run[1] = d; else { flush(); run = [d, d]; }
+    } else flush();
+  }
+  flush();
+  return n;
+}
 // Was ist an diesem Tag mit der Person? null = normaler Arbeitstag
 //   { typ: "feiertag" | urlaub | krank | ausgleich | schule | "frei", rec?, pattern?, name? }
 export function dayInfo(k, d) {
@@ -203,6 +222,58 @@ export function reflow(kId, snap) {
     prevEnd = bis;
   }
   return n;
+}
+
+/* ---------- BV verschieben (gleiche Person) ----------
+   - direkt aneinandergrenzende BV bilden eine Kette und werden gemeinsam verschoben
+   - später: trifft die Kette auf weitere BV, werden diese mitgeschoben (Lücken dazwischen werden aufgebraucht)
+   - früher: davor liegende BV werden in ihre Lücken zurückgeschoben; vergangene Planung bleibt unverändert
+     (kein BV beginnt vor heute; ein BV, das schon begonnen hat, wird nie verschoben)
+   Rückgabe: { recs: [geänderte Zuteilungen] } oder { err: "Hinweis" } */
+export function planMove(zid, delta) {
+  const z = get("zuteilungen", zid);
+  const k = z && get("konstrukteure", z.kId);
+  if (!z || !k || !delta) return { recs: [] };
+  const t = today();
+  if (z.von < t) return { err: "Dieses BV hat schon begonnen – Verschieben würde die vergangene Planung ändern. Ende ziehen geht weiterhin." };
+  const zs = list("zuteilungen").filter((x) => x.kId === k.id).sort((a, b) => a.von.localeCompare(b.von) || a.id.localeCompare(b.id));
+  const n = (x) => Math.max(1, workDays(k, x.von, x.bis).length);
+  const adj = (a, b) => nextWork(k, addDays(a.bis, 1)) >= b.von;
+  const i = zs.findIndex((x) => x.id === z.id);
+  let i0 = i, i1 = i;
+  while (i0 > 0 && zs[i0 - 1].von >= t && adj(zs[i0 - 1], zs[i0])) i0--;
+  while (i1 < zs.length - 1 && adj(zs[i1], zs[i1 + 1])) i1++;
+  const chain = zs.slice(i0, i1 + 1);
+  const out = new Map();
+  const lay = (x, nd) => out.set(x.id, { ...x, von: nd[0], bis: nd[nd.length - 1], codes: remapCodes(k, x, nd) });
+  const forward = (start, xs) => { let s = start, last = null; for (const x of xs) { const nd = layoutDays(k, s, n(x)); lay(x, nd); last = nd[nd.length - 1]; s = addDays(last, 1); } return last; };
+  if (delta > 0) {
+    let last = forward(nextWork(k, shiftWeekdays(chain[0].von, delta)), chain);
+    for (const o of zs.slice(i1 + 1)) { if (o.von > last) break; last = forward(addDays(last, 1), [o]); }
+  } else {
+    const floor = nextWork(k, t);
+    let ok = false;
+    for (let S = nextWork(k, shiftWeekdays(chain[0].von, delta)); S < chain[0].von; S = nextWork(k, addDays(S, 1))) {
+      if (S < floor) continue;
+      out.clear();
+      forward(S, chain);
+      let E = S;
+      ok = true;
+      for (const p of zs.slice(0, i0).reverse()) {
+        if (p.bis < E) break;
+        if (p.von < t) { ok = false; break; }
+        const nd = [];
+        for (let d = addDays(E, -1), c = 0; nd.length < n(p) && c < 2000; d = addDays(d, -1), c++) if (isWorkday(k, d)) nd.unshift(d);
+        if (!nd.length || nd[0] < t) { ok = false; break; }
+        lay(p, nd);
+        E = nd[0];
+      }
+      if (ok) break;
+    }
+    if (!ok) return { err: "Früher geht nicht: davor ist alles belegt – die vergangene Planung bleibt unverändert." };
+  }
+  const recs = [...out.values()].filter((x) => { const o = get("zuteilungen", x.id); return o.von !== x.von || o.bis !== x.bis || JSON.stringify(o.codes || {}) !== JSON.stringify(x.codes || {}); });
+  return { recs };
 }
 
 export function removePerson(id) {

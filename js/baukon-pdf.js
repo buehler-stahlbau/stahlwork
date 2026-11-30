@@ -14,7 +14,7 @@ const RED = [202, 50, 45], DARK = [40, 40, 38], GRAY = [71, 70, 66], MUTED = [12
 // gleiche Farben wie in der App (index.html, .gantt.kon)
 export const KON_COLORS = {
   stahl0: [214, 213, 209], stahl1: [184, 182, 176], roh0: [236, 192, 186], roh1: [214, 149, 141],
-  urlaub: [58, 166, 96], krank: [243, 166, 50], ausgleich: [159, 211, 106], schule: [255, 224, 58], schulung: [196, 170, 232], feiertag: [92, 182, 230], frei: [191, 224, 238],
+  urlaub: [169, 212, 180], krank: [243, 166, 50], ausgleich: [211, 232, 184], schule: [245, 230, 160], schulung: [196, 170, 232], feiertag: [185, 220, 239], frei: [191, 224, 238],
 };
 const LABEL = { urlaub: "Urlaub", krank: "Krank", ausgleich: "Ausgleich", schule: "Schule", schulung: "Schulung", feiertag: "Feiertag", frei: "frei" };
 const SHORT = { urlaub: "U", krank: "K", ausgleich: "A", schule: "S", schulung: "S", feiertag: "FT", frei: "T" };
@@ -136,12 +136,24 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
       const s = col(z.von < days[0] ? days[0] : z.von, 1), e = col(z.bis > end ? end : z.bis, -1);
       if (s < 0 || e < s) return;
       const art = K.artOf(z);
-      const x0 = colX(s) + 1, x1 = colX(e + 1) - 1;
-      if (art) { fill(KON_COLORS[art + (idx % 2)]); pdf.rect(x0, y + 1.5, x1 - x0, ROW - 3, "F"); }
-      else { fill([255, 255, 255]); draw([150, 148, 143]); pdf.setLineWidth(0.7); pdf.rect(x0, y + 1.5, x1 - x0, ROW - 3, "FD"); }
-      font("bold", 7.5, DARK);
+      const segs = [];
+      for (let i = s; i <= e; i++) {
+        if (K.dayInfo(k, days[i])) continue;
+        const L = segs[segs.length - 1];
+        if (L && L[1] === i - 1) L[1] = i; else segs.push([i, i]);
+      }
+      if (!segs.length) segs.push([s, e]);
       const lbl = [z.bvNumber, z.baustelle].filter(Boolean).join(" ") + (z.text ? " · " + z.text : "");
-      pdf.text(fit(lbl, x1 - x0 - 6), x0 + 3, y + 10.5);
+      segs.forEach(([a, b], si) => {
+        const x0 = colX(a) + 1, x1 = colX(b + 1) - 1;
+        if (art) { fill(KON_COLORS[art + (idx % 2)]); pdf.rect(x0, y + 1.5, x1 - x0, ROW - 3, "F"); }
+        else { fill([255, 255, 255]); draw([150, 148, 143]); pdf.setLineWidth(0.7); pdf.rect(x0, y + 1.5, x1 - x0, ROW - 3, "FD"); }
+        font("bold", 7.5, DARK);
+        const t = a === b ? (z.bvNumber ? z.bvNumber.slice(-3) : lbl.slice(0, 3)) : (si ? "…" : "") + lbl;
+        let f = fit(t, x1 - x0 - 6);
+        if (si < segs.length - 1 && a !== b && !f.endsWith("…")) f = fit(t + "…", x1 - x0 - 6);
+        pdf.text(f, x0 + 3, y + 10.5);
+      });
       font("bold", 7, DARK);
       for (let i = s; i <= e; i++) {
         const c = (z.codes || {})[days[i]];
@@ -154,7 +166,7 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
       if (!run) return;
       const x0 = colX(run.s) + 0.5, x1 = colX(run.e + 1) - 0.5;
       fill(KON_COLORS[run.typ]); pdf.rect(x0, y + 0.5, x1 - x0, ROW - 1, "F");
-      font("bold", 7, run.typ === "urlaub" || run.typ === "feiertag" ? [255, 255, 255] : DARK);
+      font("bold", 7, DARK);
       const t = SHORT[run.typ]; // nur Kürzel (Legende erklärt sie)
       pdf.text(fit(t, x1 - x0 - 4), (x0 + x1) / 2, y + ROW / 2 + 2.5, { align: "center" });
       run = null;

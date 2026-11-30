@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.22.5-beta" />
+  <meta name="app-version" content="3.23.0-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -237,17 +237,18 @@
     /* Abwesenheit, Schule, Teilzeit-frei, Feiertag: farbig über beiden Zeilen */
     .k-st { position: relative; z-index: 2; margin: 6px 3px; min-height: 0; padding: 0 6px; border: 0; border-radius: 7px; font-size: .72rem; font-weight: 700; color: #222; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; display: flex; align-items: center; justify-content: center; }
     .k-st .s { display: inline; } .k-st.one { padding: 0; } /* nur Kürzel (U, K, A, S, FT, T) */
+    .k-st.one .g-h { width: 5px; } /* eintägig: Mitte bleibt zum Verschieben frei */
     .k-st .l { overflow: hidden; text-overflow: ellipsis; }
-    .k-st .g-h::after { background: rgba(0,0,0,.3); } .k-st.urlaub .g-h::after { background: rgba(255,255,255,.7); }
+    .k-st .g-h::after { background: rgba(0,0,0,.3); }
     .k-st.drag { opacity: .85; box-shadow: 0 4px 12px rgba(0,0,0,.25); z-index: 4; }
-    .k-st.urlaub { background: #3aa660; color: #fff; }
+    .k-st.urlaub { background: #a9d4b4; color: #1f4a2c; }
     .k-st.krank { background: #f3a632; }
-    .k-st.ausgleich { background: #9fd36a; }
-    .k-st.schule { background: #ffe03a; }
+    .k-st.ausgleich { background: #d3e8b8; color: #3a5220; }
+    .k-st.schule { background: #f5e6a0; color: #5a4a10; }
     .k-st.schulung { background: #c4aae8; }
     .k-st.frei { background: repeating-linear-gradient(135deg, #bfe0ee 0 5px, #dceef6 5px 10px); color: #2c5a6e; font-weight: 600; }
-    .k-st.feiertag { background: #5cb6e6; color: #fff; cursor: default; }
-    .gantt.kon .g-day.hol { background: #5cb6e6; } .gantt.kon .g-day.hol b, .gantt.kon .g-day.hol .g-hol, .gantt.kon .g-day.hol { color: #fff; }
+    .k-st.feiertag { background: #b9dcef; color: #1d4a63; cursor: default; }
+    .gantt.kon .g-day.hol { background: #b9dcef; } .gantt.kon .g-day.hol b, .gantt.kon .g-day.hol .g-hol, .gantt.kon .g-day.hol { color: #1d4a63; }
     body.dragging, body.dragging * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
     /* Schnellmenü: Kürzel als Knöpfe */
     .kon-menu .qm-codes { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 6px 6px; }
