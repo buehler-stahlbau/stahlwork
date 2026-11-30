@@ -320,7 +320,23 @@ function rhythm(v) {
   const r = v && typeof v === "object" ? v : {};
   return { w2: r.w2 === true, a: days(r.a), b: days(r.b), ref: typeof r.ref === "string" && DAY_RE.test(r.ref) ? r.ref : "" };
 }
-function cleanRecord(kind, r) {
+// Felder, die eine neuere App-Version kennt, diese aber nicht: unverändert weitergeben statt verwerfen
+// (sonst könnte ein Gerät mit älterer Version beim Hochladen neue Angaben löschen)
+function keepExtra(clean, r) {
+  if (!clean) return clean;
+  const extra = {};
+  let n = 0;
+  for (const [k, v] of Object.entries(r)) {
+    if (k in clean || n >= 20 || !/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(k)) continue;
+    let size = 0;
+    try { size = JSON.stringify(v).length; } catch { continue; }
+    if (size > 8000) continue;
+    extra[k] = v; n++;
+  }
+  return { ...extra, ...clean };
+}
+function cleanRecord(kind, r) { return keepExtra(cleanRecord0(kind, r), r); }
+function cleanRecord0(kind, r) {
   if (!r || typeof r !== "object" || !ID_RE.test(String(r.id || ""))) return null;
   const s = (v, n = 200) => (typeof v === "string" ? v.slice(0, n) : "");
   const day = (v) => (typeof v === "string" && DAY_RE.test(v) ? v : "");

@@ -214,7 +214,7 @@ export async function buildPlanPdf({ colorOf, start: from, weeks = 2 }) {
           const tx0 = bx0 + ovL / 2, tx1 = bx1 - ovR / 2;
           font("bold", allOv && L > 1 ? 6.2 : 7.8, [255, 255, 255]);
           const nb = liftBar.get(siteKey(e) + "|" + (e.truppId || ""))?.id === e.id ? M.buehnenOf(e).filter((b) => !b.abgemeldetAm).length : 0;
-          pdf.text(fit(M.baustelleLabel(e) + (nb ? `  [${nb} ${nb > 1 ? "Bühnen/Krane" : "Bühne/Kran"}]` : ""), tx1 - tx0 - 6), tx0 + 3, by + th / 2 + (allOv && L > 1 ? 2.2 : 2.8));
+          pdf.text(fit(M.baustelleLabel(e) + (e.abschnitt ? ` · ${e.abschnitt}` : "") + (nb ? `  [${nb} ${nb > 1 ? "Bühnen/Krane" : "Bühne/Kran"}]` : ""), tx1 - tx0 - 6), tx0 + 3, by + th / 2 + (allOv && L > 1 ? 2.2 : 2.8));
         }
       });
       y += rowH;
@@ -244,7 +244,7 @@ export async function buildPlanPdf({ colorOf, start: from, weeks = 2 }) {
       const bs = M.buehnenOf(e).filter((b) => !b.abgemeldetAm && (b.bis || end) >= start && (b.von || start) <= end).map((b) => `${M.buehneText(b)} (${b.vermieterId ? (M.get("vermieter", b.vermieterId) || {}).firma || "" : "Bühler eigene"}${b.bis ? ", bis " + M.shortDate(b.bis) : ""})`).join("; ");
       const cells = [
         M.truppName(M.get("trupps", e.truppId)),
-        M.baustelleLabel(e),
+        M.baustelleLabel(e) + (e.abschnitt ? ` · ${e.abschnitt}` : ""),
         `${M.wdName(e.von)} ${M.shortDate(e.von)} – ${M.wdName(e.bis)} ${M.shortDate(e.bis)}`,
         crewText(e, start, end),
         [e.leih, e.kran].filter(Boolean).join(" · "),

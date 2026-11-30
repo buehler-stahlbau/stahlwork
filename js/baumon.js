@@ -650,7 +650,7 @@ export function bestellMail(vermieter, buehnen, absender) {
   const lines = [...grouped.values()].map((b) => {
     const parts = [`- ${buehneText(b)}`, `Baustelle: ${baustelleLabel(b)}${b.standort ? ", " + b.standort : ""}`];
     parts.push(`Mietbeginn: ${longDate(b.von)}`);
-    if (b.bis) parts.push(`Mietende: ${longDate(b.bis)}`);
+    if (b.bis) parts.push(`Mietende (voraussichtlich): ${longDate(b.bis)}`);
     return parts.join("\n  ");
   });
   const body = [
@@ -660,6 +660,35 @@ export function bestellMail(vermieter, buehnen, absender) {
     "Bitte bestätigen Sie uns die Bestellung.", "",
     ...(signature() ? [...(/gr(u|ü)(ß|ss)/i.test(signature().split("\n")[0]) ? [] : ["Mit freundlichen Grüßen", ""]), signature()] : ["Mit freundlichen Grüßen", "", absender ? `i. A. ${absender}` : "", "", ...SIG_FIRMA, "www.buehler-stahlbau.de"]),
   ].join("\n");
+  return `mailto:${encodeURIComponent(vermieter.email || "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+/* ---------- Mietfrei / geänderter Mietbeginn (E-Mail an den Vermieter) ---------- */
+export function mietfreiOn(b, d) { return (b.mietfrei || []).find((p) => p.von <= d && p.bis >= d) || null; }
+function mailSig(absender) {
+  return signature() ? [...(/gr(u|ü)(ß|ss)/i.test(signature().split("\n")[0]) ? [] : ["Mit freundlichen Grüßen", ""]), signature()] : ["Mit freundlichen Grüßen", "", absender ? `i. A. ${absender}` : "", "", ...SIG_FIRMA, "www.buehler-stahlbau.de"];
+}
+function geraetLines(b) {
+  const parts = [`- ${buehneText(b)}`, `Baustelle: ${baustelleLabel(b)}${b.standort ? ", " + b.standort : ""}`];
+  if (b.auftragsNr) parts.push(`Ihre Auftrags-Nr.: ${b.auftragsNr}`);
+  return parts.join("\n  ");
+}
+const zr = (p) => `${longDate(p.von)} bis ${longDate(p.bis)}`;
+// neu: Mietfrei melden · alt+neu: Änderung · nur alt: Mietfrei entfällt
+export function mietfreiMail(vermieter, b, neu, alt, absender) {
+  const anrede = vermieter.ansprechpartner ? `Guten Tag ${vermieter.ansprechpartner},` : "Sehr geehrte Damen und Herren,";
+  const subject = `${neu && !alt ? "Mietfrei-Meldung" : "Änderung Mietfrei-Meldung"} Bühne/Kran – ${baustelleLabel(b)}`;
+  const text = neu && !alt ? [`für folgendes Gerät melden wir eine mietfreie Zeit vom ${zr(neu)}:`]
+    : neu ? [`die gemeldete mietfreie Zeit für folgendes Gerät ändert sich:`, `bisher: ${zr(alt)}`, `neu: ${zr(neu)}`]
+    : [`die gemeldete mietfreie Zeit vom ${zr(alt)} für folgendes Gerät entfällt – das Gerät wird in dieser Zeit wie geplant genutzt.`];
+  const body = [anrede, "", ...text, "", geraetLines(b), "", ...mailSig(absender)].join("\n");
+  return `mailto:${encodeURIComponent(vermieter.email || "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+export function beginnMail(vermieter, b, altVon, absender) {
+  const anrede = vermieter.ansprechpartner ? `Guten Tag ${vermieter.ansprechpartner},` : "Sehr geehrte Damen und Herren,";
+  const subject = `Änderung Mietbeginn Bühne/Kran – ${baustelleLabel(b)}`;
+  const body = [anrede, "", "der Mietbeginn für folgendes Gerät ändert sich:", `bisher: ${longDate(altVon)}`, `neu: ${longDate(b.von)}`, "",
+    geraetLines(b), ...(b.bis ? [`  Mietende (voraussichtlich): ${longDate(b.bis)}`] : []), "", "Bitte bestätigen Sie uns die Änderung.", "", ...mailSig(absender)].join("\n");
   return `mailto:${encodeURIComponent(vermieter.email || "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
@@ -697,7 +726,30 @@ function offMap(v) {
   }
   return out;
 }
-function cleanRecord(kind, r) {
+// Felder, die eine neuere App-Version kennt, diese aber nicht: unverändert weitergeben statt verwerfen
+// (sonst könnte ein Gerät mit älterer Version beim Hochladen neue Angaben löschen)
+function keepExtra(clean, r) {
+  if (!clean) return clean;
+  const extra = {};
+  let n = 0;
+  for (const [k, v] of Object.entries(r)) {
+    if (k in clean || n >= 20 || !/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(k)) continue;
+    let size = 0;
+    try { size = JSON.stringify(v).length; } catch { continue; }
+    if (size > 8000) continue;
+    extra[k] = v; n++;
+  }
+  return { ...extra, ...clean };
+}
+function cleanRecord(kind, r) { return keepExtra(cleanRecord0(kind, r), r); }
+function mietfreiList(v) {
+  if (!Array.isArray(v)) return [];
+  const ok = (d) => typeof d === "string" && DAY_RE.test(d);
+  return v.filter((p) => p && ok(p.von) && ok(p.bis) && p.von <= p.bis).slice(0, 30)
+    .map((p) => ({ von: p.von, bis: p.bis, at: ok(p.at) ? p.at : "", wie: p.wie === "telefon" ? "telefon" : "mail" }))
+    .sort((a, b) => a.von.localeCompare(b.von));
+}
+function cleanRecord0(kind, r) {
   if (!r || typeof r !== "object" || !ID_RE.test(String(r.id || ""))) return null;
   const s = (v, n = 200) => (typeof v === "string" ? v.slice(0, n) : "");
   const day = (v) => (typeof v === "string" && DAY_RE.test(v) ? v : "");
@@ -708,13 +760,14 @@ function cleanRecord(kind, r) {
     case "monteure": return { ...base, name: s(r.name), aktiv: r.aktiv !== false, rm: r.rm === true && r.maler !== true, maler: r.maler === true };
     case "trupps": return { ...base, name: s(r.name), fuehrerId: ID_RE.test(String(r.fuehrerId || "")) ? r.fuehrerId : null, monteure: ids(r.monteure), sort: Number(r.sort) || 0 };
     case "einsaetze": return { ...base, truppId: ID_RE.test(String(r.truppId || "")) ? r.truppId : null, bvNumber: /^\d{5}$/.test(r.bvNumber || "") ? r.bvNumber : "",
-      baustelle: s(r.baustelle), von: day(r.von), bis: day(r.bis), monteure: ids(r.monteure), off: offMap(r.off), leih: s(r.leih, 500), kran: s(r.kran), notiz: s(r.notiz, 2000) };
+      baustelle: s(r.baustelle), von: day(r.von), bis: day(r.bis), monteure: ids(r.monteure), off: offMap(r.off), leih: s(r.leih, 500), kran: s(r.kran), abschnitt: s(r.abschnitt, 120), notiz: s(r.notiz, 2000) };
     case "abwesenheiten": return { ...base, monteurId: ID_RE.test(String(r.monteurId || "")) ? r.monteurId : null,
       typ: ["krank", "ausgleich", "schulung"].includes(r.typ) ? r.typ : "urlaub", von: day(r.von), bis: day(r.bis), notiz: s(r.notiz, 500) };
     case "farben": return { ...base, key: s(r.key, 160), farbe: Number.isInteger(r.farbe) && r.farbe >= 0 && r.farbe < 64 ? r.farbe : 0 };
     case "buehnen": return { ...base, bvNumber: /^\d{5}$/.test(r.bvNumber || "") ? r.bvNumber : "", baustelle: s(r.baustelle), standort: s(r.standort),
       vermieterId: ID_RE.test(String(r.vermieterId || "")) ? r.vermieterId : null, typ: s(r.typ), anzahl: Math.max(1, Math.min(99, Number(r.anzahl) || 1)),
-      von: day(r.von), bis: day(r.bis), abgemeldetAm: day(r.abgemeldetAm), auftragsNr: s(r.auftragsNr), notiz: s(r.notiz, 1000) };
+      von: day(r.von), bis: day(r.bis), abgemeldetAm: day(r.abgemeldetAm), auftragsNr: s(r.auftragsNr), notiz: s(r.notiz, 1000),
+      bestelltVon: day(r.bestelltVon), bestelltAm: day(r.bestelltAm), mietfrei: mietfreiList(r.mietfrei) };
   }
   return null;
 }
@@ -795,3 +848,6 @@ export async function syncMon({ full = false } = {}) {
   saveSoon();
   return JSON.stringify(m.data) !== before;
 }
+
+// nur für automatische Tests
+export { cleanRecord as _cleanRecord };
