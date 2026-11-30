@@ -77,8 +77,19 @@ function navState() {
   return { view: st.view, pid: st.selectedProjectId, did: st.selectedDocId, sp: st.sparte };
 }
 
+// BauDoc-Listen (Bauvorhaben, Favoriten): Scrollposition merken, damit „Zurück“ aus dem BV dorthin führt, wo man war
+const listScroll = {};
+const isList = (st) => st.sparte === "doc" && !st.selectedProjectId && ["projects", "favorites"].includes(st.view);
+function backToList(fromProject) {
+  if (!fromProject || !isList(S.state) || listScroll[S.state.view] == null) return false;
+  const y = listScroll[S.state.view];
+  requestAnimationFrame(() => window.scrollTo(0, y));
+  return true;
+}
 function go(changes, { replace = false, scroll = true } = {}) {
   const opening = changes.selectedProjectId && changes.selectedProjectId !== S.state.selectedProjectId;
+  if (isList(S.state)) listScroll[S.state.view] = window.scrollY;
+  const fromProject = !!S.state.selectedProjectId;
   Object.assign(S.state, changes);
   if (opening) sync.schedule(100); // beim Öffnen neuesten Stand holen
   saveSoon();
@@ -87,6 +98,7 @@ function go(changes, { replace = false, scroll = true } = {}) {
     else history.pushState(navState(), "");
   } catch {}
   render();
+  if (backToList(fromProject)) return;
   if (scroll) window.scrollTo(0, 0);
 }
 
@@ -94,12 +106,15 @@ window.addEventListener("popstate", (e) => {
   const s = e.state;
   if (!s) return;
   closeDrawer();
+  if (isList(S.state)) listScroll[S.state.view] = window.scrollY;
+  const fromProject = !!S.state.selectedProjectId;
   S.state.sparte = ["mon", "kon"].includes(s.sp) ? s.sp : "doc";
   S.state.view = s.view || START_VIEW[S.state.sparte];
   S.state.selectedProjectId = s.pid || null;
   S.state.selectedDocId = s.did || null;
   saveSoon();
   render();
+  backToList(fromProject);
 });
 
 function ctx() {
@@ -1272,7 +1287,7 @@ function renderArchive(app) {
       <div class="archive-item">
         <div class="p-info">
           <div class="p-title"><span class="bv-num">${h(p.number)}</span> ${h(p.client || p.title)}</div>
-          <div class="muted">${p.place ? h(p.place) + " · " : ""}${count}</div>
+          <div class="muted">${p.place ? h(p.place) : ""}${count}</div>
         </div>
         <div class="row">
           <button class="danger-outline small" data-a="delete" type="button">Löschen</button>
