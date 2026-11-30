@@ -1,7 +1,7 @@
 /* =========================================================
    BauMon – Planung als PDF (A3 quer)
    Kopf wie bei BauDoc: Anschrift links, Logo rechts, Linie mit rotem Akzent.
-   Seite(n) 1: Zeitplan (Trupps × Tage), danach Liste aller Einsätze.
+   Seite(n) 1: Zeitplan (Trupps × Tage). Wahlweise: Abwesenheit (sonst Zeile „Anwesend“ je Tag), Liste der Einsätze.
 ========================================================= */
 import * as M from "./baumon.js";
 import { pdfSafe, ensureLogo, logoRatio } from "./pdf.js";
@@ -31,7 +31,7 @@ function crewText(e, from, to) {
   }).filter(Boolean).join(", ");
 }
 
-export async function buildPlanPdf({ colorOf, start: from, weeks = 2 }) {
+export async function buildPlanPdf({ colorOf, start: from, weeks = 2, withAbw = false, withList = false }) {
   if (!window.jspdf || !window.jspdf.jsPDF) throw new Error("PDF-Bibliothek nicht geladen");
   const logoData = await ensureLogo();
   const { jsPDF } = window.jspdf;
@@ -134,7 +134,7 @@ export async function buildPlanPdf({ colorOf, start: from, weeks = 2 }) {
     if (malerRows.length) rows.push({ sep: "MALER" }, ...malerRows);
     const abwIn = M.list("abwesenheiten").filter((a) => a.monteurId && a.bis >= days[0] && a.von <= days[last] && M.get("monteure", a.monteurId));
     const abwP = [...new Set(abwIn.map((a) => a.monteurId))].map((id) => M.get("monteure", id)).sort((x, z) => x.name.localeCompare(z.name, "de"));
-    if (abwP.length) rows.push({ sep: "ABWESENHEIT" }, ...abwP.map((p) => ({ abw: p, list: abwIn.filter((a) => a.monteurId === p.id) })));
+    if (withAbw && abwP.length) rows.push({ sep: "ABWESENHEIT" }, ...abwP.map((p) => ({ abw: p, list: abwIn.filter((a) => a.monteurId === p.id) })));
     for (const r of rows) {
       if (r.abw) {
         const rh = LANE + 6;
@@ -221,13 +221,28 @@ export async function buildPlanPdf({ colorOf, start: from, weeks = 2 }) {
       hair(ML, y, W - ML);
     }
     if (!rows.length) { font("normal", 9, MUTED); pdf.text("Keine Trupps angelegt.", ML, y + 14); y += 20; }
+    // ohne Abwesenheit: Zahl der Anwesenden (eigenes Personal, nicht krank/Urlaub …) je Arbeitstag
+    if (!withAbw) {
+      const rh = 18;
+      if (y + rh > BOTTOM) { pdf.addPage(); y = header(false); gridHead(); }
+      hair(ML, y, W - ML, GRAY, 1.2);
+      const people = M.sortedMonteure();
+      font("bold", 8, DARK); pdf.text("Anwesend", ML, y + 12);
+      days.forEach((d, i) => {
+        const hol = M.holiday(d), we = ["Sa", "So"].includes(M.wdName(d));
+        if (hol || we) { fill(hol ? HOL : WE); pdf.rect(colX(i), y, colW(i), rh, "F"); return; }
+        font("bold", 8, DARK);
+        pdf.text(String(people.filter((p) => !M.isAbsent(p.id, d)).length), colX(i) + colW(i) / 2, y + 12, { align: "center" });
+      });
+      y += rh; hair(ML, y, W - ML);
+    }
   }
   chart(allDays);
 
   /* ---------- Liste der Einsätze ---------- */
   const list = all.slice().sort((a, b) => truppSort(a) - truppSort(b) || a.von.localeCompare(b.von));
   function truppSort(e) { const i = trupps.findIndex((t) => t.id === e.truppId); return i < 0 ? 999 : i; }
-  if (list.length) {
+  if (withList && list.length) {
     const TW = W - 2 * ML;
     const cols = [["Trupp", 0.11], ["Baustelle", 0.2], ["Zeitraum", 0.12], ["Monteure", 0.25], ["Leiharbeiter", 0.12], ["Bühnen + Krane", 0.2]].map(([t, f]) => ({ t, w: TW * f }));
     const tableHead = () => {

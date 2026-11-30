@@ -623,7 +623,10 @@ function openPlanPdf() {
   const body = U.el(`<div class="mon-form">
     <div class="grid2"><div><label class="field-label">von KW</label><select class="f-from">${opts(cur)}</select></div>
     <div><label class="field-label">bis KW</label><select class="f-to">${opts(M.addDays(cur, 14))}</select></div></div>
-    <p class="muted pdf-range-info"></p></div>`);
+    <p class="muted pdf-range-info"></p>
+    <label class="opt-row"><input type="checkbox" class="f-pdf-abw"> <span>+ Abwesenheit</span></label>
+    <label class="opt-row"><input type="checkbox" class="f-pdf-list"> <span>+ Detailansicht Einsätze</span></label>
+    <p class="muted small-note">Ohne Abwesenheit steht unten je Tag die Zahl der Anwesenden.</p></div>`);
   const from = body.querySelector(".f-from"), to = body.querySelector(".f-to"), info = body.querySelector(".pdf-range-info");
   const upd = () => {
     const maxTo = M.addDays(from.value, 28);
@@ -646,7 +649,7 @@ function openPlanPdf() {
         try {
           const pEnd = M.addDays(from.value, n * 7 - 1);
           assignColors(M.list("einsaetze").filter((e) => e.bis >= from.value && e.von <= pEnd));
-          const { blob, filename } = await buildPlanPdf({ colorOf: (x) => M.colorOf(x), start: from.value, weeks: n });
+          const { blob, filename } = await buildPlanPdf({ colorOf: (x) => M.colorOf(x), start: from.value, weeks: n, withAbw: body.querySelector(".f-pdf-abw").checked, withList: body.querySelector(".f-pdf-list").checked });
           U.busy(null);
           const stored = await U.storeMonPdf(blob, filename);
           U.openPdf(blob, filename, "", stored);
@@ -1227,7 +1230,7 @@ export function openEinsatz(e, preset = {}) {
   };
   body.appendChild(U.el(`<div><div>
     <div class="leih-box"><label class="field-label">Leiharbeiter</label><div class="leih-list"></div>
-      <div class="row leih-add"><input type="search" class="f-leihneu" name="la-${Date.now().toString(36)}" maxlength="80" placeholder="z. B. Kowalski" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" data-lpignore="true" data-form-type="other" /><button type="button" class="secondary small" data-leihadd>+ Hinzufügen</button></div>
+      <div class="row leih-add"><input type="text" class="f-leihneu" name="la-${Date.now().toString(36)}" maxlength="80" placeholder="z. B. Kowalski" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" data-lpignore="true" data-form-type="other" /><button type="button" class="secondary small" data-leihadd>+ Hinzufügen</button></div>
       ${cur.leih ? `<div class="leih-alt muted small-note">Bisher (Freitext): <b>${h(cur.leih)}</b> <button type="button" class="secondary small" data-leih2>Übernehmen</button></div>` : ""}</div>
     <div class="kran-alt">${cur.kran ? `<label class="field-label">Kran (bisheriger Freitext)</label><div class="row"><span>${h(cur.kran)}</span><button type="button" class="secondary small" data-kran2b>Als Kran anlegen</button></div>` : ""}</div></div>
     <label class="field-label">Notiz</label><textarea class="f-notiz" rows="2">${h(cur.notiz)}</textarea></div>`));
