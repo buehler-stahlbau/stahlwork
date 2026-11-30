@@ -1408,11 +1408,11 @@ export function renderMonPersonal(app) {
   app.appendChild(U.el(`<div class="page-head"><h1>Personal</h1>${ro ? "" : `<button class="primary" id="stAdd" type="button">+ Neu</button>`}</div>`));
   const add = U.$("#stAdd"); if (add) add.onclick = addPeopleDialog;
 
-  // Krank / Urlaub: laufende und kommende (plus die letzten 14 Tage)
-  const abw = M.list("abwesenheiten").filter((a) => a.bis >= M.addDays(t, -14) && M.get("monteure", a.monteurId)).sort((a, b) => a.von.localeCompare(b.von));
+  // Abwesenheit: nur laufende und kommende (vergangene nicht mehr)
+  const abw = M.list("abwesenheiten").filter((a) => a.bis >= t && M.get("monteure", a.monteurId)).sort((a, b) => a.von.localeCompare(b.von));
   const abwCard = U.el(`<div class="card list-card">${cardHead("Abwesenheit", "abwNew", "+ Abwesenheit", ro)}
     ${abw.map((a) => `<button type="button" class="mon-brow ${a.von <= t && a.bis >= t ? "now" : ""}" data-aid="${h(a.id)}"><span class="mon-brow-main"><b>${h(M.get("monteure", a.monteurId).name)}</b> · <span class="abw-tag ${a.typ}">${M.ABW_TYPES[a.typ]}</span></span>
-      <span class="muted">${h(M.wdName(a.von))} ${h(M.shortDate(a.von))} – ${h(M.wdName(a.bis))} ${h(M.shortDate(a.bis))}${a.notiz ? " · " + h(a.notiz) : ""}${a.bis < t ? " · vorbei" : ""}</span></button>`).join("") || `<p class="muted">Niemand krank oder im Urlaub eingetragen.</p>`}</div>`);
+      <span class="muted">${h(M.wdName(a.von))} ${h(M.shortDate(a.von))} – ${h(M.wdName(a.bis))} ${h(M.shortDate(a.bis))}${a.notiz ? " · " + h(a.notiz) : ""}</span></button>`).join("") || `<p class="muted">Niemand krank oder im Urlaub eingetragen.</p>`}</div>`);
   app.appendChild(abwCard);
   const an = abwCard.querySelector("#abwNew"); if (an) an.onclick = () => openAbw(null, { von: t, bis: t });
   U.$$("[data-aid]", abwCard).forEach((b) => { b.onclick = () => openAbw(M.get("abwesenheiten", b.dataset.aid)); });
