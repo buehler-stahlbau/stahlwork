@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.24.6-beta" />
+  <meta name="app-version" content="3.24.7-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -246,7 +246,7 @@
     .k-st.ausgleich { background: #d3e8b8; color: #3a5220; }
     .k-st.schule { background: #f5e6a0; color: #5a4a10; }
     .k-st.schulung { background: #c4aae8; }
-    .k-st.frei { background: repeating-linear-gradient(135deg, #e2dbcb 0 5px, #f2eee5 5px 10px); color: #5b5038; font-weight: 600; }
+    .k-st.frei { background: repeating-linear-gradient(135deg, #8fb3dc 0 5px, #c9dcf0 5px 10px); color: #1c3a5c; font-weight: 700; } /* Teilzeit: kräftigeres Blau, schraffiert (Feiertag: hellblau, einfarbig) */
     .k-st.feiertag { background: #b9dcef; color: #1d4a63; cursor: default; }
     .gantt.kon .g-day.hol { background: #b9dcef; } .gantt.kon .g-day.hol b, .gantt.kon .g-day.hol .g-hol, .gantt.kon .g-day.hol { color: #1d4a63; }
     body.dragging, body.dragging * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
@@ -269,7 +269,7 @@
     .mon-abw-chip.kon-abw.krank { background: #f3a632; border-color: #f3a632; }
     .mon-abw-chip.kon-abw.ausgleich { background: #9fd36a; border-color: #9fd36a; }
     .mon-abw-chip.kon-abw.schule { background: #ffe03a; border-color: #ffe03a; }
-    .mon-abw-chip.kon-abw.frei { background: #f2eee5; border-color: #e2dbcb; }
+    .mon-abw-chip.kon-abw.frei { background: #dce8f5; border-color: #8fb3dc; }
     .mon-abw-chip.kon-abw.schulung { background: #c4aae8; border-color: #c4aae8; }
     body.locked .menu-btn { display: none; }
     .drawer { position: fixed; inset: 0; z-index: 2000; }
