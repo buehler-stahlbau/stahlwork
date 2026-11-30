@@ -1,7 +1,7 @@
 /* =========================================================
    BauMon – Planung als PDF (A3 quer)
    Kopf wie bei BauDoc: Anschrift links, Logo rechts, Linie mit rotem Akzent.
-   Seite(n) 1: Zeitplan (Trupps × Tage). Wahlweise: Abwesenheit (sonst Zeile „Anwesend“ je Tag), Liste der Einsätze.
+   Seite(n) 1: Zeitplan (Trupps × Tage). Wahlweise: Abwesenheit (sonst Zeile „Abwesend“ = Anzahl je Tag), Liste der Einsätze.
 ========================================================= */
 import * as M from "./baumon.js";
 import { pdfSafe, ensureLogo, logoRatio } from "./pdf.js";
@@ -221,18 +221,20 @@ export async function buildPlanPdf({ colorOf, start: from, weeks = 2, withAbw = 
       hair(ML, y, W - ML);
     }
     if (!rows.length) { font("normal", 9, MUTED); pdf.text("Keine Trupps angelegt.", ML, y + 14); y += 20; }
-    // ohne Abwesenheit: Zahl der Anwesenden (eigenes Personal, nicht krank/Urlaub …) je Arbeitstag
+    // ohne Abwesenheit: Zahl der Abwesenden (eigenes Personal: krank, Urlaub, Ausgleich, Schulung) je Arbeitstag
     if (!withAbw) {
       const rh = 18;
       if (y + rh > BOTTOM) { pdf.addPage(); y = header(false); gridHead(); }
       hair(ML, y, W - ML, GRAY, 1.2);
       const people = M.sortedMonteure();
-      font("bold", 8, DARK); pdf.text("Anwesend", ML, y + 12);
+      font("bold", 8, DARK); pdf.text("Abwesend", ML, y + 12);
       days.forEach((d, i) => {
         const hol = M.holiday(d), we = ["Sa", "So"].includes(M.wdName(d));
         if (hol || we) { fill(hol ? HOL : WE); pdf.rect(colX(i), y, colW(i), rh, "F"); return; }
+        const n = people.filter((p) => M.isAbsent(p.id, d)).length;
+        if (!n) return; // niemand abwesend: leer
         font("bold", 8, DARK);
-        pdf.text(String(people.filter((p) => !M.isAbsent(p.id, d)).length), colX(i) + colW(i) / 2, y + 12, { align: "center" });
+        pdf.text(String(n), colX(i) + colW(i) / 2, y + 12, { align: "center" });
       });
       y += rh; hair(ML, y, W - ML);
     }

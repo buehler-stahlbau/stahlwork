@@ -626,7 +626,7 @@ function openPlanPdf() {
     <p class="muted pdf-range-info"></p>
     <label class="opt-row"><input type="checkbox" class="f-pdf-abw"> <span>+ Abwesenheit</span></label>
     <label class="opt-row"><input type="checkbox" class="f-pdf-list"> <span>+ Detailansicht Einsätze</span></label>
-    <p class="muted small-note">Ohne Abwesenheit steht unten je Tag die Zahl der Anwesenden.</p></div>`);
+    <p class="muted small-note">Ohne Abwesenheit steht unten je Tag die Zahl der Abwesenden.</p></div>`);
   const from = body.querySelector(".f-from"), to = body.querySelector(".f-to"), info = body.querySelector(".pdf-range-info");
   const upd = () => {
     const maxTo = M.addDays(from.value, 28);
