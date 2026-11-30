@@ -27,7 +27,7 @@ function crewText(e, from, to) {
     for (const d of miss) { const r = runs[runs.length - 1]; if (r && M.addDays(r.to, 1) === d) r.to = d; else runs.push({ from: d, to: d }); }
     const txt = runs.map((r) => (r.from === r.to ? M.shortDate(r.from) : (r.from.slice(0, 7) === r.to.slice(0, 7) ? `${Number(r.from.slice(8))}.–${M.shortDate(r.to)}` : `${M.shortDate(r.from)}–${M.shortDate(r.to)}`))).join(", ");
     const a = M.absentRec(id, miss[0]);
-    return `${p.name} (nicht ${txt}${a ? " – " + ({ krank: "krank", urlaub: "Urlaub", ausgleich: "Ausgleich" }[a.typ] || "abwesend") : ""})`;
+    return `${p.name} (nicht ${txt}${a ? " – " + ({ krank: "krank", urlaub: "Urlaub", ausgleich: "Ausgleich", schulung: "Schulung" }[a.typ] || "abwesend") : ""})`;
   }).filter(Boolean).join(", ");
 }
 

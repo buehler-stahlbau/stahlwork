@@ -1022,6 +1022,7 @@ function quickMenu(x, y, pid, day, card) {
     : `<button type="button" data-q="krank">Krank – dieser Tag</button>
       <button type="button" data-q="urlaub">Urlaub – dieser Tag</button>
       <button type="button" data-q="ausgleich">Ausgleich – dieser Tag</button>
+      <button type="button" data-q="schulung">Schulung – dieser Tag</button>
       <button type="button" data-q="range">Abwesenheit mit Zeitraum …</button>`}</div>`);
   document.body.appendChild(menu);
   const r = menu.getBoundingClientRect();

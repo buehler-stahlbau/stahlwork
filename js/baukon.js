@@ -41,8 +41,8 @@ export function artOf(z) {
 export function codesFor(z) { const a = artOf(z); return a === "stahl" ? STAHL : a === "roh" ? ROH : [...STAHL, ...ROH]; }
 
 /* ---------- Abwesenheit ---------- */
-export const ABW_TYPES = { urlaub: "Urlaub", krank: "Krank", ausgleich: "Ausgleich", schule: "Schule" };
-export const ABW_SHORT = { urlaub: "U", krank: "K", ausgleich: "A", schule: "S" };
+export const ABW_TYPES = { urlaub: "Urlaub", krank: "Krank", ausgleich: "Ausgleich", schule: "Schule", schulung: "Schulung" };
+export const ABW_SHORT = { urlaub: "U", krank: "K", ausgleich: "A", schule: "S", schulung: "Sch" };
 
 /* ---------- Zustand ---------- */
 let checked = null;
@@ -335,7 +335,7 @@ function cleanRecord(kind, r) {
       }
       return { ...base, kId: kid(r.kId), bvNumber: /^\d{5}$/.test(r.bvNumber || "") ? r.bvNumber : "", baustelle: s(r.baustelle), von: day(r.von), bis: day(r.bis), text: s(r.text, 120), codes };
     }
-    case "abwesenheiten": return { ...base, kId: kid(r.kId), typ: ["krank", "ausgleich", "schule", "arbeit"].includes(r.typ) ? r.typ : "urlaub", von: day(r.von), bis: day(r.bis), notiz: s(r.notiz, 500) };
+    case "abwesenheiten": return { ...base, kId: kid(r.kId), typ: ["krank", "ausgleich", "schule", "schulung", "arbeit"].includes(r.typ) ? r.typ : "urlaub", von: day(r.von), bis: day(r.bis), notiz: s(r.notiz, 500) };
   }
   return null;
 }

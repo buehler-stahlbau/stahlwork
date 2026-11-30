@@ -34,8 +34,8 @@ import { sanitizeName, projectLabel, sleep, isoDay } from "./util.js";
 import { makeThumb } from "./images.js";
 import { cleanGeo, geoValid } from "./geo.js";
 import { contentCode } from "./integrity.js";
-import { syncMon } from "./baumon.js";
-import { syncKon } from "./baukon.js";
+import { syncMon, list as monList, put as monPut, canEdit as monCanEdit } from "./baumon.js";
+import { syncKon, list as konList, put as konPut, canEdit as konCanEdit } from "./baukon.js";
 
 const ARCHIVE_FILE = "Stahlwork-Daten.json"; // im archivierten BV-Ordner: alle Daten des BV
 const CODE_INDEX = "pruefcodes.json";        // _daten: Prüfcodes archivierter/ausgelagerter BV
@@ -234,6 +234,23 @@ export async function inviteInfo() {
   return { driveId: app.parentReference && app.parentReference.driveId, itemId: app.id };
 }
 
+// BV-Bezeichnung: BauMon (Einsätze, Bühnen) und BauKon (Zuteilungen) führen die Bezeichnung des BV mit.
+// Wird sie in BauDoc geändert (Bauherr/Ort), wird sie hier übernommen – nur der Text, sonst nichts.
+function syncBvNames(rights) {
+  const st = S.state;
+  const byNum = new Map();
+  for (const p of [...(st.archivedProjects || []), ...(st.projects || [])]) if (p.number && p.title) byNum.set(p.number, p.title);
+  if (!byNum.size) return;
+  const fix = (list, put, kind) => {
+    for (const r of list(kind)) {
+      const t = r.bvNumber && byNum.get(r.bvNumber);
+      if (t && r.baustelle !== t) put(kind, { ...r, baustelle: t });
+    }
+  };
+  if (rights.mon && monCanEdit()) { fix(monList, monPut, "einsaetze"); fix(monList, monPut, "buehnen"); }
+  if (rights.kon && konCanEdit()) fix(konList, konPut, "zuteilungen");
+}
+
 async function syncAll(full) {
   const st = S.state;
   await syncRights();
@@ -242,6 +259,8 @@ async function syncAll(full) {
   // Bauvorhaben-Liste (Nummer, Bauherr, Ort, Kartenposition) ist die gemeinsame Grundlage aller Module;
   // die Inhalte von BauDoc (Dokus, Fotos, PDFs, Favoriten) nur mit BauDoc-Recht
   if (rights.doc || rights.mon || rights.kon) firstError = await syncBauDoc(full, !!rights.doc);
+  // geänderte BV-Bezeichnung (BauDoc) in BauMon und BauKon übernehmen – vor deren Abgleich, damit es gleich mit hochgeht
+  try { syncBvNames(rights); } catch (e) { console.warn("BV-Bezeichnung", e); }
   // BauMon (eigene Datei)
   if (rights.mon) { try { await syncMon({ full }); await syncMonPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauMon", e); if (!firstError) firstError = e; } }
   // BauKon (eigene Datei)

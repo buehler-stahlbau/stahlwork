@@ -14,10 +14,10 @@ const RED = [202, 50, 45], DARK = [40, 40, 38], GRAY = [71, 70, 66], MUTED = [12
 // gleiche Farben wie in der App (index.html, .gantt.kon)
 export const KON_COLORS = {
   stahl0: [214, 213, 209], stahl1: [184, 182, 176], roh0: [236, 192, 186], roh1: [214, 149, 141],
-  urlaub: [58, 166, 96], krank: [243, 166, 50], ausgleich: [159, 211, 106], schule: [255, 224, 58], feiertag: [92, 182, 230], frei: [191, 224, 238],
+  urlaub: [58, 166, 96], krank: [243, 166, 50], ausgleich: [159, 211, 106], schule: [255, 224, 58], schulung: [196, 170, 232], feiertag: [92, 182, 230], frei: [191, 224, 238],
 };
-const LABEL = { urlaub: "Urlaub", krank: "Krank", ausgleich: "Ausgleich", schule: "Schule", feiertag: "Feiertag", frei: "frei" };
-const SHORT = { urlaub: "U", krank: "K", ausgleich: "A", schule: "S", feiertag: "FT", frei: "–" };
+const LABEL = { urlaub: "Urlaub", krank: "Krank", ausgleich: "Ausgleich", schule: "Schule", schulung: "Schulung", feiertag: "Feiertag", frei: "frei" };
+const SHORT = { urlaub: "U", krank: "K", ausgleich: "A", schule: "S", schulung: "Sch", feiertag: "FT", frei: "–" };
 
 export async function buildKonPdf({ start: from, weeks = 5 }) {
   if (!window.jspdf || !window.jspdf.jsPDF) throw new Error("PDF-Bibliothek nicht geladen");
@@ -183,7 +183,7 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
   };
   leg([255, 255, 255], "Platzhalter", true);
   leg(KON_COLORS.stahl0, "Stahlbau"); leg(KON_COLORS.roh0, "Rohbau");
-  for (const t of ["urlaub", "krank", "ausgleich", "schule", "frei", "feiertag"]) leg(KON_COLORS[t], t === "frei" ? "frei (Teilzeit)" : LABEL[t]);
+  for (const t of ["urlaub", "krank", "ausgleich", "schule", "schulung", "frei", "feiertag"]) leg(KON_COLORS[t], t === "frei" ? "frei (Teilzeit)" : LABEL[t]);
   y += 13;
   font("normal", 7.5, GRAY);
   pdf.text(`Stahlbau: ${K.STAHL.map((c) => `${c} ${K.CODE_NAMES[c]}`).join(" · ")}     Rohbau: ${K.ROH.map((c) => `${c} ${K.CODE_NAMES[c]}`).join(" · ")}     A = Azubi · T = Teilzeit`, ML, y);

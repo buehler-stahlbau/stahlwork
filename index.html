@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.19.17-beta" />
+  <meta name="app-version" content="3.19.18-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -244,6 +244,7 @@
     .k-st.krank { background: #f3a632; }
     .k-st.ausgleich { background: #9fd36a; }
     .k-st.schule { background: #ffe03a; }
+    .k-st.schulung { background: #c4aae8; }
     .k-st.frei { background: repeating-linear-gradient(135deg, #bfe0ee 0 5px, #dceef6 5px 10px); color: #2c5a6e; font-weight: 600; }
     .k-st.feiertag { background: #5cb6e6; color: #fff; cursor: default; }
     .gantt.kon .g-day.hol { background: #5cb6e6; } .gantt.kon .g-day.hol b, .gantt.kon .g-day.hol .g-hol, .gantt.kon .g-day.hol { color: #fff; }
@@ -268,6 +269,7 @@
     .mon-abw-chip.kon-abw.ausgleich { background: #9fd36a; border-color: #9fd36a; }
     .mon-abw-chip.kon-abw.schule { background: #ffe03a; border-color: #ffe03a; }
     .mon-abw-chip.kon-abw.frei { background: #dceef6; border-color: #bfe0ee; }
+    .mon-abw-chip.kon-abw.schulung { background: #c4aae8; border-color: #c4aae8; }
     body.locked .menu-btn { display: none; }
     .drawer { position: fixed; inset: 0; z-index: 2000; }
     .drawer[hidden] { display: none; }
@@ -385,6 +387,7 @@
     .g-abw { position: relative; z-index: 1; margin: 8px 2px; min-height: 0; padding: 0 12px; border-radius: 6px; font-size: .75rem; font-weight: 700; text-align: left; overflow: hidden; white-space: nowrap; cursor: pointer;
       color: var(--brand-gray-700); border: 1px solid var(--brand-gray-300, #c9c9c9); background: repeating-linear-gradient(135deg, #eceae6 0 6px, #f7f6f3 6px 12px); }
     .g-abw.krank { color: var(--brand-gray-700); border-color: #b9b6b0; background: #dedbd5; } /* Krank: flächig grau, Urlaub: schraffiert */
+    .g-abw.schulung { color: #4a3a6b; border-color: #c4aae8; background: #ece4f8; } /* Schulung: hell lila */
     .mon-abw-list { display: flex; flex-wrap: wrap; gap: 6px; }
     .mon-abw-chip { min-height: 34px; font-weight: 500; font-size: .85rem; background: #f3f2ef; border: 1px solid var(--brand-gray-200); }
 
