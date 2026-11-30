@@ -135,7 +135,7 @@ export function renderMonStart(app) {
         const bs = M.buehnenOf(e).filter((b) => !b.abgemeldetAm), due = bs.some((b) => M.isDue(b, t));
         return `<button type="button" class="mon-site" data-eid="${h(e.id)}" style="--c:${siteColor(e)}"><span class="mon-site-txt">
         <span class="mon-site-name">${h(M.baustelleLabel(e))}${e.abschnitt ? ` <small class="muted">· ${h(e.abschnitt)}</small>` : ""}</span>
-        <span class="muted">${h(monteurNames((e.monteure || []).filter((id) => M.present(e, id, t)), 4))} · bis ${h(M.wdName(e.bis))} ${h(M.shortDate(e.bis))}</span></span>${bs.length ? `<span class="mon-site-lift ${due ? "due" : ""}" title="${bs.length} Bühne(n)${due ? " – abmelden!" : ""}">${ICO.lift}</span>` : ""}</button>`;
+        <span class="muted">${h(monteurNames((e.monteure || []).filter((id) => M.present(e, id, t)), 4))}${(e.leiharbeiter || []).filter((la) => M.leihPresent(e, la, t)).length ? " + " + h((e.leiharbeiter || []).filter((la) => M.leihPresent(e, la, t)).map((la) => la.name).join(", ")) : ""} · bis ${h(M.wdName(e.bis))} ${h(M.shortDate(e.bis))}</span></span>${bs.length ? `<span class="mon-site-lift ${due ? "due" : ""}" title="${bs.length} Bühne(n)${due ? " – abmelden!" : ""}">${ICO.lift}</span>` : ""}</button>`;
       }).join("") : `<span class="muted">nicht eingeplant</span>`}</div></div>`);
     box.appendChild(row);
   }
@@ -245,6 +245,9 @@ export function renderMonPlan(app) {
       if (r.tr) { addId(r.tr.fuehrerId); if (!M.isMalerTrupp(r.tr)) (r.tr.monteure || []).forEach(addId); }
       if (!r.tr || !M.isMalerTrupp(r.tr)) r.list.forEach((e) => (e.monteure || []).forEach(addId));
       r.subs = ids.map((id) => ({ person: M.get("monteure", id) }));
+      const lnames = new Map();
+      for (const e of r.list) for (const la of e.leiharbeiter || []) { const k = la.name.toLowerCase(); if (!lnames.has(k)) lnames.set(k, la.name); }
+      for (const [k, name] of lnames) r.subs.push({ leih: { key: k, name } });
     } else {
       const seen = new Set();
       for (const e of r.list) for (const b of M.buehnenOf(e)) {
@@ -371,7 +374,7 @@ export function renderMonPlan(app) {
         const dueHere = bh.some((b) => M.isDue(b, t));
         const dbl = M.conflicts(e), abs = M.absenceConflicts(e);
         // Tagesansicht: zweite Zeile mit Besetzung (ohne Richtmeister) und Leiharbeiter/Kran
-        const sub = [(e.monteure || []).filter((id) => !tr || id !== tr.fuehrerId).map((id) => (M.get("monteure", id) || {}).name).filter(Boolean).join(", "), e.leih, e.kran].filter(Boolean).join(" · ");
+        const sub = [(e.monteure || []).filter((id) => !tr || id !== tr.fuehrerId).map((id) => (M.get("monteure", id) || {}).name).filter(Boolean).join(", "), (e.leiharbeiter || []).map((x) => x.name).join(", "), e.leih, e.kran].filter(Boolean).join(" · ");
         // Wechsel am selben Tag (Überschneidung am Anfang/Ende): der Tag wird geteilt –
         // alter Balken endet in der Tagesmitte, neuer beginnt dort. Volle Höhe, keine Stufe.
         // Liegt ein Einsatz ganz in einem anderen (Kurzeinsatz), werden beide halb hoch übereinander gezeigt.
@@ -405,7 +408,19 @@ export function renderMonPlan(app) {
     gridRow += n;
     for (const sub of r.subs) {
       const bgCls = (d) => `${["Sa", "So"].includes(M.wdName(d)) ? "we" : ""} ${M.holiday(d) ? "hol" : ""} ${d === t ? "today" : ""}`;
-      if (sub.person) {
+      if (sub.leih) {
+        const L0 = sub.leih;
+        g.insertAdjacentHTML("beforeend", `<div class="g-subl" style="grid-row:${gridRow}" title="Leiharbeiter">${h(L0.name)} <span class="p-badge">LA</span></div>`);
+        days.forEach((d, i) => {
+          const hits = [];
+          for (const e of r.list) if (e.von <= d && e.bis >= d) for (const la of e.leiharbeiter || []) if (la.name.toLowerCase() === L0.key) hits.push([e, la]);
+          const inner = hits.map(([e, la]) => {
+            const on = M.leihPresent(e, la, d);
+            return `<span class="g-pd ${on ? "on" : "free"}" data-eid="${h(e.id)}" data-lid="${h(la.id)}" data-day="${d}" data-r="${gridRow}" style="--c:${siteColor(e)}" title="${h(L0.name)} (Leiharbeiter) · ${h(M.wdName(d))} ${h(M.shortDate(d))} · ${on ? "da: " + h(M.baustelleLabel(e)) : "nicht da – antippen zum Einteilen"}"></span>`;
+          }).join("");
+          g.insertAdjacentHTML("beforeend", `<div class="g-pc ${bgCls(d)} ${hits.length > 1 ? "two" : ""}" data-day="${d}" style="grid-column:${2 + i};grid-row:${gridRow}">${inner}</div>`);
+        });
+      } else if (sub.person) {
         const p = sub.person;
         g.insertAdjacentHTML("beforeend", `<div class="g-subl" style="grid-row:${gridRow}">${h(p.name)}${M.kind(p) === "rm" ? ' <span class="p-badge">RM</span>' : ""}</div>`);
         days.forEach((d, i) => {
@@ -472,6 +487,12 @@ export function renderMonPlan(app) {
       for (const c of cells) {
         const e = M.get("einsaetze", c.dataset.eid);
         if (!e) continue;
+        if (c.dataset.lid) {
+          const la = (e.leiharbeiter || []).find((x) => x.id === c.dataset.lid);
+          if (!la || M.leihPresent(e, la, c.dataset.day) === s0.add) continue;
+          M.toggleLeihDay(e, c.dataset.lid, c.dataset.day); n++;
+          continue;
+        }
         const on = M.present(e, c.dataset.pid, c.dataset.day);
         if (on === s0.add) continue; // schon im gewünschten Zustand
         const r = M.toggleDay(e, c.dataset.pid, c.dataset.day);
@@ -510,6 +531,7 @@ export function renderMonPlan(app) {
     c.onclick = () => {
       if (pselEnded || quickJust) return;
       const e = M.get("einsaetze", c.dataset.eid);
+      if (e && c.dataset.lid) { M.toggleLeihDay(e, c.dataset.lid, c.dataset.day); keepPlanScroll(card); changed(); return; }
       const err = e && M.toggleDay(e, c.dataset.pid, c.dataset.day);
       if (err) { toast(err, "warn", 4000); return; }
       keepPlanScroll(card);
@@ -738,6 +760,7 @@ function enableDrag(card, g, days) {
     }
     // Wochenende/Feiertage im neuen Zeitraum (und für neu übernommene Monteure) aussparen
     next.off = M.cleanOff({ ...next, off: M.freeOff(e, next, moved) });
+    next.leiharbeiter = M.leihFreeOff(e, next, moved);
     const ob = M.overbooked(next);
     if (ob) { alert("Nicht möglich:\n\n" + M.overbookedText(next, ob)); return; }
     const cf = M.conflicts(next);
@@ -1196,7 +1219,9 @@ export function openEinsatz(e, preset = {}) {
   };
   body.appendChild(U.el(`<div><div class="grid2">
     <div><label class="field-label">Abschnitt (optional)</label><input type="text" class="f-abschnitt" maxlength="120" value="${h(cur.abschnitt || "")}" placeholder="z. B. Halle, Bühne, Vordach" /></div>
-    <div><label class="field-label">Leiharbeiter</label><input type="text" class="f-leih" value="${h(cur.leih)}" placeholder="z. B. 2x Profutura" /></div>
+    <div class="leih-box"><label class="field-label">Leiharbeiter</label><div class="leih-list"></div>
+      <div class="row leih-add"><input type="text" class="f-leihneu" maxlength="80" placeholder="Name eingeben" autocomplete="off" /><button type="button" class="secondary small" data-leihadd>+ Hinzufügen</button></div>
+      ${cur.leih ? `<div class="leih-alt muted small-note">Bisher (Freitext): <b>${h(cur.leih)}</b> <button type="button" class="secondary small" data-leih2>Übernehmen</button></div>` : ""}</div>
     <div class="kran-alt">${cur.kran ? `<label class="field-label">Kran (bisheriger Freitext)</label><div class="row"><span>${h(cur.kran)}</span><button type="button" class="secondary small" data-kran2b>Als Kran anlegen</button></div>` : ""}</div></div>
     <label class="field-label">Notiz</label><textarea class="f-notiz" rows="2">${h(cur.notiz)}</textarea></div>`));
   // Bühnen dieser Baustelle
@@ -1236,6 +1261,25 @@ export function openEinsatz(e, preset = {}) {
   updMaler();
   if (ro) U.$$("input,select,textarea,.chip", body).forEach((x) => { x.disabled = true; });
 
+  // Leiharbeiter: einzeln hinzufügen (Name), jeder bekommt eine Zeile in der Personal-Ansicht
+  let leihs = (cur.leiharbeiter || []).map((x) => ({ ...x }));
+  let leihAlt = cur.leih || "";
+  const leihList = body.querySelector(".leih-list"), leihIn = body.querySelector(".f-leihneu");
+  const drawLeih = () => {
+    leihList.innerHTML = leihs.map((x, i) => `<span class="chip on leih-chip">${h(x.name)} <button type="button" class="leih-x" data-leihdel="${i}" aria-label="${h(x.name)} entfernen">×</button></span>`).join("") || `<span class="muted small-note">keine</span>`;
+    U.$$("[data-leihdel]", leihList).forEach((b) => { b.onclick = () => { leihs.splice(Number(b.dataset.leihdel), 1); drawLeih(); }; });
+  };
+  const addLeih = (name) => {
+    const n = String(name || "").trim().slice(0, 80);
+    if (!n) return;
+    leihs.push({ id: "la" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: n, off: [] });
+    drawLeih();
+  };
+  body.querySelector("[data-leihadd]").onclick = () => { addLeih(leihIn.value); leihIn.value = ""; leihIn.focus(); };
+  leihIn.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); addLeih(leihIn.value); leihIn.value = ""; } });
+  const l2 = body.querySelector("[data-leih2]");
+  if (l2) l2.onclick = () => { addLeih(leihAlt); leihAlt = ""; body.querySelector(".leih-alt").remove(); };
+  drawLeih();
   let kranAlt = cur.kran || "";
   const k2b = body.querySelector("[data-kran2b]");
   if (k2b) k2b.onclick = () => {
@@ -1255,9 +1299,10 @@ export function openEinsatz(e, preset = {}) {
     const ob = M.overbooked({ ...cur, von, bis, truppId: truppSel.value || null });
     if (ob) { alert(M.overbookedText({ truppId: truppSel.value }, ob)); return false; }
     let rec = { ...cur, ...s, truppId: truppSel.value || null, von, bis, monteure: chips.value(),
-      abschnitt: body.querySelector(".f-abschnitt").value.trim(), leih: body.querySelector(".f-leih").value.trim(), kran: kranAlt, notiz: body.querySelector(".f-notiz").value.trim() };
+      abschnitt: body.querySelector(".f-abschnitt").value.trim(), leih: leihAlt, leiharbeiter: leihs.slice(), kran: kranAlt, notiz: body.querySelector(".f-notiz").value.trim() };
     // Wochenende/Feiertage standardmäßig ausgespart – neu, verlängert oder neue Personen (danach je Tag änderbar)
     rec.off = M.freeOff(isNew ? null : e, rec);
+    rec.leiharbeiter = M.leihFreeOff(isNew ? null : e, rec);
     rec.off = M.cleanOff(rec);
     const cf = M.conflicts(rec);
     if (cf.length) {
@@ -1398,7 +1443,7 @@ function mietfreiDialog(b, alt, after) {
   modal(alt ? "Mietfrei ändern" : "Mietfrei melden", body, actions);
 }
 
-const TYPEN = ["Arbeitsbühne", "Scherenbühne", "Gelenkteleskopbühne", "Teleskopbühne", "Raupenbühne", "LKW-Bühne", "Teleskopstapler", "MRT (Manitou)"];
+const TYPEN = ["Arbeitsbühne", "Scherenbühne", "Gelenkteleskopbühne", "Teleskopbühne", "Raupenbühne", "LKW-Bühne", "Teleskopstapler", "MRT (Manitou)", "Autokran", "Mobilkran"];
 
 export function openBuehne(b, preset = {}, after) {
   const isNew = !b;
@@ -1418,7 +1463,7 @@ export function openBuehne(b, preset = {}, after) {
     ${isNew ? `<div><label class="field-label">Anzahl</label><input type="number" min="1" max="20" class="f-n" value="1" title="Jede Bühne / jeder Kran wird einzeln angelegt (eigene Zeile, einzeln abmeldbar)" /></div>` : ""}</div></div>
     <div class="grid2"><div class="grid2 tight"><div><label class="field-label">Mietbeginn</label><input type="date" class="f-von" value="${h(cur.von)}" /></div>
     <div><label class="field-label">Mietende</label><input type="date" class="f-bis" value="${h(cur.bis)}" /><div class="muted small-note bis-hint"></div></div></div>
-    <div><label class="field-label">Bühnen-Nr.</label><input type="text" class="f-nr" value="${h(cur.auftragsNr)}" placeholder="optional" /></div></div>
+    <div><label class="field-label">Nummer</label><input type="text" class="f-nr" value="${h(cur.auftragsNr)}" placeholder="optional" /></div></div>
     <label class="field-label">Standort / Adresse (für den Vermieter)</label><input type="text" class="f-ort" value="${h(cur.standort)}" placeholder="optional" />
 </div>`));
   // Typ: frei eintippen oder aus der Liste (Standard + bisher verwendete) übernehmen
@@ -1750,7 +1795,7 @@ export function searchMon(words) {
   // aktuelle und kommende zuerst, dann vergangene (neueste zuerst)
   const byTime = (a, b) => ((a.bis >= t) === (b.bis >= t) ? (a.bis >= t ? a.von.localeCompare(b.von) : b.von.localeCompare(a.von)) : a.bis >= t ? -1 : 1);
   const out = [];
-  const ein = M.list("einsaetze").filter((e) => hit(`${M.baustelleLabel(e)} ${e.abschnitt || ""} ${M.truppName(M.get("trupps", e.truppId))} ${names(e.monteure)} ${e.leih || ""} ${e.kran || ""}`)).sort(byTime);
+  const ein = M.list("einsaetze").filter((e) => hit(`${M.baustelleLabel(e)} ${e.abschnitt || ""} ${(e.leiharbeiter || []).map((x) => x.name).join(" ")} ${M.truppName(M.get("trupps", e.truppId))} ${names(e.monteure)} ${e.leih || ""} ${e.kran || ""}`)).sort(byTime);
   out.push({ title: "Einsätze", items: ein.map((e) => ({ label: M.baustelleLabel(e), sub: `${M.truppName(M.get("trupps", e.truppId))} · ${range(e.von, e.bis)}`, tag: e.bis < t ? "vorbei" : e.von <= t ? "läuft" : "", kind: "einsatz", id: e.id })) });
   const vn = (b) => (b.vermieterId ? (M.get("vermieter", b.vermieterId) || {}).firma || "" : "Bühler (eigene)");
   const bue = M.list("buehnen").filter((b) => hit(`${M.baustelleLabel(b)} ${b.typ || ""} ${vn(b)} ${b.auftragsNr || ""} ${b.standort || ""}`)).sort((a, b) => (!!a.abgemeldetAm - !!b.abgemeldetAm) || (a.bis || "").localeCompare(b.bis || ""));

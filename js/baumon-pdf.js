@@ -247,7 +247,7 @@ export async function buildPlanPdf({ colorOf, start: from, weeks = 2 }) {
         M.baustelleLabel(e) + (e.abschnitt ? ` · ${e.abschnitt}` : ""),
         `${M.wdName(e.von)} ${M.shortDate(e.von)} – ${M.wdName(e.bis)} ${M.shortDate(e.bis)}`,
         crewText(e, start, end),
-        [e.leih, e.kran].filter(Boolean).join(" · "),
+        [(e.leiharbeiter || []).map((x) => x.name).join(", "), e.leih, e.kran].filter(Boolean).join(" · "),
         bs,
       ];
       font("normal", 8, DARK);

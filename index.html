@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.21.0-beta" />
+  <meta name="app-version" content="3.21.1-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -454,9 +454,14 @@
     .warn-text { color: var(--brand-red-dark, #8f2424); }
     /* Personal-Ansicht: nicht eingeteilte Personen je Tag */
     .g-day { position: relative; }
-    .g-unass { position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; min-height: 0; padding: 0 4px; border: 0; border-radius: 9px; background: #e8a33a; color: #fff; font-size: .66rem; font-weight: 800; line-height: 18px; cursor: pointer; }
+    .g-unass { position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%); min-width: 20px; height: 15px; min-height: 0; padding: 0 5px; border: 0; border-radius: 8px; background: #e8a33a; color: #fff; font-size: .62rem; font-weight: 800; line-height: 15px; cursor: pointer; }
     .quick-menu .qm-item { padding: 6px 10px; font-weight: 600; font-size: .88rem; }
     .g-abs { font-weight: 500; opacity: .85; }
+    .leih-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+    .leih-chip { display: inline-flex; align-items: center; gap: 4px; cursor: default; }
+    .leih-x { min-height: 0; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.3); color: inherit; font-weight: 700; line-height: 1; cursor: pointer; }
+    .leih-add input { flex: 1; min-width: 0; }
+    .leih-alt { margin-top: 6px; }
     .g-bue .bue-dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: var(--brand-red); box-shadow: 0 0 0 2px #fff; }
     .g-bue.due { font-weight: 700; }
     .g-bue.done { opacity: .5; border-style: dashed; }

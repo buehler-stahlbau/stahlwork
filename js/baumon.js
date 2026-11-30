@@ -424,6 +424,30 @@ export function freeOff(prev, next, moveDelta = 0) {
   }
   return off;
 }
+/* ---------- Leiharbeiter (Freitext je Einsatz, eigene Zeile in der Personal-Ansicht) ---------- */
+export function leihPresent(e, la, day) { return day >= e.von && day <= e.bis && !(la.off || []).includes(day); }
+export function toggleLeihDay(e, lid, day) {
+  const las = (e.leiharbeiter || []).map((x) => (x.id === lid ? { ...x, off: (x.off || []).includes(day) ? x.off.filter((d) => d !== day) : [...(x.off || []), day].sort() } : x));
+  put("einsaetze", { ...e, leiharbeiter: las });
+}
+// wie freeOff: neu -> alle freien Tage aus; verlängert -> neue freie Tage aus; verschoben -> mitwandern, freie Tage neu setzen
+export function leihFreeOff(prev, next, moveDelta = 0) {
+  const free = [];
+  let work = false;
+  for (let d = next.von; d && d <= next.bis; d = addDays(d, 1)) { if (freeDay(d)) free.push(d); else work = true; }
+  const before = new Map(((prev && prev.leiharbeiter) || []).map((x) => [x.id, x]));
+  return (next.leiharbeiter || []).map((la) => {
+    let off = (la.off || []).slice();
+    const old = before.get(la.id);
+    if (moveDelta && old) off = off.map((d) => addDays(d, moveDelta)).filter((d) => !(freeDay(addDays(d, -moveDelta)) && !freeDay(d)));
+    if (work && free.length) {
+      const add = !old || moveDelta ? free : free.filter((d) => d < prev.von || d > prev.bis);
+      off = [...new Set([...off, ...add])];
+    }
+    return { ...la, off: off.filter((d) => d >= next.von && d <= next.bis).sort() };
+  });
+}
+
 // Neuer Einsatz (frühere Bezeichnung)
 export function weekendOff(e) { return freeOff(null, e); }
 // Doppelbelegung übergehen: betroffene Personen an den Tagen, an denen sie woanders eingeplant sind,
@@ -622,7 +646,7 @@ export function abmeldeMail(vermieter, buehnen, absender) {
   }
   const lines = [...grouped.values()].map((b) => {
     const parts = [`- ${buehneText(b)}`, `Baustelle: ${baustelleLabel(b)}${b.standort ? ", " + b.standort : ""}`];
-    if (b.auftragsNr) parts.push(`Ihre Auftrags-Nr.: ${b.auftragsNr}`);
+    if (b.auftragsNr) parts.push(`Nummer: ${b.auftragsNr}`);
     parts.push(`Mietende: ${longDate(b.bis)}`);
     return parts.join("\n  ");
   });
@@ -670,7 +694,7 @@ function mailSig(absender) {
 }
 function geraetLines(b) {
   const parts = [`- ${buehneText(b)}`, `Baustelle: ${baustelleLabel(b)}${b.standort ? ", " + b.standort : ""}`];
-  if (b.auftragsNr) parts.push(`Ihre Auftrags-Nr.: ${b.auftragsNr}`);
+  if (b.auftragsNr) parts.push(`Nummer: ${b.auftragsNr}`);
   return parts.join("\n  ");
 }
 const zr = (p) => `${longDate(p.von)} bis ${longDate(p.bis)}`;
@@ -742,6 +766,11 @@ function keepExtra(clean, r) {
   return { ...extra, ...clean };
 }
 function cleanRecord(kind, r) { return keepExtra(cleanRecord0(kind, r), r); }
+function leihList(v) {
+  if (!Array.isArray(v)) return [];
+  return v.filter((x) => x && ID_RE.test(String(x.id || "")) && typeof x.name === "string" && x.name.trim()).slice(0, 30)
+    .map((x) => ({ id: x.id, name: x.name.trim().slice(0, 80), off: Array.isArray(x.off) ? [...new Set(x.off.filter((d) => typeof d === "string" && DAY_RE.test(d)))].sort().slice(0, 400) : [] }));
+}
 function mietfreiList(v) {
   if (!Array.isArray(v)) return [];
   const ok = (d) => typeof d === "string" && DAY_RE.test(d);
@@ -760,7 +789,7 @@ function cleanRecord0(kind, r) {
     case "monteure": return { ...base, name: s(r.name), aktiv: r.aktiv !== false, rm: r.rm === true && r.maler !== true, maler: r.maler === true };
     case "trupps": return { ...base, name: s(r.name), fuehrerId: ID_RE.test(String(r.fuehrerId || "")) ? r.fuehrerId : null, monteure: ids(r.monteure), sort: Number(r.sort) || 0 };
     case "einsaetze": return { ...base, truppId: ID_RE.test(String(r.truppId || "")) ? r.truppId : null, bvNumber: /^\d{5}$/.test(r.bvNumber || "") ? r.bvNumber : "",
-      baustelle: s(r.baustelle), von: day(r.von), bis: day(r.bis), monteure: ids(r.monteure), off: offMap(r.off), leih: s(r.leih, 500), kran: s(r.kran), abschnitt: s(r.abschnitt, 120), notiz: s(r.notiz, 2000) };
+      baustelle: s(r.baustelle), von: day(r.von), bis: day(r.bis), monteure: ids(r.monteure), off: offMap(r.off), leih: s(r.leih, 500), kran: s(r.kran), abschnitt: s(r.abschnitt, 120), leiharbeiter: leihList(r.leiharbeiter), notiz: s(r.notiz, 2000) };
     case "abwesenheiten": return { ...base, monteurId: ID_RE.test(String(r.monteurId || "")) ? r.monteurId : null,
       typ: ["krank", "ausgleich", "schulung"].includes(r.typ) ? r.typ : "urlaub", von: day(r.von), bis: day(r.bis), notiz: s(r.notiz, 500) };
     case "farben": return { ...base, key: s(r.key, 160), farbe: Number.isInteger(r.farbe) && r.farbe >= 0 && r.farbe < 64 ? r.farbe : 0 };
