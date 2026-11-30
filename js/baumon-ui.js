@@ -697,7 +697,8 @@ function enableDrag(card, g, days) {
     }
     const next = { ...e, von: s0.von, bis: s0.bis, truppId: s0.truppId || null };
     // tagesgenaue Abweichungen wandern beim Verschieben mit, beim Kürzen fallen Tage außerhalb weg
-    if (st === null && s0.mode === "move") next.off = M.shiftOff(e.off, Math.round((M.parseDay(s0.von) - M.parseDay(e.von)) / 86400000));
+    const moved = st === null && s0.mode === "move" ? Math.round((M.parseDay(s0.von) - M.parseDay(e.von)) / 86400000) : 0;
+    if (moved) next.off = M.shiftOff(e.off, moved);
     next.off = M.cleanOff(next);
     // Trupp gewechselt: Monteure übernehmen, wenn noch die Stammbesetzung eingetragen war
     if (next.truppId !== (e.truppId || null)) {
@@ -705,6 +706,8 @@ function enableDrag(card, g, days) {
       const same = oldT && [...e.monteure].sort().join() === [...oldT.monteure].sort().join();
       if (newT && (same || !e.monteure.length)) next.monteure = newT.monteure.slice();
     }
+    // Wochenende/Feiertage im neuen Zeitraum (und für neu übernommene Monteure) aussparen
+    next.off = M.cleanOff({ ...next, off: M.freeOff(e, next, moved) });
     const ob = M.overbooked(next);
     if (ob) { alert("Nicht möglich:\n\n" + M.overbookedText(next, ob)); return; }
     const cf = M.conflicts(next);
@@ -1046,6 +1049,41 @@ function quickMenu(x, y, pid, day, card) {
   }; });
 }
 
+// Betriebsurlaub: Zeitraum für mehrere Personen auf einmal (je Person ein normaler Urlaub, danach einzeln änderbar)
+function openBetriebsurlaub() {
+  const people = M.sortedMonteure();
+  if (!people.length) { toast("Noch kein Personal angelegt.", "info"); return; }
+  const t = M.today();
+  const body = U.el(`<div class="mon-form">
+    <div class="grid2 tight"><div><label class="field-label">von</label><input type="date" class="f-von" value="${h(t)}" /></div>
+    <div><label class="field-label">bis</label><input type="date" class="f-bis" value="${h(t)}" /></div></div>
+    <label class="field-label">Für</label>
+    <div class="chips bu-chips">${people.map((p) => `<button type="button" class="chip on" data-id="${h(p.id)}">${h(p.name)}${M.kind(p) === "rm" ? ' <span class="p-badge">RM</span>' : M.kind(p) === "maler" ? ' <span class="p-badge">Maler</span>' : ""}</button>`).join("")}</div>
+    <p class="muted small-note">Je Person entsteht ein normaler Urlaub, der danach einzeln geändert werden kann. Tage, an denen schon eine Abwesenheit eingetragen ist (z. B. krank), bleiben unverändert.</p></div>`);
+  U.$$(".bu-chips .chip", body).forEach((c) => { c.onclick = () => c.classList.toggle("on"); });
+  modal("Betriebsurlaub", body, [
+    { label: "Abbrechen", fn: () => {} },
+    { label: "Eintragen", cls: "primary", fn: () => {
+      const von = body.querySelector(".f-von").value, bis = body.querySelector(".f-bis").value;
+      const ids = U.$$(".bu-chips .chip.on", body).map((c) => c.dataset.id);
+      if (!von || !bis || bis < von) { toast("Bitte einen gültigen Zeitraum angeben (bis ≥ von).", "warn"); return false; }
+      if (!ids.length) { toast("Bitte mindestens eine Person wählen.", "warn"); return false; }
+      for (const pid of ids) {
+        let run = null;
+        const flush = () => { if (run) { M.put("abwesenheiten", { monteurId: pid, typ: "urlaub", von: run[0], bis: run[1], notiz: "Betriebsurlaub" }); run = null; } };
+        for (let d = von; d <= bis; d = M.addDays(d, 1)) {
+          if (M.absentRec(pid, d)) flush();
+          else if (run) run[1] = d; else run = [d, d];
+        }
+        flush();
+      }
+      M.settleAbsences();
+      toast(`Betriebsurlaub für ${ids.length} Person(en) eingetragen.`, "info", 3000);
+      changed();
+    } },
+  ]);
+}
+
 // Krank / Urlaub eintragen
 export function openAbw(a, preset = {}) {
   const isNew = !a;
@@ -1190,8 +1228,8 @@ export function openEinsatz(e, preset = {}) {
     if (ob) { alert(M.overbookedText({ truppId: truppSel.value }, ob)); return false; }
     let rec = { ...cur, ...s, truppId: truppSel.value || null, von, bis, monteure: chips.value(),
       leih: body.querySelector(".f-leih").value.trim(), kran: body.querySelector(".f-kran").value.trim(), notiz: body.querySelector(".f-notiz").value.trim() };
-    // neu: Wochenende standardmäßig ausgespart (danach je Tag in der Personal-Ansicht änderbar)
-    if (isNew) rec.off = M.weekendOff(rec);
+    // Wochenende/Feiertage standardmäßig ausgespart – neu, verlängert oder neue Personen (danach je Tag änderbar)
+    rec.off = M.freeOff(isNew ? null : e, rec);
     rec.off = M.cleanOff(rec);
     const cf = M.conflicts(rec);
     if (cf.length) {
@@ -1281,7 +1319,7 @@ export function openBuehne(b, preset = {}, after) {
     ${isNew ? `<div><label class="field-label">Anzahl</label><input type="number" min="1" max="20" class="f-n" value="1" title="Jede Bühne wird einzeln angelegt (eigene Zeile, einzeln abmeldbar)" /></div>` : ""}</div></div>
     <div class="grid2"><div class="grid2 tight"><div><label class="field-label">Mietbeginn</label><input type="date" class="f-von" value="${h(cur.von)}" /></div>
     <div><label class="field-label">Mietende</label><input type="date" class="f-bis" value="${h(cur.bis)}" /><div class="muted small-note bis-hint"></div></div></div>
-    <div><label class="field-label">Auftrags-Nr. Vermieter</label><input type="text" class="f-nr" value="${h(cur.auftragsNr)}" placeholder="optional" /></div></div>
+    <div><label class="field-label">Bühnen-Nr.</label><input type="text" class="f-nr" value="${h(cur.auftragsNr)}" placeholder="optional" /></div></div>
     <label class="field-label">Standort / Adresse (für den Vermieter)</label><input type="text" class="f-ort" value="${h(cur.standort)}" placeholder="optional" />
 </div>`));
   // Typ: frei eintippen oder aus der Liste (Standard + bisher verwendete) übernehmen
@@ -1411,11 +1449,12 @@ export function renderMonPersonal(app) {
 
   // Abwesenheit: nur laufende und kommende (vergangene nicht mehr)
   const abw = M.list("abwesenheiten").filter((a) => a.bis >= t && M.get("monteure", a.monteurId)).sort((a, b) => a.von.localeCompare(b.von));
-  const abwCard = U.el(`<div class="card list-card">${cardHead("Abwesenheit", "abwNew", "+ Abwesenheit", ro)}
+  const abwCard = U.el(`<div class="card list-card"><div class="card-head"><h3 class="section-title">Abwesenheit</h3>${ro ? "" : `<div class="row"><button type="button" class="secondary small" id="monBU">Betriebsurlaub</button><button type="button" class="secondary small" id="abwNew">+ Abwesenheit</button></div>`}</div>
     ${abw.map((a) => `<button type="button" class="mon-brow ${a.von <= t && a.bis >= t ? "now" : ""}" data-aid="${h(a.id)}"><span class="mon-brow-main"><b>${h(M.get("monteure", a.monteurId).name)}</b> · <span class="abw-tag ${a.typ}">${M.ABW_TYPES[a.typ]}</span></span>
       <span class="muted">${h(M.wdName(a.von))} ${h(M.shortDate(a.von))} – ${h(M.wdName(a.bis))} ${h(M.shortDate(a.bis))}${a.notiz ? " · " + h(a.notiz) : ""}</span></button>`).join("") || `<p class="muted">Niemand krank oder im Urlaub eingetragen.</p>`}</div>`);
   app.appendChild(abwCard);
   const an = abwCard.querySelector("#abwNew"); if (an) an.onclick = () => openAbw(null, { von: t, bis: t });
+  const bu = abwCard.querySelector("#monBU"); if (bu) bu.onclick = () => openBetriebsurlaub();
   U.$$("[data-aid]", abwCard).forEach((b) => { b.onclick = () => openAbw(M.get("abwesenheiten", b.dataset.aid)); });
 
   // Trupps (Maler haben je eine eigene Zeile und stehen unten bei "Maler")

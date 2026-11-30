@@ -398,17 +398,34 @@ export function conflicts(e, ids = e.monteure) {
   }
   return out;
 }
-// Neuer Einsatz: Sa/So standardmäßig nicht eingeplant (je Tag änderbar). Nur Wochenende -> nichts aussparen.
-export function weekendOff(e) {
-  const we = [];
+// Wochenende und Feiertage sind standardmäßig nicht eingeplant – bei neuen Einsätzen, beim Verlängern/Verschieben
+// und für neu eingeteilte Personen (danach je Tag in der Personal-Ansicht änderbar, wie bisher).
+// Nur bestehende Tage bleiben, wie sie sind (dort von Hand Eingetragenes wird nicht überschrieben).
+// Besteht der Einsatz nur aus freien Tagen (z. B. Samstagseinsatz), wird nichts ausgespart.
+const freeDay = (d) => ["Sa", "So"].includes(wdName(d)) || !!holiday(d);
+export function freeOff(prev, next, moveDelta = 0) {
+  const free = [];
   let work = false;
-  for (let d = e.von; d && d <= e.bis; d = addDays(d, 1)) { if (["Sa", "So"].includes(wdName(d))) we.push(d); else work = true; }
+  for (let d = next.von; d && d <= next.bis; d = addDays(d, 1)) { if (freeDay(d)) free.push(d); else work = true; }
   const off = {};
-  for (const [k, v] of Object.entries(e.off || {})) off[k] = v.slice();
-  if (!work || !we.length) return off;
-  for (const mid of e.monteure || []) off[mid] = [...new Set([...(off[mid] || []), ...we])].sort();
+  for (const [k, v] of Object.entries(next.off || {})) off[k] = v.slice();
+  if (!work || !free.length) return off;
+  const before = new Set((prev && prev.monteure) || []);
+  for (const mid of next.monteure || []) {
+    let mine = off[mid] || [];
+    let add;
+    if (!prev || !before.has(mid)) add = free; // neu eingeteilt: alle freien Tage aussparen
+    else if (moveDelta) {
+      // verschoben: mitgewanderte Wochenend-/Feiertage, die jetzt Werktage sind, wieder einplanen; freie Tage im neuen Zeitraum aussparen
+      mine = mine.filter((d) => !(freeDay(addDays(d, -moveDelta)) && !freeDay(d)));
+      add = free;
+    } else add = free.filter((d) => d < prev.von || d > prev.bis); // verlängert: nur die neu hinzugekommenen freien Tage
+    off[mid] = [...new Set([...mine, ...add])].sort();
+  }
   return off;
 }
+// Neuer Einsatz (frühere Bezeichnung)
+export function weekendOff(e) { return freeOff(null, e); }
 // Doppelbelegung übergehen: betroffene Personen an den Tagen, an denen sie woanders eingeplant sind,
 // hier nicht einplanen (bleiben bei der anderen Baustelle). Ganz belegt -> aus der Besetzung nehmen.
 export function withoutConflicts(e) {
