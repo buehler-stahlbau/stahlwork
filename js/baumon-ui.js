@@ -1424,6 +1424,8 @@ function mietfreiDialog(b, alt, after) {
   const read = () => {
     const von = body.querySelector(".f-von").value, bis = body.querySelector(".f-bis").value;
     if (!von || !bis || bis < von) { toast("Bitte einen gültigen Zeitraum angeben (bis ≥ von).", "warn"); return null; }
+    const cur = M.get("buehnen", b.id) || b;
+    if ((cur.von && von < cur.von) || (cur.bis && bis > cur.bis)) { toast(`Mietfrei muss innerhalb der Mietzeit liegen (${M.shortDate(cur.von)}–${cur.bis ? M.shortDate(cur.bis) : "…"}).`, "warn", 5000); return null; }
     const ov = (b.mietfrei || []).find((p) => !(alt && p.von === alt.von && p.bis === alt.bis) && p.von <= bis && p.bis >= von);
     if (ov) { toast(`Überschneidet sich mit der Mietfrei-Zeit ${M.shortDate(ov.von)}–${M.shortDate(ov.bis)}.`, "warn", 5000); return null; }
     if (alt && alt.von === von && alt.bis === bis) { toast("Der Zeitraum ist unverändert.", "info"); return null; }
@@ -1460,7 +1462,7 @@ export function openBuehne(b, preset = {}, after) {
   const typen = TYPEN; // feste Liste; eigener Text (z. B. „HK80“) möglich, erscheint aber nicht in der Liste
   body.appendChild(U.el(`<div><div class="grid2">
     <div><label class="field-label">Vermieter</label><select class="f-v">${vs.map((v) => `<option value="${h(v.id)}" ${v.id === (cur.vermieterId || "") ? "selected" : ""}>${h(v.firma)}</option>`).join("")}</select></div>
-    <div class="grid2 tight"><div><label class="field-label">Typ</label><div class="typ-field"><input type="text" class="f-typ" value="${h(cur.typ)}" placeholder="eingeben" autocomplete="off" />
+    <div class="${isNew ? "grid2 tight" : ""}"><div><label class="field-label">Typ</label><div class="typ-field"><input type="text" class="f-typ" value="${h(cur.typ)}" placeholder="eingeben" autocomplete="off" />
       <button type="button" class="typ-open" aria-label="Typen anzeigen" tabindex="-1"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="place-list typ-list"></div></div></div>
     ${isNew ? `<div><label class="field-label">Anzahl</label><input type="number" min="1" max="20" class="f-n" value="1" title="Jede Bühne / jeder Kran wird einzeln angelegt (eigene Zeile, einzeln abmeldbar)" /></div>` : ""}</div></div>
     <div class="grid2"><div class="grid2 tight"><div><label class="field-label">Mietbeginn</label><input type="date" class="f-von" value="${h(cur.von)}" /></div>

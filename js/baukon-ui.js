@@ -187,9 +187,10 @@ export function renderKonPlan(app) {
       if (s < 0 || e < s) continue;
       const tc = toneCls(z, tones.get(z.id) || 0);
       const cutL = z.von < days[0], cutR = z.bis > days[last];
-      const label = `<span class="g-num">${h(z.bvNumber)}</span> ${h(z.baustelle || "")}`;
-      html += `<button type="button" class="k-bar ${tc} ${s % 5 === 0 ? "wk" : ""} ${cutL ? "cut-l" : ""} ${cutR ? "cut-r" : ""} ${flashBv && z.bvNumber === flashBv ? "flash-bar" : ""}" data-zid="${h(z.id)}" style="grid-column:${2 + s} / ${3 + e};grid-row:${r}"
-        title="${h(K.bvLabel(z))}${z.text ? " · " + h(z.text) : ""}: ${h(longDate(z.von))} – ${h(longDate(z.bis))}">${editable() && !cutL ? '<span class="g-h l" data-h="start" aria-hidden="true"></span>' : ""}<span class="k-bar-t">${z.bvNumber ? label : h(z.baustelle || "Bauvorhaben")}${z.text ? ` <small>· ${h(z.text)}</small>` : ""}</span>${editable() && !cutR ? '<span class="g-h r" data-h="end" aria-hidden="true"></span>' : ""}</button>`;
+      const one = e === s; // nur ein Tag breit: kurz die letzten 3 Ziffern der BV-Nummer (wie in BauMon)
+      const label = one ? `<span class="g-num">${h(z.bvNumber ? z.bvNumber.slice(-3) : (z.baustelle || "?").slice(0, 3))}</span>` : `<span class="g-num">${h(z.bvNumber)}</span> ${h(z.baustelle || "")}`;
+      html += `<button type="button" class="k-bar ${tc} ${one ? "one" : ""} ${s % 5 === 0 ? "wk" : ""} ${cutL ? "cut-l" : ""} ${cutR ? "cut-r" : ""} ${flashBv && z.bvNumber === flashBv ? "flash-bar" : ""}" data-zid="${h(z.id)}" style="grid-column:${2 + s} / ${3 + e};grid-row:${r}"
+        title="${h(K.bvLabel(z))}${z.text ? " · " + h(z.text) : ""}: ${h(longDate(z.von))} – ${h(longDate(z.bis))}">${editable() && !cutL ? '<span class="g-h l" data-h="start" aria-hidden="true"></span>' : ""}<span class="k-bar-t">${z.bvNumber || one ? label : h(z.baustelle || "Bauvorhaben")}${z.text && !one ? ` <small>· ${h(z.text)}</small>` : ""}</span>${editable() && !cutR ? '<span class="g-h r" data-h="end" aria-hidden="true"></span>' : ""}</button>`;
       for (let i = s; i <= e; i++) {
         const d = days[i], c = (z.codes || {})[d] || "";
         html += `<div class="k-code ${tc} ${i % 5 === 0 ? "wk" : ""}" data-zid="${h(z.id)}" data-day="${d}" style="grid-column:${2 + i};grid-row:${r + 1}" title="${c ? h(c + " – " + K.CODE_NAMES[c]) : "Kürzel eintragen"}">${h(c)}</div>`;

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.22.2-beta" />
+  <meta name="app-version" content="3.22.3-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -611,6 +611,7 @@
     .mon-form input[type="number"], .mon-form input[type="email"], .mon-form input[type="tel"] { min-height: 42px; border: 1px solid var(--brand-gray-200); border-radius: 8px; padding: 0 10px; font: inherit; }
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
     .grid2.tight { gap: 0 8px; }
+    .grid2 > * { min-width: 0; } .grid2 input, .grid2 select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; } /* Datumsfelder dürfen nicht über den Rand ragen */
     @media (max-width: 560px){ .grid2:not(.tight) { grid-template-columns: 1fr; } }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .chip { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--brand-gray-200); background: #fff; font-weight: 600; color: var(--brand-gray-700); }
@@ -835,7 +836,10 @@
     .typ-field { position: relative; }
     .site-list { max-height: 320px; overflow-y: auto; }
     .mon-abm-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--brand-gray-100); font-weight: 600; font-size: .9rem; }
-    .mon-abm-bar button { display: inline-flex; align-items: center; gap: 6px; }
+    .mon-abm-bar button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .mon-abm-bar .row { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+    .card-head .row { flex-wrap: wrap; justify-content: flex-end; gap: 6px; } .card-head .row button { white-space: nowrap; }
+    .k-bar.one { padding: 0 1px; justify-content: center; font-size: .64rem; letter-spacing: -.02em; } .k-bar.one .k-bar-t { text-overflow: clip; } .k-bar.one .g-h { width: 5px; }
     .mon-abm-bar .ico { width: 16px; height: 16px; }
     .num-exists { margin: 6px 0 2px; padding: 8px 10px; border-radius: 8px; background: #fbeeee; color: var(--brand-red-dark, #8f2424); font-size: .85rem; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .num-exists[hidden] { display: none; }
