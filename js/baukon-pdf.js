@@ -14,7 +14,7 @@ const RED = [202, 50, 45], DARK = [40, 40, 38], GRAY = [71, 70, 66], MUTED = [12
 // gleiche Farben wie in der App (index.html, .gantt.kon)
 export const KON_COLORS = {
   stahl0: [214, 213, 209], stahl1: [184, 182, 176], roh0: [236, 192, 186], roh1: [214, 149, 141],
-  urlaub: [169, 212, 180], krank: [243, 166, 50], ausgleich: [211, 232, 184], schule: [245, 230, 160], schulung: [196, 170, 232], feiertag: [185, 220, 239], frei: [143, 179, 220],
+  urlaub: [169, 212, 180], krank: [243, 166, 50], ausgleich: [211, 232, 184], schule: [245, 230, 160], schulung: [196, 170, 232], feiertag: [143, 179, 220], frei: [207, 227, 243],
 };
 const LABEL = { urlaub: "Urlaub", krank: "Krank", ausgleich: "Ausgleich", schule: "Schule", schulung: "Schulung", feiertag: "Feiertag", frei: "Teilzeit (frei)" };
 const SHORT = { urlaub: "U", krank: "K", ausgleich: "A", schule: "S", schulung: "S", feiertag: "FT", frei: "T" };

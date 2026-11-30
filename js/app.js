@@ -2070,8 +2070,7 @@ async function exportPdf(pid, did) {
       p.dirty = true;
       saveSoon();
     }
-    const what = d.protocol && d.protocol.enabled ? "Abnahmeprotokoll" : "Dokumentation";
-    openPdfPreview(blob, filename, `BV ${p.number}${p.client ? " " + p.client : ""} – ${what} „${d.title}“ vom ${formatDateDE(d.date)}`);
+    openPdfPreview(blob, filename);
     if (missing) toast(`${missing} Foto(s) konnten nicht geladen werden (offline?).`, "warn", 7000);
     if (blob.size > PDF_MAX_BYTES) toast(`PDF ist ${(blob.size / 1048576).toFixed(1)} MB groß (über 15 MB).`, "warn", 7000);
     if (od.isConfigured()) {
