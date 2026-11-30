@@ -38,4 +38,4 @@ export const SPARTEN = [
   { id: "mon", name: "BauMon", desc: "Montage", icon: "sparte-baumon.svg" },
 ];
 
-export const APP_VERSION = "3.21.2-beta";
+export const APP_VERSION = "3.22.0-beta";

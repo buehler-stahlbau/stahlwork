@@ -2190,6 +2190,65 @@ window.addEventListener("beforeinstallprompt", (e) => {
 
 
 /* ---------- Einstellungen: Benutzer und Rechte (nur Verwalter) ---------- */
+/* ---------- Bauvorhaben importieren (Liste aus der Auftragsverwaltung, aufbereitet als JSON) ----------
+   Datei: { format: "stahlwork-bv-import", items: [{ nr, bauherr, ort, archiv }] }
+   Vorhandene BV-Nummern werden übersprungen (nichts wird überschrieben). Kartenposition über die Ortssuche. */
+function geoQuery(ort) {
+  const m = String(ort).match(/^(CH|A|RO|ROU)-\s*(.+)$/);
+  if (!m) return [ort, ort.includes("-") ? ort.split("-")[0].trim() : null].filter(Boolean);
+  const land = { CH: "Schweiz", A: "Österreich", RO: "Rumänien", ROU: "Rumänien" }[m[1]];
+  return [`${m[2]}, ${land}`];
+}
+async function importBVs(items) {
+  const st = S.state;
+  const todo = items.filter((x) => /^\d{5}$/.test(String(x.nr)) && String(x.bauherr || "").trim() && String(x.ort || "").trim() && !findByNumber(String(x.nr)));
+  let n = 0, noGeo = 0;
+  try {
+    for (const x of todo) {
+      n++;
+      setBusy(`BV ${n} von ${todo.length} wird angelegt (${x.nr}) …`);
+      let geo = null;
+      if (navigator.onLine) {
+        for (const q of geoQuery(String(x.ort).trim())) {
+          let res = null;
+          try { res = await searchPlaces(q); } catch { res = null; }
+          if (res && res.length) { geo = { ...placeToGeo(res[0]), place: String(x.ort).trim() }; break; }
+        }
+      }
+      if (!geo) noGeo++;
+      const p = newProject(String(x.nr), String(x.bauherr).trim(), String(x.ort).trim());
+      p.fav = false;
+      if (geo) { p.geo = geo; st.mapDirty = true; }
+      (x.archiv ? st.archivedProjects : st.projects).push(p);
+      touchProject(p);
+    }
+  } finally { setBusy(null); }
+  sync.schedule(1500);
+  render();
+  return { neu: todo.length, schon: items.length - todo.length, noGeo };
+}
+function renderImportCard(app) {
+  const card = el(`<div class="card"><h3 class="section-title">Bauvorhaben importieren</h3>
+    <p class="muted">Liste mit BV-Nummer, Bauherr, Bauort und Archiv/Aktiv (Datei „stahlwork-bv-import.json“). Bereits vorhandene BV-Nummern werden übersprungen – es wird nichts überschrieben.</p>
+    <label class="secondary file-btn">Datei wählen …<input type="file" id="bvImport" accept=".json,application/json" hidden></label></div>`);
+  app.appendChild(card);
+  $("#bvImport", card).onchange = async (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    if (!f) return;
+    let data;
+    try { data = JSON.parse(await f.text()); } catch { toast("Die Datei ist keine gültige Import-Datei.", "error"); return; }
+    const items = data && data.format === "stahlwork-bv-import" && Array.isArray(data.items) ? data.items : null;
+    if (!items) { toast("Die Datei ist keine gültige Import-Datei.", "error"); return; }
+    const neu = items.filter((x) => /^\d{5}$/.test(String(x.nr)) && !findByNumber(String(x.nr)));
+    const nA = neu.filter((x) => !x.archiv).length, nR = neu.length - nA;
+    if (!neu.length) { toast("Alle BV aus der Datei sind schon angelegt.", "info", 4000); return; }
+    if (!confirm(`${neu.length} Bauvorhaben anlegen?\n\n${nA} aktiv · ${nR} ins Archiv\n${items.length - neu.length} schon vorhanden (werden übersprungen)\n\nFür die Kartenposition wird je Bauort die Ortssuche gefragt – das dauert etwa ${Math.ceil(neu.length * 1.2 / 60)} Minute(n). In OneDrive entsteht je BV ein Ordner.`)) return;
+    const r = await importBVs(items);
+    toast(`${r.neu} BV angelegt${r.noGeo ? ` (${r.noGeo} ohne Kartenposition – Bauort bei Bedarf im BV prüfen)` : ""}. ${r.schon} übersprungen.`, "info", 9000);
+  };
+}
+
 function renderRightsCard(app) {
   const r = currentRights() || {};
   const ab = od.getAblage();
@@ -2310,6 +2369,7 @@ function renderSettings(app) {
   app.appendChild(el(`<div class="page-head"><h1>Einstellungen</h1></div>`));
   app.appendChild(el(`<div class="card"><h3 class="section-title">Konto &amp; OneDrive</h3>${odHtml}</div>`));
   if (od.isConfigured() && od.isSignedIn()) renderRightsCard(app);
+  if (od.isConfigured() && od.isSignedIn() && (currentRights() || {}).admin) renderImportCard(app);
   // E-Mail-Signatur für Mails aus der App (z. B. Bühnen abmelden) – je Konto, auf allen Geräten
   // Das Feld zeigt immer die Signatur, die verwendet wird: automatisch (aus dem Microsoft-Profil) oder die selbst geänderte.
   const auto = autoSignature();
