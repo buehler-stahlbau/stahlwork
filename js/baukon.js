@@ -41,8 +41,8 @@ export function artOf(z) {
 export function codesFor(z) { const a = artOf(z); return a === "stahl" ? STAHL : a === "roh" ? ROH : [...STAHL, ...ROH]; }
 
 /* ---------- Abwesenheit ---------- */
-export const ABW_TYPES = { urlaub: "Urlaub", krank: "Krank", ausgleich: "Ausgleich", schule: "Schule", schulung: "Schulung" };
-export const ABW_SHORT = { urlaub: "U", krank: "K", ausgleich: "A", schule: "S", schulung: "S" }; // Schulung: „S“ in eigener Farbe
+export const ABW_TYPES = { urlaub: "Urlaub", krank: "Krank", ausgleich: "Ausgleich", schule: "Schule", schulung: "Schulung", frei: "Frei (Teilzeit)" };
+export const ABW_SHORT = { urlaub: "U", krank: "K", ausgleich: "A", schule: "S", schulung: "S", frei: "T" }; // Schulung: „S“ in eigener Farbe
 
 /* ---------- Zustand ---------- */
 let checked = null;
@@ -120,6 +120,34 @@ export function rhythmHit(r, d) {
   const weeks = Math.round((parseDay(mondayOf(d)) - parseDay(ref)) / (7 * 86400000));
   return (((weeks % 2) + 2) % 2 === 0 ? r.a : r.b || []).includes(wd);
 }
+// gültiger Rhythmus an einem Tag: frühere Fassungen stehen in k.schuleHist / k.freiHist ({ …Rhythmus, bis })
+export function rhythmAt(k, key, d) {
+  const hs = k && k[key + "Hist"];
+  if (Array.isArray(hs)) for (const e of hs) if (e && d <= e.bis) return e;
+  return k ? k[key] : null;
+}
+// Rhythmus ändern ab einem Datum: bis zum Vortag gilt weiter der bisherige
+export function withRhythm(k, key, r, ab) {
+  const old = k[key];
+  const same = JSON.stringify(rhythm(old)) === JSON.stringify(rhythm(r));
+  if (same) return {};
+  const hist = (Array.isArray(k[key + "Hist"]) ? k[key + "Hist"] : []).filter((e) => e && DAY_RE.test(e.bis || ""));
+  if (!ab || !DAY_RE.test(ab)) return { [key]: r, [key + "Hist"]: hist };
+  const prevDay = addDays(ab, -1);
+  const was = rhythmAt(k, key, prevDay);
+  const keep = hist.filter((e) => e.bis < prevDay);
+  const hasOld = was && ((was.a || []).length || (was.b || []).length);
+  return { [key]: r, [key + "Hist"]: hasOld ? [...keep, { ...rhythm(was), bis: prevDay }] : keep };
+}
+// Text des heute gültigen Rhythmus, dazu eine schon eingetragene spätere Änderung
+export function rhythmNow(k, key, t) {
+  const cur = rhythmAt(k, key, t);
+  const txt = rhythmText(cur);
+  const e = (Array.isArray(k[key + "Hist"]) ? k[key + "Hist"] : []).find((x) => x && t <= x.bis);
+  if (!e) return txt;
+  const nx = addDays(e.bis, 1);
+  return [txt, `ab ${shortDate(nx)}: ${rhythmText(rhythmAt(k, key, nx)) || "keine"}`].filter(Boolean).join(" · ");
+}
 export function rhythmText(r) {
   if (!r || !(r.a || []).length && !(r.b || []).length) return "";
   const n = (xs) => (xs || []).slice().sort().map((x) => ["", "Mo", "Di", "Mi", "Do", "Fr"][x]).join(", ") || "–";
@@ -131,15 +159,22 @@ export function absRec(kId, d) {
   for (const a of list("abwesenheiten")) if (a.kId === kId && a.von <= d && a.bis >= d) { if (a.typ !== "arbeit") return a; arb = a; }
   return arb;
 }
-// Regelmäßige Schultage (Azubi), die in von…bis liegen, aber nicht mehr in keepVon…keepBis:
-// als „Arbeitstag (Ausnahme)“ eintragen – so verschwindet ein verschobener/gelöschter Schultag dort wirklich
-export function keepSchoolFree(k, von, bis, keepVon = null, keepBis = null) {
-  if (!k || !k.azubi || !k.schule || !von || !bis) return 0;
+// Regelmäßige Tage (Schule bei Azubis, frei bei Teilzeit), die in von…bis liegen, aber nicht mehr in keepVon…keepBis:
+// als „Arbeitstag (Ausnahme)“ eintragen – so verschwindet ein verschobener/gelöschter regelmäßiger Tag dort wirklich
+export function patternHit(k, typ, d) {
+  if (!k) return false;
+  if (typ === "schule") return !!k.azubi && rhythmHit(rhythmAt(k, "schule", d), d);
+  if (typ === "frei") return !!k.teilzeit && rhythmHit(rhythmAt(k, "frei", d), d);
+  return false;
+}
+export function keepSchoolFree(k, von, bis, keepVon = null, keepBis = null) { return keepPatternFree(k, "schule", von, bis, keepVon, keepBis); }
+export function keepPatternFree(k, typ, von, bis, keepVon = null, keepBis = null) {
+  if (!k || !["schule", "frei"].includes(typ) || !von || !bis) return 0;
   let run = null, n = 0;
   const flush = () => { if (run) { put("abwesenheiten", { kId: k.id, typ: "arbeit", von: run[0], bis: run[1], notiz: "" }); n++; run = null; } };
   for (let d = von; d <= bis; d = addDays(d, 1)) {
     const keep = keepVon && d >= keepVon && d <= keepBis;
-    if (!keep && isWeekday(d) && !holiday(d) && rhythmHit(k.schule, d) && !absRec(k.id, d)) {
+    if (!keep && isWeekday(d) && !holiday(d) && patternHit(k, typ, d) && !absRec(k.id, d)) {
       if (run && addDays(run[1], 1) === d) run[1] = d; else { flush(); run = [d, d]; }
     } else flush();
   }
@@ -154,8 +189,8 @@ export function dayInfo(k, d) {
   const a = absRec(k.id, d);
   if (a && a.typ !== "arbeit") return { typ: a.typ, rec: a };
   if (a) return null; // Ausnahme: Arbeitstag
-  if (k.azubi && rhythmHit(k.schule, d)) return { typ: "schule", pattern: true };
-  if (k.teilzeit && rhythmHit(k.frei, d)) return { typ: "frei", pattern: true };
+  if (patternHit(k, "schule", d)) return { typ: "schule", pattern: true };
+  if (patternHit(k, "frei", d)) return { typ: "frei", pattern: true };
   return null;
 }
 // Arbeitstag der Person? (Mo–Fr, kein Feiertag, keine Abwesenheit, nicht Schule/Teilzeit-frei)
@@ -406,7 +441,18 @@ function keepExtra(clean, r) {
   }
   return { ...extra, ...clean };
 }
-function cleanRecord(kind, r) { return keepExtra(cleanRecord0(kind, r), r); }
+function cleanRecord(kind, r) { const c = keepExtra(cleanRecord0(kind, r), r); if (c && kind === "abwesenheiten") delete c.tzFrei; return c; }
+// frühere Fassungen eines Rhythmus (nach „bis“ sortiert)
+function hist(v) {
+  if (!Array.isArray(v)) return [];
+  return v.filter((e) => e && typeof e === "object" && DAY_RE.test(e.bis || "")).map((e) => ({ ...rhythm(e), bis: e.bis })).sort((a, b) => a.bis.localeCompare(b.bis)).slice(-60);
+}
+// für die Datei: „frei“ als { typ: "arbeit", tzFrei: true } (ältere Versionen behalten es so unverändert)
+function toFile(data) {
+  const ab = {};
+  for (const [id, a] of Object.entries(data.abwesenheiten || {})) ab[id] = a.typ === "frei" ? { ...a, typ: "arbeit", tzFrei: true } : a;
+  return { ...data, abwesenheiten: ab };
+}
 function cleanRecord0(kind, r) {
   if (!r || typeof r !== "object" || !ID_RE.test(String(r.id || ""))) return null;
   const s = (v, n = 200) => (typeof v === "string" ? v.slice(0, n) : "");
@@ -414,7 +460,7 @@ function cleanRecord0(kind, r) {
   const kid = (v) => (ID_RE.test(String(v || "")) ? v : null);
   const base = { id: r.id, updatedAt: Number(r.updatedAt) || 0 };
   switch (kind) {
-    case "konstrukteure": return { ...base, name: s(r.name, 80), aktiv: r.aktiv !== false, azubi: r.azubi === true, schule: rhythm(r.schule), teilzeit: r.teilzeit === true, frei: rhythm(r.frei) };
+    case "konstrukteure": return { ...base, name: s(r.name, 80), aktiv: r.aktiv !== false, azubi: r.azubi === true, schule: rhythm(r.schule), teilzeit: r.teilzeit === true, frei: rhythm(r.frei), schuleHist: hist(r.schuleHist), freiHist: hist(r.freiHist) };
     case "zuteilungen": {
       const codes = {};
       if (r.codes && typeof r.codes === "object" && !Array.isArray(r.codes)) {
@@ -422,7 +468,7 @@ function cleanRecord0(kind, r) {
       }
       return { ...base, kId: kid(r.kId), bvNumber: /^\d{5}$/.test(r.bvNumber || "") ? r.bvNumber : "", baustelle: s(r.baustelle), von: day(r.von), bis: day(r.bis), text: s(r.text, 120), codes };
     }
-    case "abwesenheiten": return { ...base, kId: kid(r.kId), typ: ["krank", "ausgleich", "schule", "schulung", "arbeit"].includes(r.typ) ? r.typ : "urlaub", von: day(r.von), bis: day(r.bis), notiz: s(r.notiz, 500) };
+    case "abwesenheiten": return { ...base, kId: kid(r.kId), typ: r.typ === "arbeit" && r.tzFrei === true ? "frei" : ["krank", "ausgleich", "schule", "schulung", "arbeit", "frei"].includes(r.typ) ? r.typ : "urlaub", von: day(r.von), bis: day(r.bis), notiz: s(r.notiz, 500) };
   }
   return null;
 }
@@ -470,7 +516,7 @@ export async function syncKon({ full = false } = {}) {
     let upload = m.dirty || !remote;
     if (remote && remote.eTag !== m.etag) upload = mergeRemote(m, remote.data) || upload;
     if (upload && canEdit()) {
-      const res = await od.putJson(dd.id, FILE, { format: "stahlwork-baukon", version: 1, data: m.data, tomb: m.tomb }, remote ? remote.eTag : null);
+      const res = await od.putJson(dd.id, FILE, { format: "stahlwork-baukon", version: 1, data: toFile(m.data), tomb: m.tomb }, remote ? remote.eTag : null);
       if (res.conflict) continue;
       m.etag = res.eTag;
     } else if (remote) {
@@ -484,3 +530,4 @@ export async function syncKon({ full = false } = {}) {
 }
 
 export { today, longDate, shortDate };
+export { cleanRecord as _cleanRecord, toFile as _toFile }; // für Tests

@@ -10,6 +10,7 @@ import { addDays, mondayOf, isoWeek, wdName, shortDate, longDate, holiday, parse
 import { escapeHtml as h, toast } from "./util.js";
 import { modal, siteField } from "./baumon-ui.js";
 import { buildKonPdf } from "./baukon-pdf.js";
+import { abwListHtml, wireAbwList, ABW_DAYS } from "./abw-list.js";
 
 let U = null; // Hilfsfunktionen aus app.js
 export function initKonUI(helpers) { U = helpers; }
@@ -20,6 +21,7 @@ const WEEKS = 7; // Standard: 7 Wochen
 let weekOffset = 0;
 let keep = null; // Scrollposition nach Änderungen behalten
 function keepScroll() { const sc = document.querySelector(".kon-plan-card .g-scroll"); keep = { x: sc ? sc.scrollLeft : 0, y: window.scrollY }; }
+let konAbwAll = false; // Personal → Abwesenheit: alle statt der nächsten 14 Tage
 let flashBv = null; // nach dem Öffnen aus Suche/Karte: Balken dieses BV kurz hervorheben
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -218,9 +220,9 @@ export function renderKonPlan(app) {
       if (!run) return;
       const one = run.e === run.s;
       const rec = run.aid ? K.get("abwesenheiten", run.aid) : null;
-      const pat = run.pat && editable();
+      const pat = run.pat && editable() ? run.typ : "";
       const hl = pat || rec && editable() && rec.von >= days[0], hr = pat || rec && editable() && rec.bis <= days[last];
-      html += `<button type="button" class="k-st ${run.typ} ${one ? "one" : ""} ${run.s % 5 === 0 ? "wk" : ""}" data-kid="${h(k.id)}" data-day="${days[run.s]}" data-end="${days[run.e]}" ${run.aid ? `data-aid="${h(run.aid)}"` : ""} ${pat ? 'data-pat="1"' : ""} style="grid-column:${2 + run.s} / ${3 + run.e};grid-row:${r} / span 2" title="${h(k.name)}: ${h(run.title)}">${hl ? '<span class="g-h l" data-h="start" aria-hidden="true"></span>' : ""}<span class="s">${h(ABW_ONE[run.typ] || "")}</span>${hr ? '<span class="g-h r" data-h="end" aria-hidden="true"></span>' : ""}</button>`;
+      html += `<button type="button" class="k-st ${run.typ} ${one ? "one" : ""} ${run.s % 5 === 0 ? "wk" : ""}" data-kid="${h(k.id)}" data-day="${days[run.s]}" data-end="${days[run.e]}" ${run.aid ? `data-aid="${h(run.aid)}"` : ""} ${pat ? `data-pat="${pat}"` : ""} style="grid-column:${2 + run.s} / ${3 + run.e};grid-row:${r} / span 2" title="${h(k.name)}: ${h(run.title)}">${hl ? '<span class="g-h l" data-h="start" aria-hidden="true"></span>' : ""}<span class="s">${h(ABW_ONE[run.typ] || "")}</span>${hr ? '<span class="g-h r" data-h="end" aria-hidden="true"></span>' : ""}</button>`;
       run = null;
     };
     days.forEach((d, i) => {
@@ -228,7 +230,7 @@ export function renderKonPlan(app) {
       const key = info ? (info.rec ? "a:" + info.rec.id : info.typ) : null;
       if (run && (key !== run.key || i % 5 === 0 && run.typ === "feiertag")) flush();
       if (!info) return;
-      if (!run) run = { key, typ: info.typ, s: i, e: i, aid: info.rec ? info.rec.id : "", pat: info.pattern && info.typ === "schule", title: info.rec ? `${ABW_LABEL[info.typ]} ${shortDate(info.rec.von)}–${shortDate(info.rec.bis)}${info.rec.notiz ? " · " + info.rec.notiz : ""}` : info.typ === "feiertag" ? info.name : ABW_LABEL[info.typ] + (info.pattern ? " (regelmäßig)" : "") };
+      if (!run) run = { key, typ: info.typ, s: i, e: i, aid: info.rec ? info.rec.id : "", pat: info.pattern && ["schule", "frei"].includes(info.typ), title: info.rec ? `${ABW_LABEL[info.typ]} ${shortDate(info.rec.von)}–${shortDate(info.rec.bis)}${info.rec.notiz ? " · " + info.rec.notiz : ""}` : info.typ === "feiertag" ? info.name : ABW_LABEL[info.typ] + (info.pattern ? " (regelmäßig)" : "") };
       else run.e = i;
     });
     flush();
@@ -246,7 +248,7 @@ export function renderKonPlan(app) {
       if (dragJustEnded || menuJustClosed()) return;
       if (b.classList.contains("feiertag")) { toast(`${shortDate(b.dataset.day)}: ${holiday(b.dataset.day)}`, "info", 2500); return; }
       if (b.dataset.aid) { openAbw(K.get("abwesenheiten", b.dataset.aid)); return; }
-      if (b.dataset.pat) { openAbw(null, { kId: b.dataset.kid, typ: "schule", von: b.dataset.day, bis: b.dataset.end, pat: true }); return; }
+      if (b.dataset.pat) { openAbw(null, { kId: b.dataset.kid, typ: b.dataset.pat, von: b.dataset.day, bis: b.dataset.end, pat: true }); return; }
       if (editable()) dayMenu(ev.clientX, ev.clientY, b.dataset.kid, dayAt(b, ev.clientX, days));
     };
   });
@@ -308,7 +310,7 @@ function setDayAbsence0(k, day, typ) {
 // Abwesenheit löschen; bei Schule bleiben die regelmäßigen Schultage in diesem Zeitraum ebenfalls frei
 function delAbw(a) {
   const k = K.get("konstrukteure", a.kId);
-  absChange([a.kId], () => { K.remove("abwesenheiten", a.id); if (a.typ === "schule") K.keepSchoolFree(k, a.von, a.bis); });
+  absChange([a.kId], () => { K.remove("abwesenheiten", a.id); K.keepPatternFree(k, a.typ, a.von, a.bis); });
 }
 function absenceItems(k, day) {
   const info = K.dayInfo(k, day);
@@ -323,6 +325,7 @@ function absenceItems(k, day) {
     <button type="button" data-q="ausgleich">Ausgleich – dieser Tag</button>
     <button type="button" data-q="schulung">Schulung – dieser Tag</button>
     ${k.azubi ? `<button type="button" data-q="schule">Schule – dieser Tag</button>` : ""}
+    ${k.teilzeit ? `<button type="button" data-q="frei">Frei (Teilzeit) – dieser Tag</button>` : ""}
     <button type="button" data-q="range">Abwesenheit mit Zeitraum …</button>`;
 }
 function absencePick(q, k, day) {
@@ -460,7 +463,7 @@ function enableDrag(g, days) {
       return;
     }
     if (s0.abw) {
-      const a = s0.pat ? { id: null, kId: s0.kid, typ: "schule", von: s0.day, bis: s0.end, notiz: "" } : K.get("abwesenheiten", s0.aid);
+      const a = s0.pat ? { id: null, kId: s0.kid, typ: s0.pat, von: s0.day, bis: s0.end, notiz: "" } : K.get("abwesenheiten", s0.aid);
       const delta = s0.delta || 0;
       if (!a || !delta) { U.render(); return; }
       let von = a.von, bis = a.bis;
@@ -473,7 +476,7 @@ function enableDrag(g, days) {
       absChange([a.kId], () => {
         const { id, ...rest } = a;
         K.put("abwesenheiten", id ? { ...a, von, bis } : { ...rest, von, bis });
-        if (a.typ === "schule") K.keepSchoolFree(k, a.von, a.bis, von, bis); // alter Schultag wird frei
+        K.keepPatternFree(k, a.typ, a.von, a.bis, von, bis); // alter regelmäßiger Tag (Schule/frei) entfällt
       });
       changed();
       return;
@@ -527,7 +530,7 @@ function enableDrag(g, days) {
     const ab = !bar && !code && ev.target.closest(".k-st[data-aid], .k-st[data-pat]");
     if (ab) {
       const cols = [...g.querySelectorAll(".g-day")].map((c) => c.getBoundingClientRect());
-      st = { pid: ev.pointerId, x0: ev.clientX, y0: ev.clientY, touch: ev.pointerType !== "mouse", active: false, abw: true, aid: ab.dataset.aid, pat: !!ab.dataset.pat, kid: ab.dataset.kid, day: ab.dataset.day, end: ab.dataset.end, bar: ab, cols,
+      st = { pid: ev.pointerId, x0: ev.clientX, y0: ev.clientY, touch: ev.pointerType !== "mouse", active: false, abw: true, aid: ab.dataset.aid, pat: ab.dataset.pat || "", kid: ab.dataset.kid, day: ab.dataset.day, end: ab.dataset.end, bar: ab, cols,
         kind: hd ? hd.dataset.h : "move", s: days.indexOf(ab.dataset.day), e: days.indexOf(ab.dataset.end) };
       st.c0 = colAt(ev.clientX);
       if (st.touch) st.timer = setTimeout(() => { if (st && !st.active) begin(ev); }, 350);
@@ -654,7 +657,7 @@ export function openAbw(a, preset = {}) {
   let typ = cur.typ;
   const drawSeg = () => {
     const k = K.get("konstrukteure", sel.value);
-    const types = Object.entries(K.ABW_TYPES).filter(([x]) => x !== "schule" || (k && k.azubi) || typ === "schule");
+    const types = Object.entries(K.ABW_TYPES).filter(([x]) => (x !== "schule" || (k && k.azubi) || typ === "schule") && (x !== "frei" || (k && k.teilzeit) || typ === "frei"));
     if (!types.some(([x]) => x === typ)) typ = "urlaub";
     seg.innerHTML = types.map(([x, l]) => `<button type="button" data-typ="${x}" class="${typ === x ? "on" : ""}" ${x === "ausgleich" ? 'title="Überstundenabbau"' : ""}>${l}</button>`).join("");
     U.$$("[data-typ]", seg).forEach((b) => { b.onclick = () => { typ = b.dataset.typ; drawSeg(); }; });
@@ -673,20 +676,20 @@ export function openAbw(a, preset = {}) {
       const { id, ...rest } = cur;
       K.put("abwesenheiten", id ? { ...cur, kId, typ, von, bis, notiz: body.querySelector(".f-notiz").value.trim() } : { ...rest, kId, typ, von, bis, notiz: body.querySelector(".f-notiz").value.trim() });
       // Schultag verschoben/verkürzt: die alten Tage werden frei (auch regelmäßige Schultage)
-      if (cur.typ === "schule" && (pat || !isNew)) K.keepSchoolFree(K.get("konstrukteure", cur.kId), cur.von, cur.bis, kId === cur.kId ? von : null, kId === cur.kId ? bis : null);
+      if (pat || !isNew) K.keepPatternFree(K.get("konstrukteure", cur.kId), cur.typ, cur.von, cur.bis, kId === cur.kId && typ === cur.typ ? von : null, kId === cur.kId && typ === cur.typ ? bis : null);
     });
     changed();
   };
   const actions = ro ? [{ label: "Schließen", fn: () => {} }] : [
     ...(isNew && !pat ? [] : [{ label: "Löschen", cls: "danger-outline", fn: () => {
-      if (!confirm(pat ? `Schule ${shortDate(cur.von)}${cur.bis !== cur.von ? "–" + shortDate(cur.bis) : ""} entfällt?` : "Eintrag löschen?")) return false;
-      if (pat) absChange([cur.kId], () => K.keepSchoolFree(K.get("konstrukteure", cur.kId), cur.von, cur.bis)); else delAbw(cur);
+      if (!confirm(pat ? `${cur.typ === "frei" ? "Freier Tag (Teilzeit)" : "Schule"} ${shortDate(cur.von)}${cur.bis !== cur.von ? "–" + shortDate(cur.bis) : ""} entfällt?` : "Eintrag löschen?")) return false;
+      if (pat) absChange([cur.kId], () => K.keepPatternFree(K.get("konstrukteure", cur.kId), cur.typ, cur.von, cur.bis)); else delAbw(cur);
       changed();
     } }]),
     { label: "Abbrechen", fn: () => {} },
     { label: isNew ? "Eintragen" : "Speichern", cls: "primary", fn: save },
   ];
-  modal(pat ? "Schule (regelmäßig)" : isNew ? "Abwesenheit eintragen" : "Abwesenheit", body, actions);
+  modal(pat ? (cur.typ === "frei" ? "Frei – Teilzeit (regelmäßig)" : "Schule (regelmäßig)") : isNew ? "Abwesenheit eintragen" : "Abwesenheit", body, actions);
 }
 
 // Betriebsurlaub: Zeitraum für mehrere Konstrukteure auf einmal (je Person ein normaler Urlaub)
@@ -739,11 +742,14 @@ function rhythmEditor(r0) {
     const row = (key, label) => `<div class="rh-row"><span class="rh-l">${label}</span>${WDN.map((n, i) => `<button type="button" class="chip ${r[key].includes(i + 1) ? "on" : ""}" data-w="${key}" data-d="${i + 1}">${n}</button>`).join("")}</div>`;
     box.innerHTML = `<div class="seg rh-seg" role="group"><button type="button" data-m="1" class="${!r.w2 ? "on" : ""}">jede Woche</button><button type="button" data-m="2" class="${r.w2 ? "on" : ""}">14-tägig</button></div>
       ${row("a", r.w2 ? "Woche A" : "Tage")}${r.w2 ? row("b", "Woche B") : ""}
+      ${r.w2 ? `<button type="button" class="secondary small rh-swap">Woche A ⇄ Woche B tauschen</button>` : ""}
       ${r.w2 ? `<label class="field-label">Woche A ist</label><select class="rh-ref"><option value="this" ${thisIsA() ? "selected" : ""}>diese Woche (KW ${isoWeek(thisMo)})</option><option value="next" ${!thisIsA() ? "selected" : ""}>nächste Woche (KW ${isoWeek(nextMo)})</option></select>` : ""}`;
     U.$$("[data-m]", box).forEach((b) => { b.onclick = () => { r.w2 = b.dataset.m === "2"; draw(); }; });
     U.$$("[data-w]", box).forEach((b) => { b.onclick = () => { const xs = r[b.dataset.w], d = Number(b.dataset.d); const i = xs.indexOf(d); i >= 0 ? xs.splice(i, 1) : xs.push(d); draw(); }; });
     const ref = box.querySelector(".rh-ref");
     if (ref) ref.onchange = () => { r.ref = ref.value === "this" ? thisMo : nextMo; };
+    const sw = box.querySelector(".rh-swap");
+    if (sw) sw.onclick = () => { const x = r.a; r.a = r.b; r.b = x; draw(); };
   };
   draw();
   return { box, value: () => ({ w2: r.w2, a: r.a.slice().sort(), b: r.w2 ? r.b.slice().sort() : [], ref: r.ref }) };
@@ -758,19 +764,23 @@ function editPerson(k) {
     <div class="f-schule-box"><label class="field-label">Schultage</label></div>
     <label class="opt-row"><input type="checkbox" class="f-tz" ${cur.teilzeit ? "checked" : ""}> <span>Teilzeit (Kennzeichen T) – mit freien Tagen</span></label>
     <div class="f-frei-box"><label class="field-label">Freie Tage</label></div>
-    <p class="muted small-note">Einzelne Tage lassen sich in der Planung ändern (z. B. krank, Urlaub, Ausgleich oder ausnahmsweise Arbeitstag).</p></div>`);
+    ${isNew ? "" : `<div class="f-ab-box"><label class="field-label">Änderung der Schul-/freien Tage gilt ab</label><input type="date" class="f-ab" value="${h(K.today())}" />
+      <p class="muted small-note">Bis zum Vortag bleibt die Planung wie bisher (z. B. wenn sich der Rhythmus nach den Ferien verschiebt).</p></div>`}
+    <p class="muted small-note">Einzelne Tage lassen sich in der Planung verschieben, verlängern oder löschen – wie eingetragene Abwesenheiten.</p></div>`);
   const sch = rhythmEditor(cur.schule), fr = rhythmEditor(cur.frei);
   body.querySelector(".f-schule-box").appendChild(sch.box);
   body.querySelector(".f-frei-box").appendChild(fr.box);
   const az = body.querySelector(".f-azubi"), tz = body.querySelector(".f-tz");
-  const upd = () => { body.querySelector(".f-schule-box").hidden = !az.checked; body.querySelector(".f-frei-box").hidden = !tz.checked; };
+  const upd = () => { body.querySelector(".f-schule-box").hidden = !az.checked; body.querySelector(".f-frei-box").hidden = !tz.checked; const ab = body.querySelector(".f-ab-box"); if (ab) ab.hidden = !az.checked && !tz.checked; };
   az.onchange = upd; tz.onchange = upd; upd();
   const nameEl = body.querySelector(".f-name");
   const save = () => {
     const name = nameEl.value.trim();
     if (!name) { toast("Bitte einen Namen eingeben.", "warn"); nameEl.focus(); return false; }
     if (K.list("konstrukteure").some((x) => x.id !== cur.id && x.name.toLowerCase() === name.toLowerCase())) { toast(`${name} gibt es schon.`, "warn"); return false; }
-    K.put("konstrukteure", { ...cur, name, azubi: az.checked, schule: sch.value(), teilzeit: tz.checked, frei: fr.value() });
+    const abEl = body.querySelector(".f-ab"), ab = abEl ? abEl.value : "";
+    const rh = isNew ? { schule: sch.value(), frei: fr.value() } : { ...K.withRhythm(cur, "schule", sch.value(), ab), ...K.withRhythm(cur, "frei", fr.value(), ab) };
+    K.put("konstrukteure", { ...cur, name, azubi: az.checked, teilzeit: tz.checked, ...rh });
     changed();
   };
   modal(isNew ? "Konstrukteur anlegen" : "Konstrukteur", body, [
@@ -793,12 +803,46 @@ export function renderKonPersonal(app) {
   const t = K.today();
   app.appendChild(U.el(`<div class="page-head"><h1>Personal</h1>${ro ? "" : `<button class="primary" id="konPNew" type="button">+ Neu</button>`}</div>`));
   const pn = U.$("#konPNew"); if (pn) pn.onclick = () => editPerson(null);
-  // Abwesenheit: nur laufende und kommende (vergangene nicht mehr) – Darstellung wie BauMon
-  const abw = K.list("abwesenheiten").filter((a) => a.typ !== "arbeit" && a.bis >= t && K.get("konstrukteure", a.kId)).sort((a, b) => a.von.localeCompare(b.von));
+  // Abwesenheit: Standard die nächsten 14 Tage, optional alle (vergangene nie); Schule/Teilzeit-frei je Person eine Zeile
+  const people = K.sortedKonstrukteure(true);
+  const isReg = (k, typ) => (typ === "schule" && k.azubi) || (typ === "frei" && k.teilzeit);
+  const items = K.list("abwesenheiten").filter((a) => {
+    const k = K.get("konstrukteure", a.kId);
+    return k && a.typ !== "arbeit" && !(["schule", "frei"].includes(a.typ) && (!konAbwAll || isReg(k, a.typ)));
+  }).map((a) => ({ id: a.id, pid: a.kId, typ: a.typ, von: a.von, bis: a.bis, notiz: a.notiz }));
+  const regular = [];
+  const end = addDays(t, ABW_DAYS - 1);
+  for (const k of people) for (const typ of ["schule", "frei"]) {
+    if (konAbwAll) {
+      if (!isReg(k, typ)) continue;
+      const txt = K.rhythmNow(k, typ, t);
+      const n = K.list("abwesenheiten").filter((a) => a.kId === k.id && a.typ === typ && a.bis >= t).length;
+      if (txt || n) regular.push({ pid: k.id, typ, label: K.ABW_TYPES[typ], text: [txt || "kein Rhythmus", n ? `${n} einzeln geändert` : ""].filter(Boolean).join(" · ") });
+      continue;
+    }
+    // die Tage in den nächsten 14 Tagen, zusammenhängende als „von–bis“
+    const runs = [];
+    for (let d = t; d <= end; d = addDays(d, 1)) {
+      if (!K.isWeekday(d)) continue;
+      const info = K.dayInfo(k, d);
+      if (!info || info.typ !== typ) continue;
+      const L = runs[runs.length - 1];
+      if (L && K.shiftWeekdays(L[1], 1) === d) L[1] = d; else runs.push([d, d]);
+    }
+    if (runs.length) regular.push({ pid: k.id, typ, label: K.ABW_TYPES[typ], first: runs[0][0], text: runs.map(([a, b]) => a === b ? `${wdName(a)} ${shortDate(a)}` : `${wdName(a)} ${shortDate(a)} – ${wdName(b)} ${shortDate(b)}`).join(", ") });
+  }
   const aCard = U.el(`<div class="card list-card"><div class="card-head"><h3 class="section-title">Abwesenheit</h3>${ro ? "" : `<div class="row"><button type="button" class="secondary small" id="konBU">Betriebsurlaub</button><button type="button" class="secondary small" id="konAbwNew">+ Abwesenheit</button></div>`}</div>
-    ${abw.map((a) => `<button type="button" class="mon-brow ${a.von <= t && a.bis >= t ? "now" : ""}" data-aid="${h(a.id)}"><span class="mon-brow-main"><b>${h(K.get("konstrukteure", a.kId).name)}</b> · <span class="abw-tag ${a.typ}">${K.ABW_TYPES[a.typ]}</span></span>
-      <span class="muted">${h(wdName(a.von))} ${h(shortDate(a.von))} – ${h(wdName(a.bis))} ${h(shortDate(a.bis))}${a.notiz ? " · " + h(a.notiz) : ""}</span></button>`).join("") || `<p class="muted">Niemand abwesend eingetragen.</p>`}</div>`);
+    ${abwListHtml({ items, regular, t, all: konAbwAll, nameOf: (id) => (K.get("konstrukteure", id) || {}).name || "?", label: (typ) => K.ABW_TYPES[typ] || typ })}</div>`);
   app.appendChild(aCard);
+  wireAbwList(aCard, { onRange: (all) => { konAbwAll = all; U.render(); } });
+  U.$$("[data-reg]", aCard).forEach((b) => {
+    b.onclick = () => {
+      const k = K.get("konstrukteure", b.dataset.reg);
+      if (konAbwAll && k && !ro) { editPerson(k); return; }
+      showWeekOf(b.dataset.first || t);
+      U.go({ view: "konplan" });
+    };
+  });
   const an = aCard.querySelector("#konAbwNew"); if (an) an.onclick = () => openAbw(null);
   const bu = aCard.querySelector("#konBU"); if (bu) bu.onclick = () => openBetriebsurlaub();
   U.$$("[data-aid]", aCard).forEach((b) => { b.onclick = () => openAbw(K.get("abwesenheiten", b.dataset.aid)); });
@@ -806,7 +850,7 @@ export function renderKonPersonal(app) {
   const ps = K.sortedKonstrukteure();
   const pCard = U.el(`<div class="card list-card"><div class="card-head"><h3 class="section-title">Konstrukteure (${ps.length})</h3></div>
     ${ps.map((k) => `<button type="button" class="mon-brow" data-kid="${h(k.id)}"><span class="mon-brow-main"><b>${h(k.name)}</b>${k.azubi ? ' <span class="p-badge">A</span>' : ""}${k.teilzeit ? ' <span class="p-badge">T</span>' : ""}</span>
-      <span class="muted">${[k.azubi && K.rhythmText(k.schule) ? "Schule: " + K.rhythmText(k.schule) : "", k.teilzeit && K.rhythmText(k.frei) ? "frei: " + K.rhythmText(k.frei) : ""].filter(Boolean).map(h).join(" · ") || (k.azubi ? "Azubi" : k.teilzeit ? "Teilzeit" : "")}</span></button>`).join("") || `<p class="muted">Noch keine Konstrukteure.</p>`}</div>`);
+      <span class="muted">${[k.azubi && K.rhythmNow(k, "schule", t) ? "Schule: " + K.rhythmNow(k, "schule", t) : "", k.teilzeit && K.rhythmNow(k, "frei", t) ? "frei: " + K.rhythmNow(k, "frei", t) : ""].filter(Boolean).map(h).join(" · ") || (k.azubi ? "Azubi" : k.teilzeit ? "Teilzeit" : "")}</span></button>`).join("") || `<p class="muted">Noch keine Konstrukteure.</p>`}</div>`);
   app.appendChild(pCard);
   U.$$("[data-kid]", pCard).forEach((b) => { b.onclick = () => { if (ro) return; editPerson(K.get("konstrukteure", b.dataset.kid)); }; });
 }
