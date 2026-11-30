@@ -107,6 +107,40 @@ export function checkKonImportLink() {
 /* =========================================================
    Planung
 ========================================================= */
+// BV über freie Tage unterbrochen: Beschriftung läuft fortlaufend weiter – „21075 Bö…“ | frei | „…hme, Ort“
+let flowCtx = null;
+function flowLabels(g) {
+  if (!g || !g.isConnected) return;
+  flowCtx = flowCtx || document.createElement("canvas").getContext("2d");
+  const groups = new Map();
+  for (const b of g.querySelectorAll(".k-bar[data-flow]")) {
+    if (!groups.has(b.dataset.zid)) groups.set(b.dataset.zid, []);
+    groups.get(b.dataset.zid).push(b);
+  }
+  for (const segs of groups.values()) {
+    segs.sort((a, b) => Number(a.dataset.flow) - Number(b.dataset.flow));
+    let rest = segs[0].dataset.full || "";
+    segs.forEach((b, i) => {
+      const t = b.querySelector(".k-bar-t");
+      if (!t) return;
+      const cs = getComputedStyle(t);
+      flowCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const bs = getComputedStyle(b);
+      const avail = b.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight) - 2;
+      const one = b.classList.contains("one"); // ein Tag: zu schmal für „…“
+      const pre = i && !one ? "…" : "";
+      const last = i === segs.length - 1;
+      if (last) { t.textContent = rest ? pre + rest : ""; return; }
+      const post = one ? "" : "…";
+      let n = rest.length;
+      while (n > 0 && flowCtx.measureText(pre + rest.slice(0, n) + post).width > avail) n--;
+      t.textContent = n ? pre + rest.slice(0, n) + (n < rest.length ? post : "") : "";
+      rest = rest.slice(n).replace(/^\s+/, "");
+    });
+  }
+}
+let flowResize = null;
+window.addEventListener("resize", () => { clearTimeout(flowResize); flowResize = setTimeout(() => flowLabels(document.querySelector(".gantt.kon")), 150); });
 function viewDays() {
   const start = addDays(mondayOf(K.today()), weekOffset * 7);
   const days = [];
@@ -205,7 +239,8 @@ export function renderKonPlan(app) {
         const one = a === b; // nur ein Tag breit: kurz die letzten 3 Ziffern der BV-Nummer (wie in BauMon)
         const cl = first && cutL, cr = lastSeg && cutR;
         const txt = one ? short3 : `${first ? "" : "…"}${full}${z.text ? ` <small>· ${h(z.text)}</small>` : ""}${lastSeg ? "" : "…"}`;
-        html += `<button type="button" class="k-bar ${tc} ${one ? "one" : ""} ${a % 5 === 0 ? "wk" : ""} ${cl ? "cut-l" : ""} ${cr ? "cut-r" : ""} ${flashBv && z.bvNumber === flashBv ? "flash-bar" : ""}" data-zid="${h(z.id)}" data-s="${s}" data-e="${e}" style="grid-column:${2 + a} / ${3 + b};grid-row:${r}"
+        const flow = segs.length > 1 ? ` data-flow="${si}" data-full="${h([z.bvNumber, z.baustelle].filter(Boolean).join(" ") + (z.text ? " · " + z.text : "") || "Bauvorhaben")}"` : "";
+        html += `<button type="button" class="k-bar ${tc} ${one ? "one" : ""} ${a % 5 === 0 ? "wk" : ""} ${cl ? "cut-l" : ""} ${cr ? "cut-r" : ""} ${flashBv && z.bvNumber === flashBv ? "flash-bar" : ""}" data-zid="${h(z.id)}" data-s="${s}" data-e="${e}"${flow} style="grid-column:${2 + a} / ${3 + b};grid-row:${r}"
           title="${h(K.bvLabel(z))}${z.text ? " · " + h(z.text) : ""}: ${h(longDate(z.von))} – ${h(longDate(z.bis))}">${editable() && first && !cl ? '<span class="g-h l" data-h="start" aria-hidden="true"></span>' : ""}<span class="k-bar-t">${txt}</span>${editable() && lastSeg && !cr ? '<span class="g-h r" data-h="end" aria-hidden="true"></span>' : ""}</button>`;
       });
       for (let i = s; i <= e; i++) {
@@ -238,6 +273,8 @@ export function renderKonPlan(app) {
   g.innerHTML = html;
   app.appendChild(card);
   flashBv = null;
+  flowLabels(g);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => flowLabels(g));
 
   // Klicks
   // wie BauMon: Linksklick auf ein freies Feld = neue Zuteilung, Rechtsklick (Handy: lange halten) = Krank/Urlaub …
@@ -369,8 +406,7 @@ function codeMenu(x, y, zid, ds) {
   showMenu(x, y, `<div class="qm-head">${h(K.bvLabel(z))} · ${h(when)}</div>
     ${sets.map(([title, cs]) => `${title ? `<div class="qm-sub">${title}</div>` : ""}<div class="qm-codes">${cs.map((c) => `<button type="button" data-q="c:${c}" class="${c === cur ? "on" : ""}" title="${h(K.CODE_NAMES[c])}">${c}</button>`).join("")}</div>`).join("")}
     ${any ? `<button type="button" data-q="clear">Kürzel entfernen</button>` : ""}
-    <button type="button" data-q="zedit">Zuteilung bearbeiten …</button>
-    ${ds.length === 1 && k ? `<div class="qm-sep"></div>${absenceItems(k, ds[0])}` : ""}`, (q) => {
+    <button type="button" data-q="zedit">Zuteilung bearbeiten …</button>`, (q) => { // Krank, Urlaub … per Rechtsklick (wie BauMon)
     if (q === "zedit") return openZut(z);
     if (q === "clear" || q.startsWith("c:")) {
       const codes = { ...(z.codes || {}) };
