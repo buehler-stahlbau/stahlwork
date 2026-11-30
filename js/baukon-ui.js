@@ -289,7 +289,8 @@ function absenceItems(k, day) {
   const info = K.dayInfo(k, day);
   const arb = K.arbeitRec(k.id, day);
   if (info && info.rec) return `<button type="button" data-q="edit">${K.ABW_TYPES[info.typ]} ${h(shortDate(info.rec.von))}–${h(shortDate(info.rec.bis))} bearbeiten …</button>
-    <button type="button" data-q="del" class="qm-danger">${K.ABW_TYPES[info.typ]} löschen</button>`;
+    <button type="button" data-q="del" class="qm-danger">${K.ABW_TYPES[info.typ]} löschen</button>
+    ${info.typ === "urlaub" ? `<button type="button" data-q="krank">Krank – dieser Tag (statt Urlaub)</button>` : ""}`;
   return `${info && info.pattern ? `<button type="button" data-q="arbeit">Arbeitstag (Ausnahme)</button>` : ""}
     ${arb ? `<button type="button" data-q="arbeit-weg">Ausnahme „Arbeitstag“ entfernen</button>` : ""}
     <button type="button" data-q="krank">Krank – dieser Tag</button>
@@ -436,7 +437,7 @@ function enableDrag(g, days) {
       if (s0.kind === "move") { von = K.shiftWeekdays(K.nextWeekday(a.von), delta); bis = K.shiftWeekdays(K.prevWeekday(a.bis), delta); }
       else if (s0.kind === "start") { von = K.shiftWeekdays(K.nextWeekday(a.von), delta); if (von > a.bis) von = K.prevWeekday(a.bis); }
       else { bis = K.shiftWeekdays(K.prevWeekday(a.bis), delta); if (bis < a.von) bis = K.nextWeekday(a.von); }
-      const ov = K.list("abwesenheiten").find((x) => x.id !== a.id && x.kId === a.kId && x.typ !== "arbeit" && x.von <= bis && x.bis >= von);
+      const ov = K.list("abwesenheiten").find((x) => x.id !== a.id && x.kId === a.kId && x.typ !== "arbeit" && x.von <= bis && x.bis >= von && !([a.typ, x.typ].includes("krank") && [a.typ, x.typ].includes("urlaub")));
       if (ov) { toast(`Überschneidet sich mit ${K.ABW_TYPES[ov.typ]} ${shortDate(ov.von)}–${shortDate(ov.bis)}.`, "warn", 4000); U.render(); return; }
       absChange([a.kId], () => K.put("abwesenheiten", { ...a, von, bis }));
       changed();
@@ -620,7 +621,7 @@ export function openAbw(a, preset = {}) {
     const von = body.querySelector(".f-von").value, bis = body.querySelector(".f-bis").value;
     if (!kId) { toast("Bitte die Person wählen.", "warn"); return false; }
     if (!von || !bis || bis < von) { toast("Bitte einen gültigen Zeitraum angeben (bis ≥ von).", "warn"); return false; }
-    const ov = K.list("abwesenheiten").find((x) => x.id !== cur.id && x.kId === kId && x.typ !== "arbeit" && x.von <= bis && x.bis >= von);
+    const ov = K.list("abwesenheiten").find((x) => x.id !== cur.id && x.kId === kId && x.typ !== "arbeit" && x.von <= bis && x.bis >= von && !([typ, x.typ].includes("krank") && [typ, x.typ].includes("urlaub")));
     if (ov) { toast(`Überschneidet sich mit ${K.ABW_TYPES[ov.typ]} ${shortDate(ov.von)}–${shortDate(ov.bis)}.`, "warn", 5000); return false; }
     absChange([kId, cur.kId], () => K.put("abwesenheiten", { ...cur, kId, typ, von, bis, notiz: body.querySelector(".f-notiz").value.trim() }));
     changed();

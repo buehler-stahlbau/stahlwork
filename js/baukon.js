@@ -16,7 +16,7 @@ import * as od from "./onedrive.js";
 import { CONFIG } from "./config.js";
 import { S, saveSoon } from "./store.js";
 import { newId } from "./util.js";
-import { addDays, mondayOf, parseDay, today, holiday, wdName, shortDate, longDate } from "./plan-core.js";
+import { addDays, mondayOf, parseDay, today, holiday, wdName, shortDate, longDate, krankVorUrlaub } from "./plan-core.js";
 
 export const KINDS = ["konstrukteure", "zuteilungen", "abwesenheiten"];
 const FILE = "baukon.json";
@@ -301,7 +301,8 @@ function cleanCodes(m) {
 }
 function resolveConflicts(m) {
   const a = mergeDupPeople(m);
-  const b = trimOverlaps(m, "abwesenheiten");
+  const kv = krankVorUrlaub(m.data.abwesenheiten, "kId", m.tomb); // Krank überschreibt Urlaub
+  const b = trimOverlaps(m, "abwesenheiten") || kv;
   const c = trimOverlaps(m, "zuteilungen");
   const d = cleanCodes(m);
   return a || b || c || d;

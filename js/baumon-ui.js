@@ -686,6 +686,7 @@ function enableDrag(card, g, days) {
     }
     if (s0.abw) {
       const rec = M.put("abwesenheiten", { ...e, von: s0.von, bis: s0.bis });
+      M.settleAbsences();
       const pn = (M.get("monteure", rec.monteurId) || {}).name || "";
       toast(`${pn}: ${M.ABW_TYPES[rec.typ]} ${M.longDate(rec.von)} – ${M.longDate(rec.bis)}`, "info", 2500);
       const hits = M.list("einsaetze").filter((x) => (x.monteure || []).includes(rec.monteurId) && x.von <= rec.bis && x.bis >= rec.von);
@@ -1012,7 +1013,8 @@ function quickMenu(x, y, pid, day, card) {
   const a = M.absentRec(pid, day);
   const menu = U.el(`<div class="quick-menu" role="menu"><div class="qm-head">${h(p.name)} · ${h(M.wdName(day))} ${h(M.shortDate(day))}</div>
     ${a ? `<button type="button" data-q="edit">${M.ABW_TYPES[a.typ]} ${h(M.shortDate(a.von))}–${h(M.shortDate(a.bis))} bearbeiten …</button>
-      <button type="button" data-q="del" class="qm-danger">${M.ABW_TYPES[a.typ]} löschen</button>`
+      <button type="button" data-q="del" class="qm-danger">${M.ABW_TYPES[a.typ]} löschen</button>
+      ${a.typ === "urlaub" ? `<button type="button" data-q="krank">Krank – dieser Tag (statt Urlaub)</button>` : ""}`
     : `<button type="button" data-q="krank">Krank – dieser Tag</button>
       <button type="button" data-q="urlaub">Urlaub – dieser Tag</button>
       <button type="button" data-q="ausgleich">Ausgleich – dieser Tag</button>
@@ -1036,6 +1038,7 @@ function quickMenu(x, y, pid, day, card) {
     else if (prev && prev.typ === q) M.put("abwesenheiten", { ...prev, bis: day });
     else if (next && next.typ === q) M.put("abwesenheiten", { ...next, von: day });
     else M.put("abwesenheiten", { monteurId: pid, typ: q, von: day, bis: day, notiz: "" });
+    M.settleAbsences();
     toast(`${p.name}: ${M.ABW_TYPES[q]} am ${M.longDate(day)}`, "info", 2500);
     keepPlanScroll(card);
     changed();
@@ -1087,9 +1090,10 @@ export function openAbw(a, preset = {}) {
     const von = body.querySelector(".f-von").value, bis = body.querySelector(".f-bis").value;
     if (!monteurId) { toast(pIn.value.trim() ? `„${pIn.value.trim()}“ gibt es nicht – bitte eine Person aus der Liste wählen.` : "Bitte die Person wählen.", "warn", 5000); pIn.focus(); return false; }
     if (!von || !bis || bis < von) { toast("Bitte einen gültigen Zeitraum angeben (bis ≥ von).", "warn"); return false; }
-    const ov = M.list("abwesenheiten").find((x) => x.id !== cur.id && x.monteurId === monteurId && x.von <= bis && x.bis >= von);
+    const ov = M.list("abwesenheiten").find((x) => x.id !== cur.id && x.monteurId === monteurId && x.von <= bis && x.bis >= von && !([typ, x.typ].includes("krank") && [typ, x.typ].includes("urlaub")));
     if (ov) { toast(`Überschneidet sich mit ${M.ABW_TYPES[ov.typ]} ${M.shortDate(ov.von)}–${M.shortDate(ov.bis)}.`, "warn", 5000); return false; }
     const rec = M.put("abwesenheiten", { ...cur, monteurId, typ, von, bis, notiz: body.querySelector(".f-notiz").value.trim() });
+    M.settleAbsences();
     const hits = M.list("einsaetze").filter((e) => (e.monteure || []).includes(monteurId) && e.von <= rec.bis && e.bis >= rec.von);
     if (hits.length) toast(`${M.get("monteure", monteurId).name} ist an diesen Tagen automatisch nicht eingeteilt.`, "info", 4000);
     changed();

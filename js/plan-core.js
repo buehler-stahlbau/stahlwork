@@ -21,6 +21,45 @@ export function wdName(s) { return WD[parseDay(s).getDay()]; }
 export function shortDate(s) { const d = parseDay(s); return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.`; }
 export function longDate(s) { const d = parseDay(s); return `${WD[d.getDay()]} ${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`; }
 
+/* ---------- Krank geht vor Urlaub ----------
+   Wer im Urlaub krank wird, bekommt den Urlaubstag zurück: Krank überschreibt Urlaub an diesen Tagen
+   (unabhängig davon, was zuerst eingetragen wurde). Der Urlaub wird gekürzt bzw. geteilt, nicht verschoben.
+   recs: alle Abwesenheiten (Objekt id -> Datensatz), who: Feld der Person. Gibt true zurück, wenn sich etwas geändert hat. */
+export function krankVorUrlaub(recs, who, tomb) {
+  const byP = new Map();
+  for (const a of Object.values(recs)) {
+    if (!a[who] || !a.von || !a.bis) continue;
+    if (!byP.has(a[who])) byP.set(a[who], []);
+    byP.get(a[who]).push(a);
+  }
+  let changed = false;
+  const now = Date.now();
+  for (const items of byP.values()) {
+    const kr = items.filter((a) => a.typ === "krank");
+    if (!kr.length) continue;
+    for (const u of items.filter((a) => a.typ === "urlaub")) {
+      let parts = [[u.von, u.bis]];
+      for (const k of kr) {
+        const next = [];
+        for (const [v, b] of parts) {
+          if (k.bis < v || k.von > b) { next.push([v, b]); continue; }
+          if (v < k.von) next.push([v, addDays(k.von, -1)]);
+          if (b > k.bis) next.push([addDays(k.bis, 1), b]);
+        }
+        parts = next;
+      }
+      if (parts.length === 1 && parts[0][0] === u.von && parts[0][1] === u.bis) continue;
+      changed = true;
+      if (!parts.length) { delete recs[u.id]; tomb[u.id] = now; continue; }
+      parts.forEach(([v, b], i) => {
+        const id = i === 0 ? u.id : `${u.id}-k${i}`.slice(0, 64);
+        recs[id] = { ...u, id, von: v, bis: b, updatedAt: u.updatedAt || 0 };
+      });
+    }
+  }
+  return changed;
+}
+
 /* ---------- Feiertage Baden-Württemberg ---------- */
 function easter(y) { // Gaußsche Osterformel (gregorianisch)
   const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;

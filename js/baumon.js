@@ -105,6 +105,7 @@ function mergeDupPeople(m) {
 // der ältere wird an diesen Tagen gekürzt (ggf. geteilt oder gelöscht)
 function resolveAbsences(m) {
   const D = m.data;
+  const kv = krankVorUrlaub(D.abwesenheiten, "monteurId", m.tomb); // Krank überschreibt Urlaub
   const byP = new Map();
   for (const a of Object.values(D.abwesenheiten)) {
     if (!a.monteurId || !a.von || !a.bis) continue;
@@ -140,7 +141,7 @@ function resolveAbsences(m) {
       });
     }
   }
-  return changed;
+  return changed || kv;
 }
 // Eine Person ist an einem Tag nur in EINEM Trupp: der zuletzt geänderte Einsatz gilt,
 // beim älteren ist sie an diesen Tagen nicht eingeplant (ganz belegt -> aus der Besetzung)
@@ -172,6 +173,11 @@ function resolveDoubleBookings(m) {
     changed = true;
   }
   return changed;
+}
+// Abwesenheiten sofort bereinigen (z. B. Krank über Urlaub eingetragen)
+export function settleAbsences() {
+  const m = mon();
+  if (resolveAbsences(m)) { m.dirty = true; m.rev++; saveSoon(); }
 }
 function resolveConflicts(m) {
   const a = mergeDupPeople(m);
@@ -230,7 +236,7 @@ export function remove(kind, id) {
 }
 
 /* ---------- Datum + Feiertage: gemeinsam mit BauKon (plan-core.js) ---------- */
-import { dayStr, today, parseDay, addDays, mondayOf, isoWeek, wdName, shortDate, longDate, holidaysBW, holiday } from "./plan-core.js";
+import { dayStr, today, parseDay, addDays, mondayOf, isoWeek, wdName, shortDate, longDate, holidaysBW, holiday, krankVorUrlaub } from "./plan-core.js";
 export { dayStr, today, parseDay, addDays, mondayOf, isoWeek, wdName, shortDate, longDate, holidaysBW, holiday };
 
 // angezeigter Zeitraum: aktuelle Woche + zwei kommende
