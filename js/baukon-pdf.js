@@ -17,7 +17,7 @@ export const KON_COLORS = {
   urlaub: [58, 166, 96], krank: [243, 166, 50], ausgleich: [159, 211, 106], schule: [255, 224, 58], schulung: [196, 170, 232], feiertag: [92, 182, 230], frei: [191, 224, 238],
 };
 const LABEL = { urlaub: "Urlaub", krank: "Krank", ausgleich: "Ausgleich", schule: "Schule", schulung: "Schulung", feiertag: "Feiertag", frei: "frei" };
-const SHORT = { urlaub: "U", krank: "K", ausgleich: "A", schule: "S", schulung: "Sch", feiertag: "FT", frei: "–" };
+const SHORT = { urlaub: "U", krank: "K", ausgleich: "A", schule: "S", schulung: "S", feiertag: "FT", frei: "T" };
 
 export async function buildKonPdf({ start: from, weeks = 5 }) {
   if (!window.jspdf || !window.jspdf.jsPDF) throw new Error("PDF-Bibliothek nicht geladen");
@@ -155,7 +155,7 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
       const x0 = colX(run.s) + 0.5, x1 = colX(run.e + 1) - 0.5;
       fill(KON_COLORS[run.typ]); pdf.rect(x0, y + 0.5, x1 - x0, ROW - 1, "F");
       font("bold", 7, run.typ === "urlaub" || run.typ === "feiertag" ? [255, 255, 255] : DARK);
-      const t = run.e > run.s ? LABEL[run.typ] : SHORT[run.typ];
+      const t = SHORT[run.typ]; // nur Kürzel (Legende erklärt sie)
       pdf.text(fit(t, x1 - x0 - 4), (x0 + x1) / 2, y + ROW / 2 + 2.5, { align: "center" });
       run = null;
     };
@@ -183,7 +183,7 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
   };
   leg([255, 255, 255], "Platzhalter", true);
   leg(KON_COLORS.stahl0, "Stahlbau"); leg(KON_COLORS.roh0, "Rohbau");
-  for (const t of ["urlaub", "krank", "ausgleich", "schule", "schulung", "frei", "feiertag"]) leg(KON_COLORS[t], t === "frei" ? "frei (Teilzeit)" : LABEL[t]);
+  for (const t of ["urlaub", "krank", "ausgleich", "schule", "schulung", "frei", "feiertag"]) leg(KON_COLORS[t], `${SHORT[t]} ${t === "frei" ? "frei (Teilzeit)" : LABEL[t]}`);
   y += 13;
   font("normal", 7.5, GRAY);
   pdf.text(`Stahlbau: ${K.STAHL.map((c) => `${c} ${K.CODE_NAMES[c]}`).join(" · ")}     Rohbau: ${K.ROH.map((c) => `${c} ${K.CODE_NAMES[c]}`).join(" · ")}     A = Azubi · T = Teilzeit`, ML, y);

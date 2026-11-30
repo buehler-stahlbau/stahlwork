@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.22.4-beta" />
+  <meta name="app-version" content="3.22.5-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -236,7 +236,7 @@
     @media (hover: hover) and (pointer: fine){ .k-code:hover { filter: brightness(.94); } }
     /* Abwesenheit, Schule, Teilzeit-frei, Feiertag: farbig über beiden Zeilen */
     .k-st { position: relative; z-index: 2; margin: 6px 3px; min-height: 0; padding: 0 6px; border: 0; border-radius: 7px; font-size: .72rem; font-weight: 700; color: #222; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-    .k-st .s { display: none; } .k-st.one .l { display: none; } .k-st.one .s { display: inline; } .k-st.one { padding: 0; }
+    .k-st .s { display: inline; } .k-st.one { padding: 0; } /* nur Kürzel (U, K, A, S, FT, T) */
     .k-st .l { overflow: hidden; text-overflow: ellipsis; }
     .k-st .g-h::after { background: rgba(0,0,0,.3); } .k-st.urlaub .g-h::after { background: rgba(255,255,255,.7); }
     .k-st.drag { opacity: .85; box-shadow: 0 4px 12px rgba(0,0,0,.25); z-index: 4; }
@@ -462,7 +462,10 @@
     .leih-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
     .leih-chip { display: inline-flex; align-items: center; gap: 4px; cursor: default; }
     .leih-x { min-height: 0; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.3); color: inherit; font-weight: 700; line-height: 1; cursor: pointer; }
-    .leih-add input { flex: 1; min-width: 0; }
+    .leih-add input { flex: 1; min-width: 0; max-width: 360px; }
+    .site-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 12px; align-items: start; }
+    .site-row .abs-field input { width: 100%; box-sizing: border-box; }
+    @media (max-width: 520px){ .site-row { grid-template-columns: 1fr; } }
     .leih-alt { margin-top: 6px; }
     .g-bue .bue-dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: var(--brand-red); box-shadow: 0 0 0 2px #fff; }
     .g-bue.due { font-weight: 700; }

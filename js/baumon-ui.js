@@ -1201,7 +1201,11 @@ export function openEinsatz(e, preset = {}) {
   const ro = !editable();
   const body = U.el(`<div class="mon-form"></div>`);
   const site = siteField(cur);
-  body.appendChild(site.box);
+  // Baustelle und daneben (optional) der Abschnitt
+  const siteRow = U.el(`<div class="site-row"></div>`);
+  siteRow.appendChild(site.box);
+  siteRow.appendChild(U.el(`<div class="abs-field"><label class="field-label">Abschnitt</label><input type="text" class="f-abschnitt" maxlength="120" value="${h(cur.abschnitt || "")}" placeholder="optional hinzufügen" autocomplete="off" /></div>`));
+  body.appendChild(siteRow);
   body.appendChild(U.el(`<div class="grid2">
     <div><label class="field-label">Trupp</label><select class="f-trupp"><option value="" ${!cur.truppId ? "selected" : ""}>– kein Trupp –</option>${M.sortedTrupps().map((t) => `<option value="${h(t.id)}" ${t.id === cur.truppId ? "selected" : ""}>${h(M.truppName(t))}</option>`).join("")}</select></div>
     <div class="grid2 tight"><div><label class="field-label">von</label><input type="date" class="f-von" value="${h(cur.von || "")}" /></div>
@@ -1219,10 +1223,9 @@ export function openEinsatz(e, preset = {}) {
     chips.box.hidden = !!mp; crewLabel.hidden = !!mp; malerInfo.hidden = !mp;
     if (mp) { malerInfo.textContent = `Maler: ${mp.name} (Maler-Trupps bestehen nur aus dem Maler)`; chips.set([mp.id]); }
   };
-  body.appendChild(U.el(`<div><div class="grid2">
-    <div><label class="field-label">Abschnitt (optional)</label><input type="text" class="f-abschnitt" maxlength="120" value="${h(cur.abschnitt || "")}" placeholder="z. B. Halle, Bühne, Vordach" /></div>
+  body.appendChild(U.el(`<div><div>
     <div class="leih-box"><label class="field-label">Leiharbeiter</label><div class="leih-list"></div>
-      <div class="row leih-add"><input type="text" class="f-leihneu" maxlength="80" placeholder="Name eingeben" autocomplete="off" /><button type="button" class="secondary small" data-leihadd>+ Hinzufügen</button></div>
+      <div class="row leih-add"><input type="search" class="f-leihneu" name="la-${Date.now().toString(36)}" maxlength="80" placeholder="z. B. Kowalski" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" data-lpignore="true" data-form-type="other" /><button type="button" class="secondary small" data-leihadd>+ Hinzufügen</button></div>
       ${cur.leih ? `<div class="leih-alt muted small-note">Bisher (Freitext): <b>${h(cur.leih)}</b> <button type="button" class="secondary small" data-leih2>Übernehmen</button></div>` : ""}</div>
     <div class="kran-alt">${cur.kran ? `<label class="field-label">Kran (bisheriger Freitext)</label><div class="row"><span>${h(cur.kran)}</span><button type="button" class="secondary small" data-kran2b>Als Kran anlegen</button></div>` : ""}</div></div>
     <label class="field-label">Notiz</label><textarea class="f-notiz" rows="2">${h(cur.notiz)}</textarea></div>`));

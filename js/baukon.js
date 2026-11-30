@@ -42,7 +42,7 @@ export function codesFor(z) { const a = artOf(z); return a === "stahl" ? STAHL :
 
 /* ---------- Abwesenheit ---------- */
 export const ABW_TYPES = { urlaub: "Urlaub", krank: "Krank", ausgleich: "Ausgleich", schule: "Schule", schulung: "Schulung" };
-export const ABW_SHORT = { urlaub: "U", krank: "K", ausgleich: "A", schule: "S", schulung: "Sch" };
+export const ABW_SHORT = { urlaub: "U", krank: "K", ausgleich: "A", schule: "S", schulung: "S" }; // Schulung: „S“ in eigener Farbe
 
 /* ---------- Zustand ---------- */
 let checked = null;

@@ -24,7 +24,7 @@ let flashBv = null; // nach dem Öffnen aus Suche/Karte: Balken dieses BV kurz h
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const ABW_LABEL = { ...K.ABW_TYPES, feiertag: "Feiertag", frei: "frei (Teilzeit)" };
-const ABW_ONE = { ...K.ABW_SHORT, feiertag: "FT", frei: "frei" };
+const ABW_ONE = { ...K.ABW_SHORT, feiertag: "FT", frei: "T" }; // T = Teilzeit-frei
 
 /* =========================================================
    Übersicht: tagesaktuell – wer an welchem BV arbeitet, wer abwesend ist
@@ -203,7 +203,7 @@ export function renderKonPlan(app) {
       const one = run.e === run.s;
       const rec = run.aid ? K.get("abwesenheiten", run.aid) : null;
       const hl = rec && editable() && rec.von >= days[0], hr = rec && editable() && rec.bis <= days[last];
-      html += `<button type="button" class="k-st ${run.typ} ${one ? "one" : ""} ${run.s % 5 === 0 ? "wk" : ""}" data-kid="${h(k.id)}" data-day="${days[run.s]}" data-end="${days[run.e]}" ${run.aid ? `data-aid="${h(run.aid)}"` : ""} style="grid-column:${2 + run.s} / ${3 + run.e};grid-row:${r} / span 2" title="${h(k.name)}: ${h(run.title)}">${hl ? '<span class="g-h l" data-h="start" aria-hidden="true"></span>' : ""}<span class="l">${h(ABW_LABEL[run.typ] || run.typ)}</span><span class="s">${h(ABW_ONE[run.typ] || "")}</span>${hr ? '<span class="g-h r" data-h="end" aria-hidden="true"></span>' : ""}</button>`;
+      html += `<button type="button" class="k-st ${run.typ} ${one ? "one" : ""} ${run.s % 5 === 0 ? "wk" : ""}" data-kid="${h(k.id)}" data-day="${days[run.s]}" data-end="${days[run.e]}" ${run.aid ? `data-aid="${h(run.aid)}"` : ""} style="grid-column:${2 + run.s} / ${3 + run.e};grid-row:${r} / span 2" title="${h(k.name)}: ${h(run.title)}">${hl ? '<span class="g-h l" data-h="start" aria-hidden="true"></span>' : ""}<span class="s">${h(ABW_ONE[run.typ] || "")}</span>${hr ? '<span class="g-h r" data-h="end" aria-hidden="true"></span>' : ""}</button>`;
       run = null;
     };
     days.forEach((d, i) => {
