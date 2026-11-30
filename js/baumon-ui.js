@@ -899,7 +899,7 @@ function buehneRow(b, due = false) {
   const status = b.abgemeldetAm ? `abgemeldet ${M.shortDate(b.abgemeldetAm)}` : b.bis ? `Mietende ${M.wdName(b.bis)} ${M.shortDate(b.bis)}` : "ohne Enddatum";
   return `<button type="button" class="mon-brow ${due ? "due" : ""}" data-bid="${h(b.id)}">
     <span class="mon-brow-main"><b>${h(M.baustelleLabel(b))}</b> · ${h(M.buehneText(b))}</span>
-    <span class="muted">${h(vermieterName(b.vermieterId))}${b.auftragsNr ? " · Nr. " + h(b.auftragsNr) : ""} · ${h(status)}${(b.mietfrei || []).map((p) => ` · mietfrei ${h(M.shortDate(p.von))}–${h(M.shortDate(p.bis))}`).join("")}</span></button>`;
+    <span class="muted">${h(vermieterName(b.vermieterId))}${b.auftragsNr ? " · Nummer " + h(b.auftragsNr) : ""} · ${h(status)}${(b.mietfrei || []).map((p) => ` · mietfrei ${h(M.shortDate(p.von))}–${h(M.shortDate(p.bis))}`).join("")}</span></button>`;
 }
 
 /* =========================================================
