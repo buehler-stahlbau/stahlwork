@@ -95,7 +95,7 @@ export function renderMonStart(app) {
       <div class="row wrap">
         <button class="secondary" data-stamm="monteure" type="button">Monteure</button>
         <button class="secondary" data-stamm="trupps" type="button">Trupps</button>
-        <button class="secondary" data-stamm="vermieter" type="button">Bühnenvermieter</button>
+        <button class="secondary" data-stamm="vermieter" type="button">Vermieter</button>
       </div></div>`));
   }
 
@@ -103,7 +103,7 @@ export function renderMonStart(app) {
   const due = M.dueBuehnen(t);
   if (due.length) {
     const card = U.el(`<div class="card mon-due">
-      <div class="mon-due-head"><span class="mon-due-ico">${ICO.lift}</span><div><h3>${due.length} Bühne${due.length > 1 ? "n" : ""} abmelden</h3>
+      <div class="mon-due-head"><span class="mon-due-ico">${ICO.lift}</span><div><h3>${due.length} ${due.length > 1 ? "Bühnen/Krane" : "Bühne/Kran"} abmelden</h3>
       <div class="muted">Mietende am nächsten Werktag oder schon erreicht – beim Vermieter abmelden.</div></div></div>
       <ul class="mon-list">${due.slice(0, 6).map((b) => `<li><b>${h(M.baustelleLabel(b))}</b> · ${h(M.buehneText(b))} · ${h(vermieterName(b.vermieterId))} <span class="muted">Mietende ${h(M.shortDate(b.bis))}</span></li>`).join("")}</ul>
       <button class="primary" id="toBuehnen" type="button">Zu den Bühnen</button></div>`);
@@ -212,7 +212,7 @@ export function renderMonPlan(app) {
   if (malerRows.length) rows.push({ sep: "Maler" }, ...malerRows);
   const abwIn = M.list("abwesenheiten").filter((a) => a.monteurId && a.bis >= days[0] && a.von <= days[20] && M.get("monteure", a.monteurId));
   const abwPeople = [...new Set(abwIn.map((a) => a.monteurId))].map((id) => M.get("monteure", id)).sort((a, b) => a.name.localeCompare(b.name, "de"));
-  if (zoom === "buehnen" && orphans.length) rows.push({ sep: "Bühnen ohne Einsatz" }, ...orphans.map((b) => ({ orphan: b })));
+  if (zoom === "buehnen" && orphans.length) rows.push({ sep: "Bühnen + Krane ohne Einsatz" }, ...orphans.map((b) => ({ orphan: b })));
   if ((abwPeople.length || editable()) && zoom !== "buehnen") {
     rows.push({ sep: "Abwesenheit", add: editable() }, ...abwPeople.map((p) => ({ abw: p, list: abwIn.filter((a) => a.monteurId === p.id) })));
   }
@@ -715,8 +715,7 @@ function enableDrag(card, g, days) {
       if (!confirm(overrideText(cf))) return;
       Object.assign(next, M.withoutConflicts(next));
     }
-    M.put("einsaetze", next);
-    followBuehnen(e, next);
+    M.put("einsaetze", next); // Bühnen + Krane bleiben unverändert (bereits beim Vermieter bestellt)
     toast(`${M.baustelleLabel(next)}: ${M.longDate(next.von)} – ${M.longDate(next.bis)}${next.truppId !== (e.truppId || null) ? " · " + M.truppName(M.get("trupps", next.truppId)) : ""}`, "info", 2500);
     changed();
   };
@@ -790,28 +789,15 @@ function enableDrag(card, g, days) {
   g.addEventListener("contextmenu", (ev) => { if (st) ev.preventDefault(); });
 }
 
-// Bühnen der Baustelle, die mit dem Einsatz enden, ziehen beim Verschieben mit
-// Einsatz verschoben/verlängert: Bühnen, die den Einsatz vorher ganz abgedeckt haben (deckungsgleich
-// oder länger), decken ihn auch danach ab – sie wachsen nur nach außen, die Mietzeit wird nie
-// automatisch verkürzt. Bühnen nur für einen Teil des Einsatzes bleiben unverändert. (Regeln folgen noch.)
-function followBuehnen(oldE, newE) {
-  let n = 0;
-  for (const b of M.buehnenOf(newE)) {
-    if (b.abgemeldetAm || !b.von || !b.bis) continue;
-    if (!(b.von <= oldE.von && b.bis >= oldE.bis)) continue;
-    const von = newE.von < b.von ? newE.von : b.von;
-    const bis = newE.bis > b.bis ? newE.bis : b.bis;
-    if (von !== b.von || bis !== b.bis) { M.put("buehnen", { ...b, von, bis }); n++; }
-  }
-  if (n) setTimeout(() => toast(`Mietzeit von ${n} Bühne${n > 1 ? "n" : ""} mit angepasst.`, "info", 4000), 2600);
-}
+// Einsatz und Bühnen/Krane sind terminlich unabhängig: Bühnen/Krane sind beim Vermieter bestellt –
+// Verschieben, Verlängern oder Kürzen eines Einsatzes ändert an ihnen nichts.
 
 /* =========================================================
    Bühnen
 ========================================================= */
 export function renderMonBuehnen(app) {
   const t = M.today();
-  app.appendChild(U.el(`<div class="page-head"><h1>Bühnen</h1>${editable() ? `<button class="primary" id="newB" type="button">+ Bühne</button>` : ""}</div>`));
+  app.appendChild(U.el(`<div class="page-head"><h1>Bühnen + Krane</h1>${editable() ? `<button class="primary" id="newB" type="button">+ Bühne/Kran</button>` : ""}</div>`));
   const nb = U.$("#newB");
   if (nb) nb.onclick = () => openBuehne(null, {});
   const all = M.list("buehnen");
@@ -835,14 +821,14 @@ export function renderMonBuehnen(app) {
       card.appendChild(grp);
       const mb = grp.querySelector("[data-mail]");
       if (mb) mb.onclick = () => {
-        if (!v || !v.email) { toast("Für diesen Vermieter ist keine E-Mail-Adresse hinterlegt (Einstellungen › BauMon › Bühnenvermieter).", "warn", 7000); return; }
+        if (!v || !v.email) { toast("Für diesen Vermieter ist keine E-Mail-Adresse hinterlegt (BauMon › Bühnen › Vermieter).", "warn", 7000); return; }
         const acc = U.account();
         U.openMail(M.abmeldeMail(v, list, acc && acc.name));
         grp.querySelector(".mon-sent").hidden = false;
       };
       const ns = grp.querySelector("[data-notsent]");
       if (ns) ns.onclick = () => { grp.querySelector(".mon-sent").hidden = true; };
-      for (const db of grp.querySelectorAll("[data-done]")) db.onclick = () => { for (const b of list) M.put("buehnen", { ...b, abgemeldetAm: t }); toast(`${list.length} Bühne(n) als abgemeldet markiert.`, "info", 3000); changed(); };
+      for (const db of grp.querySelectorAll("[data-done]")) db.onclick = () => { for (const b of list) M.put("buehnen", { ...b, abgemeldetAm: t }); toast(`${list.length} Bühne(n)/Kran(e) als abgemeldet markiert.`, "info", 3000); changed(); };
     }
     app.appendChild(card);
   }
@@ -850,7 +836,7 @@ export function renderMonBuehnen(app) {
     const card = U.el(`<div class="card"><h3 class="section-title">${title}</h3>${list.length ? list.map((b) => buehneRow(b)).join("") : `<p class="muted">${info}</p>`}</div>`);
     app.appendChild(card);
   };
-  sec("Im Einsatz", aktiv, "Keine Bühnen im Einsatz.");
+  sec("Im Einsatz", aktiv, "Keine Bühnen/Krane im Einsatz.");
   if (ab.length) sec("Abgemeldet (letzte 14 Tage)", ab, "");
   U.$$("[data-bid]", app).forEach((r) => { r.onclick = () => openBuehne(M.get("buehnen", r.dataset.bid)); });
   app.appendChild(vermieterCard());
@@ -1180,15 +1166,15 @@ export function openEinsatz(e, preset = {}) {
   };
   body.appendChild(U.el(`<div><div class="grid2">
     <div><label class="field-label">Leiharbeiter</label><input type="text" class="f-leih" value="${h(cur.leih)}" placeholder="z. B. 2x Profutura" /></div>
-    <div><label class="field-label">Kran</label><input type="text" class="f-kran" value="${h(cur.kran)}" placeholder="z. B. Baukran, MRT" /></div></div>
+    <div class="kran-alt">${cur.kran ? `<label class="field-label">Kran (bisheriger Freitext)</label><div class="row"><span>${h(cur.kran)}</span><button type="button" class="secondary small" data-kran2b>Als Kran anlegen</button></div>` : ""}</div></div>
     <label class="field-label">Notiz</label><textarea class="f-notiz" rows="2">${h(cur.notiz)}</textarea></div>`));
   // Bühnen dieser Baustelle
   const bbox = U.el(`<div class="mon-bbox"></div>`);
   const drawB = () => {
     const s = site.value();
     const bs = s.bvNumber || s.baustelle ? M.buehnenOf(s) : [];
-    bbox.innerHTML = `<label class="field-label">Bühnen auf dieser Baustelle</label>${bs.map((b) => buehneRow(b, M.isDue(b))).join("") || `<p class="muted">Keine.</p>`}
-      ${ro ? "" : `<button type="button" class="secondary small" data-addb>${ICO.plus} Bühne hinzufügen</button>`}`;
+    bbox.innerHTML = `<label class="field-label">Bühnen + Krane auf dieser Baustelle</label>${bs.map((b) => buehneRow(b, M.isDue(b))).join("") || `<p class="muted">Keine.</p>`}
+      ${ro ? "" : `<button type="button" class="secondary small" data-addb>${ICO.plus} Bühne/Kran hinzufügen</button>`}`;
     U.$$("[data-bid]", bbox).forEach((r) => { r.onclick = () => openBuehne(M.get("buehnen", r.dataset.bid), {}, drawB); });
     const ab = bbox.querySelector("[data-addb]");
     if (ab) ab.onclick = () => {
@@ -1219,6 +1205,16 @@ export function openEinsatz(e, preset = {}) {
   updMaler();
   if (ro) U.$$("input,select,textarea,.chip", body).forEach((x) => { x.disabled = true; });
 
+  let kranAlt = cur.kran || "";
+  const k2b = body.querySelector("[data-kran2b]");
+  if (k2b) k2b.onclick = () => {
+    const s0 = site.value();
+    openBuehne(null, { ...s0, typ: kranAlt, von: body.querySelector(".f-von").value, bis: body.querySelector(".f-bis").value }, () => {
+      kranAlt = "";
+      body.querySelector(".kran-alt").innerHTML = `<p class="muted small-note">Kran angelegt (unter Bühnen + Krane). Der bisherige Freitext entfällt beim Speichern.</p>`;
+      drawB();
+    });
+  };
   const save = () => {
     const s = site.value();
     const von = body.querySelector(".f-von").value;
@@ -1228,7 +1224,7 @@ export function openEinsatz(e, preset = {}) {
     const ob = M.overbooked({ ...cur, von, bis, truppId: truppSel.value || null });
     if (ob) { alert(M.overbookedText({ truppId: truppSel.value }, ob)); return false; }
     let rec = { ...cur, ...s, truppId: truppSel.value || null, von, bis, monteure: chips.value(),
-      leih: body.querySelector(".f-leih").value.trim(), kran: body.querySelector(".f-kran").value.trim(), notiz: body.querySelector(".f-notiz").value.trim() };
+      leih: body.querySelector(".f-leih").value.trim(), kran: kranAlt, notiz: body.querySelector(".f-notiz").value.trim() };
     // Wochenende/Feiertage standardmäßig ausgespart – neu, verlängert oder neue Personen (danach je Tag änderbar)
     rec.off = M.freeOff(isNew ? null : e, rec);
     rec.off = M.cleanOff(rec);
@@ -1256,15 +1252,15 @@ function deleteEinsatz(e) {
     if (!confirm("Diesen Einsatz löschen?")) return false;
     M.remove("einsaetze", e.id); changed(); return;
   }
-  const body = U.el(`<div class="mon-form"><p>Auf <b>${h(M.baustelleLabel(e))}</b> ${bs.length === 1 ? "steht noch eine Bühne" : `stehen noch ${bs.length} Bühnen`}, und es gibt danach keinen Einsatz mehr für dieses BV:</p>
+  const body = U.el(`<div class="mon-form"><p>Auf <b>${h(M.baustelleLabel(e))}</b> ${bs.length === 1 ? "steht noch 1 Bühne/Kran" : `stehen noch ${bs.length} Bühnen/Krane`}, und es gibt danach keinen Einsatz mehr für dieses BV:</p>
     <ul class="mon-list">${bs.map((b) => `<li>${h(M.buehneText(b))} · ${h(vermieterName(b.vermieterId))}${b.bis ? ` <span class="muted">Mietende ${h(M.shortDate(b.bis))}</span>` : ""}</li>`).join("")}</ul>
-    <p class="muted">Was soll mit ${bs.length === 1 ? "der Bühne" : "den Bühnen"} passieren? Der Einsatz wird in jedem Fall gelöscht.</p></div>`);
+    <p class="muted">Was soll damit passieren? Der Einsatz wird in jedem Fall gelöscht.</p></div>`);
   const done = (msg) => { M.remove("einsaetze", e.id); toast(msg, "info", 3500); changed(); };
   modal("Einsatz löschen", body, [
-    { label: "Bühnen löschen", cls: "danger-outline", fn: () => { if (!confirm(`${bs.length} Bühne(n) endgültig löschen?`)) return false; for (const b of bs) M.remove("buehnen", b.id); done(`Einsatz und ${bs.length} Bühne(n) gelöscht.`); } },
+    { label: "Löschen", cls: "danger-outline", fn: () => { if (!confirm(`${bs.length} Bühne(n)/Kran(e) endgültig löschen?`)) return false; for (const b of bs) M.remove("buehnen", b.id); done(`Einsatz und ${bs.length} Bühne(n) gelöscht.`); } },
     { label: "Abbrechen", fn: () => {} },
-    { label: "Bühnen trotzdem behalten", fn: () => done("Einsatz gelöscht – Bühnen bleiben (Planung › Bühnen › „Bühnen ohne Einsatz“).") },
-    { label: "Bühnen abmelden", cls: "primary", fn: () => { done("Einsatz gelöscht."); setTimeout(() => abmeldenDialog(bs), 50); } },
+    { label: "Trotzdem behalten", fn: () => done("Einsatz gelöscht – Bühnen/Krane bleiben (Planung › Bühnen › „Bühnen + Krane ohne Einsatz“).") },
+    { label: "Abmelden", cls: "primary", fn: () => { done("Einsatz gelöscht."); setTimeout(() => abmeldenDialog(bs), 50); } },
   ]);
   return true; // Einsatz-Fenster schließen
 }
@@ -1292,12 +1288,12 @@ function abmeldenDialog(bs) {
       const mb = grp.querySelector("[data-mail]");
       if (mb) mb.onclick = () => { U.openMail(M.abmeldeMail(v, list, (U.account() || {}).name)); grp.querySelector(".mon-sent").hidden = false; };
       const ns = grp.querySelector("[data-notsent]"); if (ns) ns.onclick = () => { grp.querySelector(".mon-sent").hidden = true; };
-      for (const d of grp.querySelectorAll("[data-done]")) d.onclick = () => { for (const b of list) M.put("buehnen", { ...b, abgemeldetAm: M.today() }); toast(`${list.length} Bühne(n) als abgemeldet markiert.`, "info", 3000); U.schedule(); U.render(); draw(); };
+      for (const d of grp.querySelectorAll("[data-done]")) d.onclick = () => { for (const b of list) M.put("buehnen", { ...b, abgemeldetAm: M.today() }); toast(`${list.length} Bühne(n)/Kran(e) als abgemeldet markiert.`, "info", 3000); U.schedule(); U.render(); draw(); };
     }
-    if (!open) body.innerHTML = `<p>${ICO.check} Alle Bühnen sind abgemeldet.</p>`;
+    if (!open) body.innerHTML = `<p>${ICO.check} Alle Bühnen/Krane sind abgemeldet.</p>`;
   };
   draw();
-  modal("Bühnen abmelden", body, [{ label: "Fertig", cls: "primary", fn: () => {} }]);
+  modal("Bühnen + Krane abmelden", body, [{ label: "Fertig", cls: "primary", fn: () => {} }]);
 }
 
 const TYPEN = ["Arbeitsbühne", "Scherenbühne", "Gelenkteleskopbühne", "Teleskopbühne", "Raupenbühne", "LKW-Bühne", "Teleskopstapler", "MRT (Manitou)"];
@@ -1305,19 +1301,19 @@ const TYPEN = ["Arbeitsbühne", "Scherenbühne", "Gelenkteleskopbühne", "Telesk
 export function openBuehne(b, preset = {}, after) {
   const isNew = !b;
   const cur = b ? { ...b } : { id: null, bvNumber: preset.bvNumber || "", baustelle: preset.baustelle || "", vermieterId: (M.list("vermieter").sort((a, c) => a.firma.localeCompare(c.firma, "de"))[0] || {}).id || null,
-    typ: "", anzahl: 1, von: preset.von || M.today(), bis: preset.bis || "", abgemeldetAm: "", auftragsNr: "", standort: "", notiz: "" };
+    typ: preset.typ || "", anzahl: 1, von: preset.von || M.today(), bis: preset.bis || "", abgemeldetAm: "", auftragsNr: "", standort: "", notiz: "" };
   const ro = !editable();
   const body = U.el(`<div class="mon-form"></div>`);
   const site = siteField(cur);
   body.appendChild(site.box);
   // Vermieter alphabetisch, „Bühler (eigene)“ an seiner alphabetischen Stelle
   const vs = [...M.list("vermieter"), { id: "", firma: "Bühler (eigene)" }].sort((a, c) => a.firma.localeCompare(c.firma, "de", { sensitivity: "base" }));
-  const typen = [...new Set([...TYPEN, ...M.list("buehnen").map((b) => b.typ).filter(Boolean)])];
+  const typen = TYPEN; // feste Liste; eigener Text (z. B. „HK80“) möglich, erscheint aber nicht in der Liste
   body.appendChild(U.el(`<div><div class="grid2">
     <div><label class="field-label">Vermieter</label><select class="f-v">${vs.map((v) => `<option value="${h(v.id)}" ${v.id === (cur.vermieterId || "") ? "selected" : ""}>${h(v.firma)}</option>`).join("")}</select></div>
     <div class="grid2 tight"><div><label class="field-label">Typ</label><div class="typ-field"><input type="text" class="f-typ" value="${h(cur.typ)}" placeholder="eingeben" autocomplete="off" />
       <button type="button" class="typ-open" aria-label="Typen anzeigen" tabindex="-1"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="place-list typ-list"></div></div></div>
-    ${isNew ? `<div><label class="field-label">Anzahl</label><input type="number" min="1" max="20" class="f-n" value="1" title="Jede Bühne wird einzeln angelegt (eigene Zeile, einzeln abmeldbar)" /></div>` : ""}</div></div>
+    ${isNew ? `<div><label class="field-label">Anzahl</label><input type="number" min="1" max="20" class="f-n" value="1" title="Jede Bühne / jeder Kran wird einzeln angelegt (eigene Zeile, einzeln abmeldbar)" /></div>` : ""}</div></div>
     <div class="grid2"><div class="grid2 tight"><div><label class="field-label">Mietbeginn</label><input type="date" class="f-von" value="${h(cur.von)}" /></div>
     <div><label class="field-label">Mietende</label><input type="date" class="f-bis" value="${h(cur.bis)}" /><div class="muted small-note bis-hint"></div></div></div>
     <div><label class="field-label">Bühnen-Nr.</label><input type="text" class="f-nr" value="${h(cur.auftragsNr)}" placeholder="optional" /></div></div>
@@ -1353,6 +1349,15 @@ export function openBuehne(b, preset = {}, after) {
     fromSite();
   }
   if (ro) U.$$("input,select,textarea", body).forEach((x) => { x.disabled = true; });
+  let saved = [];
+  // Bestellung per E-Mail an den Vermieter (wie beim Abmelden)
+  const order = (recs) => {
+    const v = recs[0] && recs[0].vermieterId && M.get("vermieter", recs[0].vermieterId);
+    if (!v) { toast("Eigene Bühne/eigener Kran – keine Bestellung nötig.", "info", 3000); return; }
+    if (!v.email) { toast(`Für ${v.firma} ist keine E-Mail-Adresse hinterlegt (BauMon › Bühnen › Vermieter).`, "warn", 7000); return; }
+    const acc = U.account();
+    U.openMail(M.bestellMail(v, recs, acc && acc.name));
+  };
   const save = () => {
     const s = site.value();
     if (!s.bvNumber && !s.baustelle) { toast("Bitte die Baustelle angeben.", "warn"); return false; }
@@ -1365,24 +1370,28 @@ export function openBuehne(b, preset = {}, after) {
       anzahl: 1, von, bis, auftragsNr: body.querySelector(".f-nr").value.trim(), standort: body.querySelector(".f-ort").value.trim() };
     // mehrere gleiche Bühnen: je Bühne ein eigener Eintrag (eigene Zeile, einzeln abmeldbar)
     const n = isNew ? Math.max(1, Math.min(20, Number(body.querySelector(".f-n").value) || 1)) : 1;
-    for (let i = 0; i < n; i++) M.put("buehnen", { ...rec, id: i === 0 ? rec.id : null });
-    if (n > 1) toast(`${n} Bühnen angelegt (je eine Zeile).`, "info", 3000);
+    saved = [];
+    for (let i = 0; i < n; i++) saved.push(M.put("buehnen", { ...rec, id: i === 0 ? rec.id : null }));
+    if (n > 1) toast(`${n} Bühnen/Krane angelegt (je eine Zeile).`, "info", 3000);
     changed();
     if (after) after();
   };
   const actions = ro ? [{ label: "Schließen", fn: () => {} }] : [
-    ...(isNew ? [] : [{ label: "Löschen", cls: "danger-outline", fn: () => { if (!confirm("Diese Bühne löschen?")) return false; M.remove("buehnen", cur.id); changed(); if (after) after(); } }]),
+    ...(isNew ? [] : [{ label: "Löschen", cls: "danger-outline", fn: () => { if (!confirm("Diese Bühne / diesen Kran löschen?")) return false; M.remove("buehnen", cur.id); changed(); if (after) after(); } }]),
     { label: "Abbrechen", fn: () => {} },
-    { label: isNew ? "Anlegen" : "Speichern", cls: "primary", fn: save },
+    ...(isNew ? [{ label: "Anlegen", fn: save }, { label: "Anlegen + bestellen", cls: "primary", fn: () => { if (save() === false) return false; order(saved); } }]
+      : [{ label: "Speichern", cls: "primary", fn: save }]),
   ];
-  const dlg = modal(isNew ? "Neue Bühne" : "Bühne", body, actions);
+  const dlg = modal(isNew ? "Neue Bühne / neuer Kran" : "Bühne / Kran", body, actions);
   if (!isNew && !ro) {
     const bar = U.el(`<div class="mon-abm-bar">${cur.abgemeldetAm
       ? `<span>Abgemeldet am ${h(M.longDate(cur.abgemeldetAm))}</span><button type="button" class="secondary small" data-reakt>Wieder aktiv</button>`
-      : `<span>${M.isDue(cur) ? "Abmelden fällig" : "Im Einsatz"}</span><button type="button" class="${M.isDue(cur) ? "primary" : "secondary"} small" data-abm>${ICO.mail} Bühne abmelden</button>`}</div>`);
+      : `<span>${M.isDue(cur) ? "Abmelden fällig" : "Im Einsatz"}</span><span class="row"><button type="button" class="secondary small" data-best>${ICO.mail} Bestellung</button><button type="button" class="${M.isDue(cur) ? "primary" : "secondary"} small" data-abm>${ICO.mail} Abmelden</button></span>`}</div>`);
     body.appendChild(bar);
     const re = bar.querySelector("[data-reakt]");
     if (re) re.onclick = () => { M.put("buehnen", { ...cur, abgemeldetAm: "" }); changed(); if (after) after(); dlg.close(); };
+    const best = bar.querySelector("[data-best]");
+    if (best) best.onclick = () => order([cur]);
     const ab = bar.querySelector("[data-abm]");
     if (ab) ab.onclick = () => {
       const v = cur.vermieterId && M.get("vermieter", cur.vermieterId);
@@ -1398,8 +1407,8 @@ export function openBuehne(b, preset = {}, after) {
         bar.querySelector("[data-notsent]").onclick = () => { bar.innerHTML = before; bar.querySelector("[data-abm]").onclick = ab.onclick; };
         return;
       } else if (v) {
-        if (!confirm(`Für ${v.firma} ist keine E-Mail-Adresse hinterlegt.\nBühne trotzdem als abgemeldet markieren?`)) return;
-      } else if (!confirm("Eigene Bühne als abgemeldet (zurück) markieren?")) return;
+        if (!confirm(`Für ${v.firma} ist keine E-Mail-Adresse hinterlegt.\nTrotzdem als abgemeldet markieren?`)) return;
+      } else if (!confirm("Eigenes Gerät als abgemeldet (zurück) markieren?")) return;
       markDone();
     };
   }
@@ -1540,7 +1549,7 @@ function changeKind(p, k, undo) {
 // Bühnenvermieter (im Reiter "Bühnen" unten)
 function vermieterCard() {
   const ro = !editable();
-  const card = U.el(`<div class="card list-card">${cardHead("Bühnenvermieter", "vermNew", "+ Vermieter", ro)}${M.list("vermieter").sort((a, b) => a.firma.localeCompare(b.firma, "de", { sensitivity: "base" })).map((v) => `
+  const card = U.el(`<div class="card list-card">${cardHead("Vermieter (Bühnen + Krane)", "vermNew", "+ Vermieter", ro)}${M.list("vermieter").sort((a, b) => a.firma.localeCompare(b.firma, "de", { sensitivity: "base" })).map((v) => `
     <button type="button" class="mon-brow" data-vid="${h(v.id)}"><span class="mon-brow-main"><b>${h(v.firma)}</b>${v.ansprechpartner ? " · " + h(v.ansprechpartner) : ""}</span>
     <span class="muted">${h(v.email || "keine E-Mail")}${v.telefon ? " · " + h(v.telefon) : ""}${v.kundenNr ? " · Kd.-Nr. " + h(v.kundenNr) : ""}</span></button>`).join("") || `<p class="muted">Noch keine Vermieter.</p>`}</div>`);
   const vn = card.querySelector("#vermNew"); if (vn) vn.onclick = () => editVermieter(null);
@@ -1568,7 +1577,7 @@ function editVermieter(v) {
     M.put("vermieter", { ...cur, firma, email, ansprechpartner: body.querySelector(".f-ap").value.trim(), telefon: body.querySelector(".f-tel").value.trim(), kundenNr: body.querySelector(".f-kd").value.trim() });
     changed();
   };
-  modal(v ? "Bühnenvermieter" : "Neuer Bühnenvermieter", body, ro ? [{ label: "Schließen", fn: () => {} }] : [
+  modal(v ? "Vermieter" : "Neuer Vermieter", body, ro ? [{ label: "Schließen", fn: () => {} }] : [
     ...(v ? [{ label: "Löschen", cls: "danger-outline", fn: () => { if (!confirm(`${cur.firma} löschen?`)) return false; M.remove("vermieter", cur.id); changed(); } }] : []),
     { label: "Abbrechen", fn: () => {} }, { label: v ? "Speichern" : "Anlegen", cls: "primary", fn: save }]);
 }
@@ -1629,10 +1638,10 @@ export function searchMon(words) {
   out.push({ title: "Einsätze", items: ein.map((e) => ({ label: M.baustelleLabel(e), sub: `${M.truppName(M.get("trupps", e.truppId))} · ${range(e.von, e.bis)}`, tag: e.bis < t ? "vorbei" : e.von <= t ? "läuft" : "", kind: "einsatz", id: e.id })) });
   const vn = (b) => (b.vermieterId ? (M.get("vermieter", b.vermieterId) || {}).firma || "" : "Bühler (eigene)");
   const bue = M.list("buehnen").filter((b) => hit(`${M.baustelleLabel(b)} ${b.typ || ""} ${vn(b)} ${b.auftragsNr || ""} ${b.standort || ""}`)).sort((a, b) => (!!a.abgemeldetAm - !!b.abgemeldetAm) || (a.bis || "").localeCompare(b.bis || ""));
-  out.push({ title: "Bühnen", items: bue.map((b) => ({ label: M.baustelleLabel(b), sub: `${M.buehneText(b)} · ${vn(b)}${b.bis ? " · Mietende " + M.shortDate(b.bis) : ""}`, tag: b.abgemeldetAm ? "abgemeldet" : M.isDue(b, t) ? "abmelden!" : "", kind: "buehne", id: b.id })) });
+  out.push({ title: "Bühnen + Krane", items: bue.map((b) => ({ label: M.baustelleLabel(b), sub: `${M.buehneText(b)} · ${vn(b)}${b.bis ? " · Mietende " + M.shortDate(b.bis) : ""}`, tag: b.abgemeldetAm ? "abgemeldet" : M.isDue(b, t) ? "abmelden!" : "", kind: "buehne", id: b.id })) });
   out.push({ title: "Personal", items: M.sortedMonteure(true).filter((m) => hit(m.name)).map((m) => ({ label: m.name, sub: M.PERSON_KINDS[M.kind(m)], tag: m.aktiv === false ? "inaktiv" : "", kind: "person", id: m.id })) });
   out.push({ title: "Trupps", items: M.sortedTrupps().filter((tr) => hit(`${M.truppName(tr)} ${names(tr.monteure)}`)).map((tr) => ({ label: M.truppName(tr), sub: names((tr.monteure || []).filter((id) => id !== tr.fuehrerId)).split(" ").join(", "), kind: "trupp", id: tr.id })) });
-  out.push({ title: "Bühnenvermieter", items: M.list("vermieter").filter((v) => hit(`${v.firma} ${v.ansprechpartner || ""} ${v.email || ""}`)).map((v) => ({ label: v.firma, sub: [v.ansprechpartner, v.email].filter(Boolean).join(" · "), kind: "vermieter", id: v.id })) });
+  out.push({ title: "Vermieter", items: M.list("vermieter").filter((v) => hit(`${v.firma} ${v.ansprechpartner || ""} ${v.email || ""}`)).map((v) => ({ label: v.firma, sub: [v.ansprechpartner, v.email].filter(Boolean).join(" · "), kind: "vermieter", id: v.id })) });
   const abw = M.list("abwesenheiten").filter((a) => a.bis >= M.addDays(t, -14) && hit(`${(M.get("monteure", a.monteurId) || {}).name || ""} ${M.ABW_TYPES[a.typ]}`)).sort((a, b) => a.von.localeCompare(b.von));
   out.push({ title: "Abwesenheit", items: abw.map((a) => ({ label: (M.get("monteure", a.monteurId) || {}).name || "?", sub: `${M.ABW_TYPES[a.typ]} · ${range(a.von, a.bis)}`, kind: "abw", id: a.id })) });
   return out;

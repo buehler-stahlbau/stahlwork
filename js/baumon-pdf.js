@@ -214,7 +214,7 @@ export async function buildPlanPdf({ colorOf, start: from, weeks = 2 }) {
           const tx0 = bx0 + ovL / 2, tx1 = bx1 - ovR / 2;
           font("bold", allOv && L > 1 ? 6.2 : 7.8, [255, 255, 255]);
           const nb = liftBar.get(siteKey(e) + "|" + (e.truppId || ""))?.id === e.id ? M.buehnenOf(e).filter((b) => !b.abgemeldetAm).length : 0;
-          pdf.text(fit(M.baustelleLabel(e) + (nb ? `  [${nb} Bühne${nb > 1 ? "n" : ""}]` : ""), tx1 - tx0 - 6), tx0 + 3, by + th / 2 + (allOv && L > 1 ? 2.2 : 2.8));
+          pdf.text(fit(M.baustelleLabel(e) + (nb ? `  [${nb} ${nb > 1 ? "Bühnen/Krane" : "Bühne/Kran"}]` : ""), tx1 - tx0 - 6), tx0 + 3, by + th / 2 + (allOv && L > 1 ? 2.2 : 2.8));
         }
       });
       y += rowH;
@@ -229,7 +229,7 @@ export async function buildPlanPdf({ colorOf, start: from, weeks = 2 }) {
   function truppSort(e) { const i = trupps.findIndex((t) => t.id === e.truppId); return i < 0 ? 999 : i; }
   if (list.length) {
     const TW = W - 2 * ML;
-    const cols = [["Trupp", 0.11], ["Baustelle", 0.2], ["Zeitraum", 0.12], ["Monteure", 0.25], ["Leiharbeiter / Kran", 0.12], ["Bühnen", 0.2]].map(([t, f]) => ({ t, w: TW * f }));
+    const cols = [["Trupp", 0.11], ["Baustelle", 0.2], ["Zeitraum", 0.12], ["Monteure", 0.25], ["Leiharbeiter", 0.12], ["Bühnen + Krane", 0.2]].map(([t, f]) => ({ t, w: TW * f }));
     const tableHead = () => {
       font("bold", 7, MUTED);
       let x = ML;

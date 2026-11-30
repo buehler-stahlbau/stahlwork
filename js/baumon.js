@@ -613,7 +613,7 @@ export function signature() { return ownSignature() || autoSignature(); }
 export function abmeldeMail(vermieter, buehnen, absender) {
   const anrede = vermieter.ansprechpartner ? `Guten Tag ${vermieter.ansprechpartner},` : "Sehr geehrte Damen und Herren,";
   const sites = [...new Set(buehnen.map((b) => baustelleLabel(b)))];
-  const subject = `Abmeldung Mietbühne${buehnen.length > 1 ? "n" : ""} – ${sites.join(", ")}`;
+  const subject = `Abmeldung ${buehnen.length > 1 ? "Bühnen/Krane" : "Bühne/Kran"} – ${sites.join(", ")}`;
   const grouped = new Map();
   for (const b of buehnen) {
     const k = [b.typ, baustelleLabel(b), b.standort, b.auftragsNr, b.bis].join("|");
@@ -628,9 +628,36 @@ export function abmeldeMail(vermieter, buehnen, absender) {
   });
   const body = [
     anrede, "",
-    `hiermit melden wir folgende Mietbühne${buehnen.length > 1 ? "n" : ""} ab und bitten um Abholung:`, "",
+    "hiermit melden wir Folgendes ab und bitten um Abholung:", "",
     ...lines, "",
     // Signatur: eigene (Einstellungen) oder automatisch aus dem Microsoft-Profil – sonst Name + Firma
+    ...(signature() ? [...(/gr(u|ü)(ß|ss)/i.test(signature().split("\n")[0]) ? [] : ["Mit freundlichen Grüßen", ""]), signature()] : ["Mit freundlichen Grüßen", "", absender ? `i. A. ${absender}` : "", "", ...SIG_FIRMA, "www.buehler-stahlbau.de"]),
+  ].join("\n");
+  return `mailto:${encodeURIComponent(vermieter.email || "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+/* ---------- Bestell-E-Mail an den Vermieter (Bühnen + Krane) ---------- */
+export function bestellMail(vermieter, buehnen, absender) {
+  const anrede = vermieter.ansprechpartner ? `Guten Tag ${vermieter.ansprechpartner},` : "Sehr geehrte Damen und Herren,";
+  const sites = [...new Set(buehnen.map((b) => baustelleLabel(b)))];
+  const subject = `Bestellung ${buehnen.length > 1 ? "Bühnen/Krane" : "Bühne/Kran"} – ${sites.join(", ")}`;
+  const grouped = new Map();
+  for (const b of buehnen) {
+    const k = [b.typ, baustelleLabel(b), b.standort, b.von, b.bis].join("|");
+    if (grouped.has(k)) grouped.get(k).anzahl += Number(b.anzahl) || 1;
+    else grouped.set(k, { ...b, anzahl: Number(b.anzahl) || 1 });
+  }
+  const lines = [...grouped.values()].map((b) => {
+    const parts = [`- ${buehneText(b)}`, `Baustelle: ${baustelleLabel(b)}${b.standort ? ", " + b.standort : ""}`];
+    parts.push(`Mietbeginn: ${longDate(b.von)}`);
+    if (b.bis) parts.push(`Mietende: ${longDate(b.bis)}`);
+    return parts.join("\n  ");
+  });
+  const body = [
+    anrede, "",
+    "hiermit bestellen wir:", "",
+    ...lines, "",
+    "Bitte bestätigen Sie uns die Bestellung.", "",
     ...(signature() ? [...(/gr(u|ü)(ß|ss)/i.test(signature().split("\n")[0]) ? [] : ["Mit freundlichen Grüßen", ""]), signature()] : ["Mit freundlichen Grüßen", "", absender ? `i. A. ${absender}` : "", "", ...SIG_FIRMA, "www.buehler-stahlbau.de"]),
   ].join("\n");
   return `mailto:${encodeURIComponent(vermieter.email || "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
@@ -652,7 +679,7 @@ export function dueFile() {
     });
     const text = rows.map((r) => `- ${r.buehne} – ${r.baustelle} – ${r.vermieter} (Mietende ${longDate(r.bis)})`).join("\n");
     const html = rows.length
-      ? `<p>Diese Bühnen können abgemeldet werden:</p><ul>${rows.map((r) => `<li><b>${esc(r.buehne)}</b> – ${esc(r.baustelle)} – ${esc(r.vermieter)} (Mietende ${esc(longDate(r.bis))})</li>`).join("")}</ul>`
+      ? `<p>Diese Bühnen/Krane können abgemeldet werden:</p><ul>${rows.map((r) => `<li><b>${esc(r.buehne)}</b> – ${esc(r.baustelle)} – ${esc(r.vermieter)} (Mietende ${esc(longDate(r.bis))})</li>`).join("")}</ul>`
       : "";
     tage[day] = { anzahl: rows.length, text, html, buehnen: rows };
   }
