@@ -240,7 +240,17 @@ export function renderKonPlan(app) {
   flashBv = null;
 
   // Klicks
-  U.$$(".k-bg", g).forEach((c) => { c.onclick = (ev) => { if (dragJustEnded || menuJustClosed()) return; if (editable()) dayMenu(ev.clientX, ev.clientY, c.dataset.kid, c.dataset.day); }; });
+  // wie BauMon: Linksklick auf ein freies Feld = neue Zuteilung, Rechtsklick (Handy: lange halten) = Krank/Urlaub …
+  U.$$(".k-bg", g).forEach((c) => { c.onclick = () => { if (dragJustEnded || menuJustClosed()) return; if (editable()) openZut(null, { kId: c.dataset.kid, von: c.dataset.day }); }; });
+  if (editable()) g.addEventListener("contextmenu", (ev) => {
+    const el = ev.target.closest(".k-bg, .k-bar, .k-code, .k-st");
+    if (!el) return;
+    ev.preventDefault();
+    let kId = el.dataset.kid, day = el.dataset.day;
+    if (el.dataset.zid) { const z = K.get("zuteilungen", el.dataset.zid); kId = z && z.kId; }
+    if (el.classList.contains("k-bar") || el.classList.contains("k-st")) day = dayAt(el, ev.clientX, days);
+    if (kId && day) dayMenu(ev.clientX, ev.clientY, kId, day);
+  });
   U.$$(".k-bar", g).forEach((b) => { b.onclick = () => { if (dragJustEnded || menuJustClosed()) return; openZut(K.get("zuteilungen", b.dataset.zid)); }; });
   U.$$(".k-code", g).forEach((c) => { c.onclick = (ev) => { if (dragJustEnded || menuJustClosed()) return; if (editable()) codeMenu(ev.clientX, ev.clientY, c.dataset.zid, [c.dataset.day]); }; });
   U.$$(".k-st", g).forEach((b) => {
@@ -343,9 +353,7 @@ function dayMenu(x, y, kId, day) {
   const info = K.dayInfo(k, day);
   if (info && info.typ === "feiertag") { toast(`${shortDate(day)}: ${info.name}`, "info", 2500); return; }
   showMenu(x, y, `<div class="qm-head">${h(k.name)} · ${h(wdName(day))} ${h(shortDate(day))}</div>
-    ${!info ? `<button type="button" data-q="zut">+ Zuteilung ab hier …</button>` : ""}
     ${absenceItems(k, day)}`, (q) => {
-    if (q === "zut") return openZut(null, { kId, von: day });
     absencePick(q, k, day);
   });
 }
@@ -458,7 +466,7 @@ function enableDrag(g, days) {
     if (s0.kind === "new") {
       U.$$(".k-bg.sel", g).forEach((c) => c.classList.remove("sel"));
       const [a, b] = s0.a <= s0.b ? [s0.a, s0.b] : [s0.b, s0.a];
-      if (a === b) dayMenu(ev.clientX, ev.clientY, s0.kid, days[a]); // nur ein Tag: Menü wie beim Antippen
+      if (a === b) dayMenu(ev.clientX, ev.clientY, s0.kid, days[a]); // Finger: lange halten ohne Ziehen = Krank/Urlaub-Menü (wie Rechtsklick)
       else openZut(null, { kId: s0.kid, von: days[a], bis: days[b] });
       return;
     }
