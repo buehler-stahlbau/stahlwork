@@ -649,7 +649,7 @@ function openPlanPdf() {
           const { blob, filename } = await buildPlanPdf({ colorOf: (x) => M.colorOf(x), start: from.value, weeks: n });
           U.busy(null);
           const stored = await U.storeMonPdf(blob, filename);
-          U.openPdf(blob, filename, "Montageplanung", stored);
+          U.openPdf(blob, filename, "", stored);
         } catch (e) {
           U.busy(null);
           toast("PDF konnte nicht erstellt werden: " + (e.message || e), "error", 8000);

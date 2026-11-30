@@ -897,7 +897,7 @@ function openKonPdf() {
           const { blob, filename } = await buildKonPdf({ start: from.value, weeks: n });
           U.busy(null);
           const stored = await U.storeKonPdf(blob, filename);
-          U.openPdf(blob, filename, "Einteilung Konstruktion", stored);
+          U.openPdf(blob, filename, "", stored);
         } catch (e) {
           U.busy(null);
           toast("PDF konnte nicht erstellt werden: " + (e.message || e), "error", 8000);

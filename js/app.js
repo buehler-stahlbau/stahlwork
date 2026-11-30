@@ -2144,7 +2144,8 @@ function openPdfPreview(blob, filename, shareText = "", stored = od.isConfigured
         toast("Dieses Gerät kann PDFs nicht direkt teilen – bitte „Speichern“ verwenden.", "warn", 6000);
         return;
       }
-      await navigator.share({ files: [file], title: lastPdf.name, text: shareText || lastPdf.name });
+      // Titel = Dateiname ohne .pdf (manche Mail-Apps nehmen ihn als Betreff); Text nur, wenn sinnvoll – Outlook hängt ihn unten an die Mail
+      await navigator.share({ files: [file], title: lastPdf.name.replace(/\.pdf$/i, ""), ...(shareText ? { text: shareText } : {}) });
     } catch (e) {
       if (!e || e.name !== "AbortError") toast("Teilen nicht möglich – bitte „Öffnen“ oder „Speichern“ verwenden.", "warn");
     }
