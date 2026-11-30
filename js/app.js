@@ -479,7 +479,7 @@ const CHECK_ICO = '<svg class="ico d-check" viewBox="0 0 24 24" aria-hidden="tru
 function openDrawer() {
   const st = S.state;
   const rr = currentRights() || {};
-  $("#drawerSparten").innerHTML = SPARTEN.map((sp) => {
+  const item = (sp) => {
     const on = st.sparte === sp.id && !["settings", "map"].includes(st.view);
     const allowed = !!rr[sp.id];
     return `<button type="button" class="drawer-item ${on ? "active" : ""} ${allowed ? "" : "disabled"}" data-sparte="${sp.id}" aria-current="${on ? "true" : "false"}" ${allowed ? "" : 'aria-disabled="true"'}>
@@ -487,8 +487,11 @@ function openDrawer() {
       <span class="d-text"><b>${h(sp.name)}</b><small>${allowed ? h(sp.desc) : "keine Berechtigung"}</small></span>
       ${on ? CHECK_ICO : ""}
     </button>`;
-  }).join("");
-  $$("#drawerSparten [data-sparte]").forEach((b) => {
+  };
+  $("#drawerSparten").innerHTML = SPARTEN.filter((sp) => rr[sp.id]).map(item).join("");
+  const off = SPARTEN.filter((sp) => !rr[sp.id]);
+  $("#drawerInactive").innerHTML = off.length ? `<div class="drawer-sep"></div><div class="drawer-title">Nicht freigeschaltet</div>${off.map(item).join("")}` : "";
+  $$("#drawer [data-sparte]").forEach((b) => {
     b.onclick = () => {
       const sp = b.dataset.sparte;
       if (!(currentRights() || {})[sp]) { toast("Für dieses Modul hast du keine Berechtigung.", "warn", 3500); return; }

@@ -200,5 +200,5 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
     pdf.text(`Seite ${n} von ${total}`, W - ML, FOOT_Y, { align: "right" });
   }
   const blob = pdf.output("blob");
-  return { blob, filename: `Einteilung Konstruktion KW${kwA}${kwA !== kwB ? "-" + kwB : ""} ${start.slice(0, 4)}.pdf` };
+  return { blob, filename: `${today()} Einteilung Konstruktion KW${kwA}${kwA !== kwB ? "-" + kwB : ""} ${start.slice(0, 4)}.pdf` };
 }

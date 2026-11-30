@@ -288,5 +288,5 @@ export async function buildPlanPdf({ colorOf, start: from, weeks = 2 }) {
     pdf.text(`Seite ${n} von ${total}`, W - ML, FOOT_Y, { align: "right" });
   }
   const blob = pdf.output("blob");
-  return { blob, filename: `Montageplanung KW${kwA}${kwA !== kwB ? "-" + kwB : ""} ${start.slice(0, 4)}.pdf` };
+  return { blob, filename: `${M.today()} Montageplanung KW${kwA}${kwA !== kwB ? "-" + kwB : ""} ${start.slice(0, 4)}.pdf` };
 }
