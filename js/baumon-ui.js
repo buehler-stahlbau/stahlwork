@@ -1766,6 +1766,8 @@ export function openBuehne(b, preset = {}, after) {
     const showTypen = (all) => {
       const q = all ? "" : tin.value.trim().toLowerCase();
       const xs = typen.filter((x) => !q || x.toLowerCase().includes(q));
+      // Text entspricht genau einem Typ: Liste zu – sonst verdeckt sie (Handy) das Nummern-Feld darunter
+      if (q && xs.length === 1 && xs[0].toLowerCase() === q) { tlist.innerHTML = ""; return; }
       tlist.innerHTML = xs.map((x) => `<button type="button" class="place-opt" data-t="${h(x)}">${h(x)}</button>`).join("");
       U.$$(".place-opt", tlist).forEach((o) => o.addEventListener("click", (ev) => { ev.preventDefault(); tin.value = o.dataset.t; tlist.innerHTML = ""; }));
     };
