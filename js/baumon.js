@@ -708,6 +708,14 @@ export function mietfreiMail(vermieter, b, neu, alt, absender) {
   const body = [anrede, "", ...text, "", geraetLines(b), "", ...mailSig(absender)].join("\n");
   return `mailto:${encodeURIComponent(vermieter.email || "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
+export function mietfreiMailMulti(vermieter, bs, neu, absender) {
+  if (bs.length === 1) return mietfreiMail(vermieter, bs[0], neu, null, absender);
+  const anrede = vermieter.ansprechpartner ? `Guten Tag ${vermieter.ansprechpartner},` : "Sehr geehrte Damen und Herren,";
+  const sites = [...new Set(bs.map((b) => baustelleLabel(b)))];
+  const subject = `Mietfrei-Meldung Bühnen/Krane – ${sites.join(", ")}`;
+  const body = [anrede, "", `für folgende Geräte melden wir eine mietfreie Zeit vom ${zr(neu)}:`, "", ...bs.map(geraetLines), "", ...mailSig(absender)].join("\n");
+  return `mailto:${encodeURIComponent(vermieter.email || "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
 export function beginnMail(vermieter, b, altVon, absender) {
   const anrede = vermieter.ansprechpartner ? `Guten Tag ${vermieter.ansprechpartner},` : "Sehr geehrte Damen und Herren,";
   const subject = `Änderung Mietbeginn Bühne/Kran – ${baustelleLabel(b)}`;

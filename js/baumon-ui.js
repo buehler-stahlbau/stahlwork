@@ -1325,12 +1325,30 @@ export function openEinsatz(e, preset = {}) {
     <label class="field-label">Notiz</label><textarea class="f-notiz" rows="2">${h(cur.notiz)}</textarea></div>`));
   // Bühnen dieser Baustelle
   const bbox = U.el(`<div class="mon-bbox"></div>`);
+  const bsel = new Set(); // ausgewählte Bühnen/Krane (nur EIN Vermieter)
   const drawB = () => {
     const s = site.value();
     const bs = s.bvNumber || s.baustelle ? M.buehnenOf(s) : [];
-    bbox.innerHTML = `<label class="field-label">Bühnen + Krane auf dieser Baustelle</label>${bs.map((b) => buehneRow(b, M.isDue(b))).join("") || `<p class="muted">Keine.</p>`}
+    for (const id of [...bsel]) { const x = M.get("buehnen", id); if (!x || x.abgemeldetAm || !bs.some((b) => b.id === id)) bsel.delete(id); }
+    const selKey = bsel.size ? (M.get("buehnen", [...bsel][0]).vermieterId || "") : null;
+    const canSel = !ro && bs.filter((b) => !b.abgemeldetAm).length > 1;
+    const row = (b) => {
+      if (!canSel || b.abgemeldetAm) return buehneRow(b, M.isDue(b));
+      const other = selKey !== null && (b.vermieterId || "") !== selKey;
+      return `<div class="bsel-row ${other ? "off" : ""}"><input type="checkbox" class="bsel" data-sel="${h(b.id)}" ${bsel.has(b.id) ? "checked" : ""} ${other ? 'disabled title="anderer Vermieter – nur Geräte eines Vermieters gemeinsam"' : 'title="auswählen"'} aria-label="${h(M.buehneText(b))} auswählen">${buehneRow(b, M.isDue(b))}</div>`;
+    };
+    const selList = [...bsel].map((id) => M.get("buehnen", id)).filter(Boolean);
+    const v0 = selList.length ? vermieterOf(selList[0]) : null;
+    bbox.innerHTML = `<label class="field-label">Bühnen + Krane auf dieser Baustelle</label>${bs.map(row).join("") || `<p class="muted">Keine.</p>`}
+      ${selList.length ? `<div class="bsel-bar"><span><b>${selList.length} ausgewählt</b> · ${h(v0 ? v0.firma : "Bühler (eigene)")}</span><span class="row"><button type="button" class="secondary small" data-bmf>Mietfrei melden</button><button type="button" class="primary small" data-babm>${v0 ? `${ICO.mail} Abmelden` : `${ICO.check} Als abgemeldet markieren`}</button><button type="button" class="secondary small" data-bclr>Auswahl aufheben</button></span></div>` : ""}
+      ${canSel && !selList.length ? `<p class="muted small-note">Mehrere Geräte eines Vermieters anhaken, um sie gemeinsam mietfrei zu melden oder abzumelden.</p>` : ""}
       ${ro ? "" : `<button type="button" class="secondary small" data-addb>${ICO.plus} Bühne/Kran hinzufügen</button>`}`;
     U.$$("[data-bid]", bbox).forEach((r) => { r.onclick = () => openBuehne(M.get("buehnen", r.dataset.bid), {}, drawB); });
+    U.$$("[data-sel]", bbox).forEach((c) => { c.onchange = () => { if (c.checked) bsel.add(c.dataset.sel); else bsel.delete(c.dataset.sel); drawB(); }; });
+    const done = () => { bsel.clear(); drawB(); };
+    const clr = bbox.querySelector("[data-bclr]"); if (clr) clr.onclick = done;
+    const mf = bbox.querySelector("[data-bmf]"); if (mf) mf.onclick = () => mietfreiMultiDialog(selList, done);
+    const abm = bbox.querySelector("[data-babm]"); if (abm) abm.onclick = () => abmeldenMulti(selList, done);
     const ab = bbox.querySelector("[data-addb]");
     if (ab) ab.onclick = () => {
       const s2 = site.value();
@@ -1498,6 +1516,56 @@ function beginnPrompt(b, next, onSaved) {
   }
   modal("Mietbeginn ändern?", U.el(`<div class="mon-form"><p><b>Achtung:</b> Der Mietbeginn wurde ${v ? h(v.firma) : "dem Vermieter"} als <b>${h(M.longDate(b.bestelltVon))}</b> mitgeteilt.</p>
     <p>Neuer Mietbeginn: <b>${h(M.longDate(next.von))}</b></p><p class="muted">Soll die Änderung an den Vermieter gemeldet werden?</p></div>`), actions);
+}
+// Mehrere Bühnen/Krane EINES Vermieters (aus dem Einsatz-Dialog): gemeinsam abmelden
+function abmeldenMulti(bs, after) {
+  const v = vermieterOf(bs[0]);
+  const mark = () => { for (const b of bs) { const cur = M.get("buehnen", b.id); if (cur) M.put("buehnen", { ...cur, abgemeldetAm: M.today() }); } toast(`${bs.length} Bühne(n)/Kran(e) als abgemeldet markiert.`, "info", 3000); changed(); if (after) after(); };
+  if (!v) { if (confirm(`${bs.length} eigene Bühne(n)/Kran(e) als abgemeldet markieren?`)) mark(); return; }
+  if (!v.email) { toast(`Für ${v.firma} ist keine E-Mail-Adresse hinterlegt (BauMon › Bühnen › Vermieter).`, "warn", 7000); return; }
+  U.openMail(M.abmeldeMail(v, bs, absenderName()));
+  askSent("Abmeldung gesendet?", `E-Mail an ${h(v.firma)} gesendet? Dann werden ${bs.length} Gerät(e) als abgemeldet markiert.`, mark);
+}
+// Mehrere Bühnen/Krane EINES Vermieters: ein Mietfrei-Zeitraum, eine Meldung
+function mietfreiMultiDialog(bs, after) {
+  const v = vermieterOf(bs[0]);
+  const body = U.el(`<div class="mon-form"><p><b>${bs.length} Geräte</b> · ${h(vermieterName(bs[0].vermieterId))}</p>
+    <ul class="mf-list">${bs.map((b) => `<li>${h(M.buehneText(b))}${b.auftragsNr ? " · Nummer " + h(b.auftragsNr) : ""} · bis ${h(b.bis ? M.shortDate(b.bis) : "…")}</li>`).join("")}</ul>
+    <div class="grid2 tight"><div><label class="field-label">mietfrei von</label><input type="date" class="f-von" /></div>
+    <div><label class="field-label">bis</label><input type="date" class="f-bis" /></div></div>
+    <p class="muted small-note">Eingetragen wird der Zeitraum bei allen Geräten erst, wenn die Meldung raus ist (E-Mail gesendet oder telefonisch gemeldet). Danach ist er fest; ändern oder aufheben je Gerät.</p></div>`);
+  const read = () => {
+    const von = body.querySelector(".f-von").value, bis = body.querySelector(".f-bis").value;
+    if (!von || !bis || bis < von) { toast("Bitte einen gültigen Zeitraum angeben (bis ≥ von).", "warn"); return null; }
+    const bad = [];
+    for (const b of bs) {
+      const cur = M.get("buehnen", b.id) || b;
+      if ((cur.von && von < cur.von) || (cur.bis && bis > cur.bis)) bad.push(`${M.buehneText(cur)}: außerhalb der Mietzeit (${M.shortDate(cur.von)}–${cur.bis ? M.shortDate(cur.bis) : "…"})`);
+      else { const ov = (cur.mietfrei || []).find((p) => p.von <= bis && p.bis >= von); if (ov) bad.push(`${M.buehneText(cur)}: überschneidet sich mit Mietfrei ${M.shortDate(ov.von)}–${M.shortDate(ov.bis)}`); }
+    }
+    if (bad.length) { toast(`Passt nicht bei: ${bad.join(" · ")} – bitte Zeitraum anpassen oder das Gerät abwählen.`, "warn", 9000); return null; }
+    return { von, bis };
+  };
+  const apply = (neu, wie) => {
+    for (const b of bs) {
+      const cur = M.get("buehnen", b.id);
+      if (!cur) continue;
+      const list = [...(cur.mietfrei || []), { ...neu, at: M.today(), wie }].sort((x, y) => x.von.localeCompare(y.von));
+      M.put("buehnen", { ...cur, mietfrei: list });
+    }
+    toast(`Mietfrei ${M.shortDate(neu.von)}–${M.shortDate(neu.bis)} bei ${bs.length} Gerät(en) eingetragen.`, "info", 3000);
+    changed();
+    if (after) after();
+  };
+  const actions = [{ label: "Abbrechen", fn: () => {} }];
+  if (v) actions.push({ label: "Telefonisch gemeldet", fn: () => { const neu = read(); if (!neu) return false; apply(neu, "telefon"); } });
+  else actions.push({ label: "Eintragen", cls: "primary", fn: () => { const neu = read(); if (!neu) return false; apply(neu, "telefon"); } });
+  if (v && v.email) actions.push({ label: "E-Mail senden", cls: "primary", fn: () => {
+    const neu = read(); if (!neu) return false;
+    U.openMail(M.mietfreiMailMulti(v, bs, neu, absenderName()));
+    askSent("Mietfrei-Meldung gesendet?", `E-Mail an ${h(v.firma)} gesendet?`, () => apply(neu, "mail"));
+  } });
+  modal("Mietfrei melden", body, actions);
 }
 // Mietfrei melden bzw. ändern/aufheben (Zeitraum bleibt danach fest – geändert wird nur über diesen Weg)
 function mietfreiDialog(b, alt, after) {

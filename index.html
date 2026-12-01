@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.25.2-beta" />
+  <meta name="app-version" content="3.25.3-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -592,6 +592,13 @@
     .mon-brow .muted { font-size: .85rem; }
     .list-card > .mon-brow:first-child, .list-card > .mon-mrow:first-child, .list-card > .section-title + .mon-mrow { border-top: 0; }
     .mon-brow.due .mon-brow-main b { color: var(--brand-red-dark); }
+    .bsel-row { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--brand-gray-100); }
+    .bsel-row > .mon-brow { border-top: 0; flex: 1; min-width: 0; padding-left: 6px; }
+    .bsel-row > input.bsel { width: 20px; height: 20px; min-height: 0; margin: 0 0 0 10px; flex: 0 0 auto; cursor: pointer; }
+    .bsel-row.off { opacity: .45; }
+    .bsel-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: var(--brand-gray-100); }
+    .bsel-bar .row { flex-wrap: wrap; gap: 6px; }
+    .mf-list { margin: 0 0 8px; padding-left: 18px; }
     @media (hover: hover) and (pointer: fine){ .mon-brow:hover { background: var(--brand-gray-100); } }
     .mon-mrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 14px; min-height: 52px; border-top: 1px solid var(--brand-gray-100); }
     .mon-mrow > .row { gap: 6px; flex-wrap: nowrap; justify-content: flex-end; }
