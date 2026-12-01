@@ -1736,7 +1736,7 @@ export function openBuehne(b, preset = {}, after) {
   if (ro) U.$$("input,select,textarea", body).forEach((x) => { x.disabled = true; });
   let saved = [];
   // Bestellung per E-Mail an den Vermieter (wie beim Abmelden)
-  const order = (recs) => {
+  const order = (recs, done) => {
     const v = recs[0] && recs[0].vermieterId && M.get("vermieter", recs[0].vermieterId);
     if (!v) { toast("Eigene Bühne/eigener Kran – keine Bestellung nötig.", "info", 3000); return; }
     if (!v.email) { toast(`Für ${v.firma} ist keine E-Mail-Adresse hinterlegt (BauMon › Bühnen › Vermieter).`, "warn", 7000); return; }
@@ -1745,6 +1745,7 @@ export function openBuehne(b, preset = {}, after) {
       for (const r of recs) { const cur = M.get("buehnen", r.id); if (cur) M.put("buehnen", { ...cur, bestelltVon: cur.von, bestelltAm: M.today(), bestelltWie: "mail" }); }
       changed();
       toast(`Als bestellt vermerkt (Mietbeginn ${M.shortDate(recs[0].von)}).`, "info", 3000);
+      if (done) done();
     });
   };
   const save = () => {
@@ -1793,20 +1794,20 @@ export function openBuehne(b, preset = {}, after) {
   if (!isNew && !ro) {
     const bar = U.el(`<div class="mon-abm-bar">${cur.abgemeldetAm
       ? `<span>Abgemeldet am ${h(M.longDate(cur.abgemeldetAm))}</span><button type="button" class="secondary small" data-reakt>Wieder aktiv</button>`
-      : `<span>${M.isDue(cur) ? "Abmelden fällig" : "Im Einsatz"}</span><span class="row"><button type="button" class="secondary small" data-best>${ICO.mail} Bestellung</button><button type="button" class="secondary small" data-mf>Mietfrei melden</button><button type="button" class="${M.isDue(cur) ? "primary" : "secondary"} small" data-abm>${ICO.mail} Abmelden</button></span>`}</div>`);
-    const info = U.el(`<div class="mon-bue-info muted small-note">${cur.bestelltVon ? `Bestellt${cur.bestelltWie === "telefon" ? " telefonisch" : cur.bestelltWie === "mail" ? " per E-Mail" : ""} am ${h(M.shortDate(cur.bestelltAm || cur.bestelltVon))} · Mietbeginn mitgeteilt: ${h(M.longDate(cur.bestelltVon))}${cur.von !== cur.bestelltVon ? ` <b class="warn-text">(abweichend: ${h(M.longDate(cur.von))})</b>` : ""}` : `Bestellung noch nicht vermerkt${cur.vermieterId && !cur.abgemeldetAm ? ` <button type="button" class="secondary small" data-telbest>Telefonisch bestellt</button>` : ""}`}
+      : `<span>${M.isDue(cur) ? "Abmelden fällig" : "Im Einsatz"}</span><span class="row"><button type="button" class="secondary small" data-mf>Mietfrei melden</button><button type="button" class="${M.isDue(cur) ? "primary" : "secondary"} small" data-abm>${ICO.mail} Abmelden</button></span>`}</div>`);
+    const info = U.el(`<div class="mon-bue-info muted small-note">${cur.bestelltVon ? `Bestellt${cur.bestelltWie === "telefon" ? " telefonisch" : cur.bestelltWie === "mail" ? " per E-Mail" : ""} am ${h(M.shortDate(cur.bestelltAm || cur.bestelltVon))} · Mietbeginn mitgeteilt: ${h(M.longDate(cur.bestelltVon))}${cur.von !== cur.bestelltVon ? ` <b class="warn-text">(abweichend: ${h(M.longDate(cur.von))})</b>` : ""}` : `Bestellung noch nicht vermerkt${cur.vermieterId && !cur.abgemeldetAm ? ` <button type="button" class="secondary small" data-mailbest>${ICO.mail} Per E-Mail bestellen</button> <button type="button" class="secondary small" data-telbest>Telefonisch bestellt</button>` : ""}`}
       ${(cur.mietfrei || []).map((p, i) => `<div class="mf-row"><span class="mf-tag">Mietfrei ${h(M.longDate(p.von))} – ${h(M.longDate(p.bis))}</span> <span>(${p.wie === "telefon" ? "telefonisch" : "per E-Mail"} gemeldet${p.at ? " am " + h(M.shortDate(p.at)) : ""})</span> <button type="button" class="secondary small" data-mfedit="${i}">Ändern</button></div>`).join("")}</div>`);
     body.appendChild(info);
     U.$$("[data-mfedit]", info).forEach((x) => { x.onclick = () => { dlg.close(); mietfreiDialog(cur, cur.mietfrei[Number(x.dataset.mfedit)], after); }; });
     const tb = info.querySelector("[data-telbest]");
     if (tb) tb.onclick = () => { phoned([cur]); if (after) after(); dlg.close(); };
+    const mb = info.querySelector("[data-mailbest]");
+    if (mb) mb.onclick = () => order([cur], () => { if (after) after(); dlg.close(); });
     const mfb = bar.querySelector("[data-mf]");
     if (mfb) mfb.onclick = () => { dlg.close(); mietfreiDialog(cur, null, after); };
     body.appendChild(bar);
     const re = bar.querySelector("[data-reakt]");
     if (re) re.onclick = () => { M.put("buehnen", { ...cur, abgemeldetAm: "" }); changed(); if (after) after(); dlg.close(); };
-    const best = bar.querySelector("[data-best]");
-    if (best) best.onclick = () => order([cur]);
     const ab = bar.querySelector("[data-abm]");
     if (ab) ab.onclick = () => {
       const v = cur.vermieterId && M.get("vermieter", cur.vermieterId);
