@@ -1335,7 +1335,8 @@ export function openEinsatz(e, preset = {}) {
     const row = (b) => {
       if (!canSel || b.abgemeldetAm) return buehneRow(b, M.isDue(b));
       const other = selKey !== null && (b.vermieterId || "") !== selKey;
-      return `<div class="bsel-row ${other ? "off" : ""}"><input type="checkbox" class="bsel" data-sel="${h(b.id)}" ${bsel.has(b.id) ? "checked" : ""} ${other ? 'disabled title="anderer Vermieter – nur Geräte eines Vermieters gemeinsam"' : 'title="auswählen"'} aria-label="${h(M.buehneText(b))} auswählen">${buehneRow(b, M.isDue(b))}</div>`;
+      // Häkchen rechts: der Text steht so an derselben Stelle wie bei Zeilen ohne Häkchen
+      return `<div class="bsel-row ${other ? "off" : ""}">${buehneRow(b, M.isDue(b))}<input type="checkbox" class="bsel" data-sel="${h(b.id)}" ${bsel.has(b.id) ? "checked" : ""} ${other ? 'disabled title="anderer Vermieter – nur Geräte eines Vermieters gemeinsam"' : 'title="auswählen"'} aria-label="${h(M.buehneText(b))} auswählen"></div>`;
     };
     const selList = [...bsel].map((id) => M.get("buehnen", id)).filter(Boolean);
     const v0 = selList.length ? vermieterOf(selList[0]) : null;
