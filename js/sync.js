@@ -92,6 +92,11 @@ function hasUnuploaded(p) {
   return imagesOfProject(p).some((i) => !i.rid && !i.missing);
 }
 
+// noch nicht hochgeladene Änderungen auf diesem Gerät (frisch gezählt, auch vor dem ersten Abgleich)
+export async function pendingNow() {
+  try { outboxCount = (await outboxSafe()).length; } catch {}
+  return countPending();
+}
 function countPending() {
   let n = outboxCount + (S.state.remote.pendingFolderDeletes || []).length + (S.state.prefs.dirty ? 1 : 0) + (S.state.mon && S.state.mon.dirty ? 1 : 0) + (S.state.kon && S.state.kon.dirty ? 1 : 0) + (S.state.rightsDirty ? 1 : 0);
   for (const p of allProjects()) {

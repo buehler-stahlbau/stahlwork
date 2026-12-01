@@ -282,9 +282,25 @@ function renderAccessPage(app, kind) {
   app.appendChild(card);
   const rr = $("#accRetry", card); if (rr) rr.onclick = () => sync.run({ full: true });
   const rl = $("#accRelogin", card); if (rl) rl.onclick = () => od.relogin();
-  $("#accLeave", card).onclick = leaveAblage;
+  $("#accLeave", card).onclick = () => leaveAblage({ block: false }); // ohne Zugriff kann nicht abgeglichen werden: nur deutlich warnen
 }
-async function leaveAblage() {
+// Vor dem Wechsel der Ablage (Verlassen / Beitreten): Die lokale Kopie wird dabei gelöscht.
+// Erst abgleichen; bleibt etwas offen, abbrechen (block) bzw. deutlich nachfragen.
+async function guardSwitch(what, { block = true } = {}) {
+  let n = await sync.pendingNow();
+  if (n && od.isSignedIn() && navigator.onLine) {
+    try { await sync.whenIdle(); await sync.run({ full: false }); } catch (e) { console.warn("Abgleich vor Wechsel", e); }
+    n = await sync.pendingNow();
+  }
+  if (!n) return true;
+  if (block) {
+    toast(`Erst abgleichen: ${n} Änderung${n > 1 ? "en" : ""} auf diesem Gerät ${n > 1 ? "sind" : "ist"} noch nicht gespeichert. Bitte online gehen und „Jetzt synchronisieren“ – danach ${what}.`, "warn", 10000);
+    return false;
+  }
+  return confirm(`Achtung: ${n} Änderung${n > 1 ? "en" : ""} auf diesem Gerät ${n > 1 ? "sind" : "ist"} noch nicht gespeichert und ${n > 1 ? "gehen" : "geht"} dabei verloren.\n\nTrotzdem fortfahren?`);
+}
+async function leaveAblage({ block = true } = {}) {
+  if (!(await guardSwitch("die gemeinsame Ablage verlassen", { block }))) return;
   if (!confirm("Gemeinsame Ablage verlassen?\n\nStahlwork nutzt danach wieder dein eigenes OneDrive. Die Daten auf diesem Gerät werden dafür neu geladen.")) return;
   try { await od.deleteAblagePointer(); } catch (e) { console.warn("Merkzettel", e); }
   od.setAblage(null);
@@ -304,6 +320,7 @@ async function joinAblage(v, { fromLink = false } = {}) {
     try { const app = await od.getByPath(CONFIG.appFolder); own = !!app && app.id === itemId && (!app.parentReference || !app.parentReference.driveId || app.parentReference.driveId === driveId); } catch {}
     if (own) { toast("Das ist dein eigener Ordner – den Link brauchen nur die eingeladenen Kollegen.", "info", 7000); return false; }
   }
+  if (!(await guardSwitch("die neue Ablage übernehmen"))) return false;
   if (!confirm(`Gemeinsame Ablage von ${owner || "einem Kollegen"} verwenden?\n\nStahlwork arbeitet dann mit diesen Daten – auf allen deinen Geräten. Was auf diesem Gerät noch nicht hochgeladen ist, wird verworfen (dein eigenes OneDrive bleibt unverändert).`)) return false;
   const ab = { driveId, itemId, owner: owner || "" };
   // im eigenen OneDrive merken -> Home-Bildschirm-App, andere Geräte finden die Ablage von selbst
@@ -2217,7 +2234,7 @@ function renderRightsCard(app) {
       <p class="muted">Deine Rechte: ${[r.doc ? "BauDoc" : "", r.mon ? "BauMon" : "", r.kon ? "BauKon" : ""].filter(Boolean).join(", ") || "keine"}</p>
       <button class="secondary" type="button" id="leaveAb">Gemeinsame Ablage verlassen</button></div>`);
     app.appendChild(c);
-    $("#leaveAb", c).onclick = leaveAblage;
+    $("#leaveAb", c).onclick = () => leaveAblage({ block: true });
     return;
   }
   if (!r.admin) return;
