@@ -119,7 +119,7 @@ export function renderMonStart(app) {
   const due = M.dueBuehnen(t);
   if (due.length) {
     const card = U.el(`<div class="card mon-due">
-      <div class="mon-due-head"><span class="mon-due-ico">${ICO.lift}</span><div><h3>${due.length} ${due.length > 1 ? "Bühnen/Krane" : "Bühne/Kran"} abmelden</h3>
+      <div class="mon-due-head"><span class="mon-due-ico">${ICO.lift}</span><div><h3>${due.length} ${due.length > 1 ? "Bühnen" : "Bühne"} abmelden</h3>
       <div class="muted">Mietende am nächsten Werktag oder schon erreicht – beim Vermieter abmelden.</div></div></div>
       <ul class="mon-list">${due.slice(0, 6).map((b) => `<li><b>${h(M.baustelleLabel(b))}</b> · ${h(M.buehneText(b))} · ${h(vermieterName(b.vermieterId))} <span class="muted">Mietende ${h(M.shortDate(b.bis))}</span></li>`).join("")}</ul>
       <button class="primary" id="toBuehnen" type="button">Zu den Bühnen</button></div>`);
@@ -247,7 +247,7 @@ export function renderMonPlan(app) {
   if (malerRows.length) rows.push({ sep: "Maler" }, ...malerRows);
   const abwIn = M.list("abwesenheiten").filter((a) => a.monteurId && a.bis >= days[0] && a.von <= days[20] && M.get("monteure", a.monteurId));
   const abwPeople = [...new Set(abwIn.map((a) => a.monteurId))].map((id) => M.get("monteure", id)).sort((a, b) => a.name.localeCompare(b.name, "de"));
-  if (zoom === "buehnen" && orphans.length) rows.push({ sep: "Bühnen + Krane ohne Einsatz" }, ...orphans.map((b) => ({ orphan: b })));
+  if (zoom === "buehnen" && orphans.length) rows.push({ sep: "Bühnen ohne Einsatz" }, ...orphans.map((b) => ({ orphan: b })));
   if ((abwPeople.length || editable()) && zoom !== "buehnen") {
     rows.push({ sep: "Abwesenheit", add: editable() }, ...abwPeople.map((p) => ({ abw: p, list: abwIn.filter((a) => a.monteurId === p.id) })));
   }
@@ -901,7 +901,7 @@ function enableDrag(card, g, days) {
 ========================================================= */
 export function renderMonBuehnen(app) {
   const t = M.today();
-  app.appendChild(U.el(`<div class="page-head"><h1>Bühnen + Krane</h1>${editable() ? `<button class="primary" id="newB" type="button">+ Bühne/Kran</button>` : ""}</div>`));
+  app.appendChild(U.el(`<div class="page-head"><h1>Bühnen</h1>${editable() ? `<button class="primary" id="newB" type="button">+ Bühne/Kran</button>` : ""}</div>`));
   const nb = U.$("#newB");
   if (nb) nb.onclick = () => openBuehne(null, {});
   const all = M.list("buehnen");
@@ -970,7 +970,7 @@ export function renderMonBuehnen(app) {
     const card = U.el(`<div class="card"><h3 class="section-title">${title}</h3>${list.length ? list.map((b) => buehneRow(b)).join("") : `<p class="muted">${info}</p>`}</div>`);
     app.appendChild(card);
   };
-  sec("Im Einsatz", aktiv, "Keine Bühnen/Krane im Einsatz.");
+  sec("Im Einsatz", aktiv, "Keine Bühnen im Einsatz.");
   if (ab.length) sec("Abgemeldet (letzte 14 Tage)", ab, "");
   U.$$("[data-bid]", app).forEach((r) => { r.onclick = () => openBuehne(M.get("buehnen", r.dataset.bid)); });
   app.appendChild(vermieterCard());
@@ -1385,13 +1385,13 @@ export function openEinsatz(e, preset = {}) {
       if (!canSel || b.abgemeldetAm) return buehneRow(b, M.isDue(b));
       const other = selKey !== null && (b.vermieterId || "") !== selKey;
       // Häkchen rechts: der Text steht so an derselben Stelle wie bei Zeilen ohne Häkchen
-      return `<div class="bsel-row ${other ? "off" : ""}">${buehneRow(b, M.isDue(b))}<input type="checkbox" class="bsel" data-sel="${h(b.id)}" ${bsel.has(b.id) ? "checked" : ""} ${other ? 'disabled title="anderer Vermieter – nur Geräte eines Vermieters gemeinsam"' : 'title="auswählen"'} aria-label="${h(M.buehneText(b))} auswählen"></div>`;
+      return `<div class="bsel-row ${other ? "off" : ""}">${buehneRow(b, M.isDue(b))}<input type="checkbox" class="bsel" data-sel="${h(b.id)}" ${bsel.has(b.id) ? "checked" : ""} ${other ? 'disabled title="anderer Vermieter – nur Bühnen eines Vermieters gemeinsam"' : 'title="auswählen"'} aria-label="${h(M.buehneText(b))} auswählen"></div>`;
     };
     const selList = [...bsel].map((id) => M.get("buehnen", id)).filter(Boolean);
     const v0 = selList.length ? vermieterOf(selList[0]) : null;
-    bbox.innerHTML = `<label class="field-label">Bühnen + Krane auf dieser Baustelle</label>${bs.map(row).join("") || `<p class="muted">Keine.</p>`}
+    bbox.innerHTML = `<label class="field-label">Bühnen auf dieser Baustelle</label>${bs.map(row).join("") || `<p class="muted">Keine.</p>`}
       ${selList.length ? `<div class="bsel-bar"><span><b>${selList.length} ausgewählt</b> · ${h(v0 ? v0.firma : "Bühler (eigene)")}</span><span class="row"><button type="button" class="secondary small" data-bclr>Auswahl aufheben</button><button type="button" class="secondary small" data-bter>Termine ändern</button><button type="button" class="secondary small" data-bmf>Mietfrei melden</button><button type="button" class="primary small" data-babm>${v0 ? `${ICO.mail} Abmelden` : `${ICO.check} Als abgemeldet markieren`}</button></span></div>` : ""}
-      ${canSel && !selList.length ? `<p class="muted small-note">Mehrere Geräte eines Vermieters anhaken, um sie gemeinsam mietfrei zu melden oder abzumelden.</p>` : ""}
+      ${canSel && !selList.length ? `<p class="muted small-note">Mehrere Bühnen eines Vermieters anhaken, um sie gemeinsam mietfrei zu melden oder abzumelden.</p>` : ""}
       ${ro ? "" : `<button type="button" class="secondary small" data-addb>${ICO.plus} Bühne/Kran hinzufügen</button>`}`;
     U.$$("[data-bid]", bbox).forEach((r) => { r.onclick = () => openBuehne(M.get("buehnen", r.dataset.bid), {}, drawB); });
     U.$$("[data-sel]", bbox).forEach((c) => { c.onchange = () => { if (c.checked) bsel.add(c.dataset.sel); else bsel.delete(c.dataset.sel); drawB(); }; });
@@ -1454,7 +1454,7 @@ export function openEinsatz(e, preset = {}) {
     const s0 = site.value();
     openBuehne(null, { ...s0, typ: kranAlt, von: body.querySelector(".f-von").value, bis: body.querySelector(".f-bis").value }, () => {
       kranAlt = "";
-      body.querySelector(".kran-alt").innerHTML = `<p class="muted small-note">Kran angelegt (unter Bühnen + Krane). Der bisherige Freitext entfällt beim Speichern.</p>`;
+      body.querySelector(".kran-alt").innerHTML = `<p class="muted small-note">Kran angelegt (unter Bühnen). Der bisherige Freitext entfällt beim Speichern.</p>`;
       drawB();
     });
   };
@@ -1492,10 +1492,10 @@ export function openEinsatz(e, preset = {}) {
 // Löschen beendet keine Miete: bei bestellten, nicht abgemeldeten Geräten deutlich darauf hinweisen
 function loeschText(bs) {
   const offen = bs.filter((b) => b.vermieterId && b.bestelltVon && !b.abgemeldetAm);
-  const n = bs.length === 1 ? "Diese Bühne / diesen Kran" : `${bs.length} Bühnen/Krane`;
+  const n = bs.length === 1 ? "Diese Bühne" : `${bs.length} Bühnen`;
   if (!offen.length) return `${n} endgültig löschen?`;
   const vs = [...new Set(offen.map((b) => vermieterName(b.vermieterId)))].join(", ");
-  return `ACHTUNG: ${offen.length === 1 ? "Das Gerät ist" : `${offen.length} Geräte sind`} bei ${vs} bestellt und NICHT abgemeldet.\n\nLöschen beendet die Miete nicht – der Vermieter rechnet weiter!\nZum Beenden der Miete bitte „Abbrechen“ und „Abmelden“ wählen.\n\nNur löschen, wenn es ein Fehleintrag ist. ${n} trotzdem löschen?`;
+  return `ACHTUNG: ${offen.length === 1 ? "Die Bühne ist" : `${offen.length} Bühnen sind`} bei ${vs} bestellt und NICHT abgemeldet.\n\nLöschen beendet die Miete nicht – der Vermieter rechnet weiter!\nZum Beenden der Miete bitte „Abbrechen“ und „Abmelden“ wählen.\n\nNur löschen, wenn es ein Fehleintrag ist. ${n} trotzdem löschen?`;
 }
 function deleteEinsatz(e) {
   const others = M.list("einsaetze").some((o) => o.id !== e.id && M.sameSite(o, e));
@@ -1504,14 +1504,14 @@ function deleteEinsatz(e) {
     if (!confirm("Diesen Einsatz löschen?")) return false;
     M.remove("einsaetze", e.id); changed(); return;
   }
-  const body = U.el(`<div class="mon-form"><p>Auf <b>${h(M.baustelleLabel(e))}</b> ${bs.length === 1 ? "steht noch 1 Bühne/Kran" : `stehen noch ${bs.length} Bühnen/Krane`}, und es gibt danach keinen Einsatz mehr für dieses BV:</p>
+  const body = U.el(`<div class="mon-form"><p>Auf <b>${h(M.baustelleLabel(e))}</b> ${bs.length === 1 ? "steht noch 1 Bühne" : `stehen noch ${bs.length} Bühnen`}, und es gibt danach keinen Einsatz mehr für dieses BV:</p>
     <ul class="mon-list">${bs.map((b) => `<li>${h(M.buehneText(b))} · ${h(vermieterName(b.vermieterId))}${b.bis ? ` <span class="muted">Mietende ${h(M.shortDate(b.bis))}</span>` : ""}</li>`).join("")}</ul>
     <p class="muted">Was soll damit passieren? Der Einsatz wird in jedem Fall gelöscht.</p></div>`);
   const done = (msg) => { M.remove("einsaetze", e.id); toast(msg, "info", 3500); changed(); };
   modal("Einsatz löschen", body, [
     { label: "Löschen", cls: "danger-outline", fn: () => { if (!confirm(loeschText(bs))) return false; for (const b of bs) M.remove("buehnen", b.id); done(`Einsatz und ${bs.length} Bühne(n) gelöscht.`); } },
     { label: "Abbrechen", fn: () => {} },
-    { label: "Trotzdem behalten", fn: () => done("Einsatz gelöscht – Bühnen/Krane bleiben (Planung › Bühnen › „Bühnen + Krane ohne Einsatz“).") },
+    { label: "Trotzdem behalten", fn: () => done("Einsatz gelöscht – Bühnen bleiben (Planung › Bühnen › „Bühnen ohne Einsatz“).") },
     { label: "Abmelden", cls: "primary", fn: () => { done("Einsatz gelöscht."); setTimeout(() => abmeldenDialog(bs), 50); } },
   ]);
   return true; // Einsatz-Fenster schließen
@@ -1544,10 +1544,10 @@ function abmeldenDialog(bs) {
       const tb = grp.querySelector("[data-tel]");
       if (tb) tb.onclick = () => { markAbgemeldet(list, "telefon"); U.schedule(); U.render(); draw(); };
     }
-    if (!open) body.innerHTML = `<p>${ICO.check} Alle Bühnen/Krane sind abgemeldet.</p>`;
+    if (!open) body.innerHTML = `<p>${ICO.check} Alle Bühnen sind abgemeldet.</p>`;
   };
   draw();
-  modal("Bühnen + Krane abmelden", body, [{ label: "Fertig", cls: "primary", fn: () => {} }]);
+  modal("Bühnen abmelden", body, [{ label: "Fertig", cls: "primary", fn: () => {} }]);
 }
 
 // Rückfrage in der App (kein Systemdialog – der würde in Safari das Öffnen der E-Mail blockieren)
@@ -1563,7 +1563,7 @@ function markAbgemeldet(bs, wie) {
   const t = M.today();
   for (const b of bs) { const cur = M.get("buehnen", b.id); if (cur) M.put("buehnen", { ...cur, abgemeldetAm: t, abgemeldetWie: wie }); }
   const st = bs.filter((b) => M.isStorno(b, t)).length;
-  toast(`${bs.length} Bühne(n)/Kran(e) als ${st === bs.length ? "storniert" : st ? "abgemeldet/storniert" : "abgemeldet"} vermerkt${wie === "telefon" ? " (telefonisch)" : ""}.`, "info", 3000);
+  toast(`${bs.length} ${bs.length === 1 ? "Bühne" : "Bühnen"} als ${st === bs.length ? "storniert" : st ? "abgemeldet/storniert" : "abgemeldet"} vermerkt${wie === "telefon" ? " (telefonisch)" : ""}.`, "info", 3000);
 }
 const absenderName = () => { const acc = U.account(); return acc && acc.name; };
 // Mietbeginn wurde dem Vermieter schon mitgeteilt und soll geändert werden: Warnung + Meldung (E-Mail/telefonisch) oder abbrechen
@@ -1593,11 +1593,11 @@ function typField(val) {
 // Mehrere Bühnen/Krane EINES Vermieters: Mietbeginn und/oder Mietende gemeinsam ändern
 function termineMulti(bs, after) {
   const same = (k) => bs.every((b) => b[k] === bs[0][k]) ? bs[0][k] || "" : "";
-  const body = U.el(`<div class="mon-form"><p><b>${bs.length} Geräte</b> · ${h(vermieterName(bs[0].vermieterId))}</p>
+  const body = U.el(`<div class="mon-form"><p><b>${bs.length} Bühnen</b> · ${h(vermieterName(bs[0].vermieterId))}</p>
     <ul class="mf-list">${bs.map((b) => `<li>${h(M.buehneText(b))}${b.auftragsNr ? " · Nummer " + h(b.auftragsNr) : ""} · ${h(M.shortDate(b.von))} – ${h(b.bis ? M.shortDate(b.bis) : "…")}</li>`).join("")}</ul>
     <div class="grid2 tight"><div><label class="field-label">Neuer Mietbeginn</label><input type="date" class="f-von" value="${h(same("von"))}" /></div>
     <div><label class="field-label">Neues Mietende</label><input type="date" class="f-bis" value="${h(same("bis"))}" /></div></div>
-    <p class="muted small-note">Leeres Feld = bleibt je Gerät unverändert. Ein geänderter Mietbeginn wird – wenn bestellt – dem Vermieter gemeldet (eine E-Mail für alle oder telefonisch).</p></div>`);
+    <p class="muted small-note">Leeres Feld = bleibt je Bühne unverändert. Ein geänderter Mietbeginn wird – wenn bestellt – dem Vermieter gemeldet (eine E-Mail für alle oder telefonisch).</p></div>`);
   const go = () => {
     const nv = body.querySelector(".f-von").value, nb = body.querySelector(".f-bis").value;
     const t = M.today(), bad = [];
@@ -1615,7 +1615,7 @@ function termineMulti(bs, after) {
     const meld = changedN.filter((x) => x.c.bestelltVon && x.rec.von !== x.c.von);
     const save = (gemeldet) => {
       for (const { c, rec } of changedN) M.put("buehnen", { ...rec, ...(gemeldet && c.bestelltVon && rec.von !== c.von ? { bestelltVon: rec.von, bestelltAm: M.today() } : {}) });
-      toast(`Termine bei ${changedN.length} Gerät(en) geändert.`, "info", 3000);
+      toast(`Termine bei ${changedN.length} ${changedN.length === 1 ? "Bühne" : "Bühnen"} geändert.`, "info", 3000);
       changed();
       if (after) after();
     };
@@ -1640,26 +1640,26 @@ function termineMulti(bs, after) {
 function abmeldenMulti(bs, after) {
   const v = vermieterOf(bs[0]);
   const mark = (wie) => { markAbgemeldet(bs, wie); changed(); if (after) after(); };
-  if (!v) { if (confirm(`${bs.length} eigene Bühne(n)/Kran(e) als abgemeldet markieren?`)) mark(""); return; }
+  if (!v) { if (confirm(`${bs.length} eigene ${bs.length === 1 ? "Bühne" : "Bühnen"} als abgemeldet markieren?`)) mark(""); return; }
   const st = bs.filter((b) => M.isStorno(b)).length;
-  const body = U.el(`<div class="mon-form"><p><b>${bs.length} Geräte</b> · ${h(v.firma)}</p>
+  const body = U.el(`<div class="mon-form"><p><b>${bs.length} Bühnen</b> · ${h(v.firma)}</p>
     <ul class="mf-list">${bs.map((b) => `<li>${h(M.buehneText(b))}${b.auftragsNr ? " · Nummer " + h(b.auftragsNr) : ""} · ${M.isStorno(b) ? `Mietbeginn ${h(M.shortDate(b.von))} – <b>wird storniert</b>` : `Mietende ${h(b.bis ? M.shortDate(b.bis) : "…")}`}</li>`).join("")}</ul>
-    ${st ? `<p class="muted small-note">Geräte vor dem Mietbeginn werden storniert (noch nicht geliefert).</p>` : ""}</div>`);
+    ${st ? `<p class="muted small-note">Bühnen vor dem Mietbeginn werden storniert (noch nicht geliefert).</p>` : ""}</div>`);
   const acts = [{ label: "Abbrechen", fn: () => {} }, { label: "Telefonisch abgemeldet", fn: () => mark("telefon") }];
   if (v.email) acts.push({ label: "E-Mail senden", cls: "primary", fn: () => {
     U.openMail(M.abmeldeMail(v, bs, absenderName()));
-    askSent("Abmeldung gesendet?", `E-Mail an ${h(v.firma)} gesendet? Dann werden ${bs.length} Gerät(e) als abgemeldet vermerkt.`, () => mark("mail"));
+    askSent("Abmeldung gesendet?", `E-Mail an ${h(v.firma)} gesendet? Dann werden ${bs.length} ${bs.length === 1 ? "Bühne" : "Bühnen"} als abgemeldet vermerkt.`, () => mark("mail"));
   } });
   modal(st === bs.length ? "Stornieren" : "Abmelden", body, acts);
 }
 // Mehrere Bühnen/Krane EINES Vermieters: ein Mietfrei-Zeitraum, eine Meldung
 function mietfreiMultiDialog(bs, after) {
   const v = vermieterOf(bs[0]);
-  const body = U.el(`<div class="mon-form"><p><b>${bs.length} Geräte</b> · ${h(vermieterName(bs[0].vermieterId))}</p>
+  const body = U.el(`<div class="mon-form"><p><b>${bs.length} Bühnen</b> · ${h(vermieterName(bs[0].vermieterId))}</p>
     <ul class="mf-list">${bs.map((b) => `<li>${h(M.buehneText(b))}${b.auftragsNr ? " · Nummer " + h(b.auftragsNr) : ""} · bis ${h(b.bis ? M.shortDate(b.bis) : "…")}</li>`).join("")}</ul>
     <div class="grid2 tight"><div><label class="field-label">mietfrei von</label><input type="date" class="f-von" /></div>
     <div><label class="field-label">bis</label><input type="date" class="f-bis" /></div></div>
-    <p class="muted small-note">Eingetragen wird der Zeitraum bei allen Geräten erst, wenn die Meldung raus ist (E-Mail gesendet oder telefonisch gemeldet). Danach ist er fest; ändern oder aufheben je Gerät.</p></div>`);
+    <p class="muted small-note">Eingetragen wird der Zeitraum bei allen Bühnen erst, wenn die Meldung raus ist (E-Mail gesendet oder telefonisch gemeldet). Danach ist er fest; ändern oder aufheben je Bühne.</p></div>`);
   const read = () => {
     const von = body.querySelector(".f-von").value, bis = body.querySelector(".f-bis").value;
     if (!von || !bis || bis < von) { toast("Bitte einen gültigen Zeitraum angeben (bis ≥ von).", "warn"); return null; }
@@ -1669,7 +1669,7 @@ function mietfreiMultiDialog(bs, after) {
       if ((cur.von && von < cur.von) || (cur.bis && bis > cur.bis)) bad.push(`${M.buehneText(cur)}: außerhalb der Mietzeit (${M.shortDate(cur.von)}–${cur.bis ? M.shortDate(cur.bis) : "…"})`);
       else { const ov = (cur.mietfrei || []).find((p) => p.von <= bis && p.bis >= von); if (ov) bad.push(`${M.buehneText(cur)}: überschneidet sich mit Mietfrei ${M.shortDate(ov.von)}–${M.shortDate(ov.bis)}`); }
     }
-    if (bad.length) { toast(`Passt nicht bei: ${bad.join(" · ")} – bitte Zeitraum anpassen oder das Gerät abwählen.`, "warn", 9000); return null; }
+    if (bad.length) { toast(`Passt nicht bei: ${bad.join(" · ")} – bitte Zeitraum anpassen oder die Bühne abwählen.`, "warn", 9000); return null; }
     return { von, bis };
   };
   const apply = (neu, wie) => {
@@ -1679,7 +1679,7 @@ function mietfreiMultiDialog(bs, after) {
       const list = [...(cur.mietfrei || []), { ...neu, at: M.today(), wie }].sort((x, y) => x.von.localeCompare(y.von));
       M.put("buehnen", { ...cur, mietfrei: list });
     }
-    toast(`Mietfrei ${M.shortDate(neu.von)}–${M.shortDate(neu.bis)} bei ${bs.length} Gerät(en) eingetragen.`, "info", 3000);
+    toast(`Mietfrei ${M.shortDate(neu.von)}–${M.shortDate(neu.bis)} bei ${bs.length} ${bs.length === 1 ? "Bühne" : "Bühnen"} eingetragen.`, "info", 3000);
     changed();
     if (after) after();
   };
@@ -1754,7 +1754,7 @@ export function openBuehne(b, preset = {}, after) {
   body.appendChild(U.el(`<div><div class="grid2">
     <div><label class="field-label">Vermieter</label><select class="f-v">${vs.map((v) => `<option value="${h(v.id)}" ${v.id === (cur.vermieterId || "") ? "selected" : ""}>${h(v.firma)}</option>`).join("")}</select></div>
     ${isNew ? "" : `<div><label class="field-label">Typ</label>${typField(cur.typ)}</div>`}</div>
-    ${isNew ? `<div class="pos-head field-label"><span></span><span>Gerät (Typ)</span><span>Nummer</span><span></span></div><div class="pos-list"></div><button type="button" class="secondary small pos-add" data-addpos>${ICO.plus} Bühne / Kran hinzufügen</button>` : ""}
+    ${isNew ? `<div class="pos-head field-label"><span></span><span>Typ</span><span>Nummer</span><span></span></div><div class="pos-list"></div><button type="button" class="secondary small pos-add" data-addpos>${ICO.plus} Bühne / Kran hinzufügen</button>` : ""}
     <div class="grid2"><div class="grid2 tight"><div><label class="field-label">Mietbeginn</label><input type="date" class="f-von" value="${h(cur.von)}" /></div>
     <div><label class="field-label">Mietende</label><input type="date" class="f-bis" value="${h(cur.bis)}" /><div class="muted small-note bis-hint"></div></div></div>
     ${isNew ? "" : `<div><label class="field-label">Nummer</label><input type="text" class="f-nr" value="${h(cur.auftragsNr)}" placeholder="optional" /></div>`}</div>
@@ -1779,7 +1779,7 @@ export function openBuehne(b, preset = {}, after) {
   // Neu: mehrere Geräte – gemeinsame Baustelle, Vermieter, Zeitraum; jede Zeile = genau ein Gerät (bewusst einzeln mit + anlegen, keine Anzahl)
   const posList = body.querySelector(".pos-list");
   const addPos = (typ = "") => {
-    const row = U.el(`<div class="pos-row"><span class="pos-nr"></span>${typField(typ)}<input type="text" class="f-pnr" placeholder="Nummer (optional)" aria-label="Nummer dieses Geräts" /><button type="button" class="icon-btn pos-del" aria-label="Gerät entfernen" title="Gerät entfernen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`);
+    const row = U.el(`<div class="pos-row"><span class="pos-nr"></span>${typField(typ)}<input type="text" class="f-pnr" placeholder="Nummer (optional)" aria-label="Nummer dieser Bühne" /><button type="button" class="icon-btn pos-del" aria-label="Bühne entfernen" title="Bühne entfernen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`);
     posList.appendChild(row);
     wireTyp(row);
     row.querySelector(".pos-del").onclick = () => { row.remove(); updDel(); };
@@ -1813,7 +1813,7 @@ export function openBuehne(b, preset = {}, after) {
   // Bestellung per E-Mail an den Vermieter (wie beim Abmelden)
   const order = (recs, done) => {
     const v = recs[0] && recs[0].vermieterId && M.get("vermieter", recs[0].vermieterId);
-    if (!v) { toast("Eigene Bühne/eigener Kran – keine Bestellung nötig.", "info", 3000); return; }
+    if (!v) { toast("Eigene Bühne – keine Bestellung nötig.", "info", 3000); return; }
     if (!v.email) { toast(`Für ${v.firma} ist keine E-Mail-Adresse hinterlegt (BauMon › Bühnen › Vermieter).`, "warn", 7000); return; }
     U.openMail(M.bestellMail(v, recs, absenderName()));
     askSent("Bestellung gesendet?", `E-Mail an ${h(v.firma)} gesendet?`, () => {
@@ -1846,17 +1846,17 @@ export function openBuehne(b, preset = {}, after) {
       if (pos.some((p) => p.typ || p.nr)) pos = pos.filter((p) => p.typ || p.nr); else pos = pos.slice(0, 1);
       const nrs = pos.map((p) => p.nr).filter(Boolean);
       const dup = nrs.find((n, i) => nrs.indexOf(n) !== i);
-      if (dup) { toast(`Die Nummer ${dup} ist doppelt – jede Bühne / jeder Kran hat eine eigene Nummer.`, "warn", 6000); return false; }
+      if (dup) { toast(`Die Nummer ${dup} ist doppelt – jede Bühne hat eine eigene Nummer.`, "warn", 6000); return false; }
       // beim Vermieter gemietet: erst einmal „Bestellung offen“ – wird mit dem Bestell-Vermerk aufgehoben
       for (const p of pos) saved.push(M.put("buehnen", { ...rec, id: null, typ: p.typ, auftragsNr: p.nr, bestellOffen: !!rec.vermieterId }));
     }
-    if (saved.length > 1) toast(`${saved.length} Bühnen/Krane angelegt (je eine Zeile).`, "info", 3000);
+    if (saved.length > 1) toast(`${saved.length} Bühnen angelegt (je eine Zeile).`, "info", 3000);
     changed();
     if (after) after();
   };
   // telefonisch bestellt: gleich als bestellt vermerken (Mietbeginn gilt als mitgeteilt)
   const phoned = (recs) => {
-    if (!recs[0] || !recs[0].vermieterId) { toast("Eigene Bühne/eigener Kran – keine Bestellung nötig.", "info", 3000); return; }
+    if (!recs[0] || !recs[0].vermieterId) { toast("Eigene Bühne – keine Bestellung nötig.", "info", 3000); return; }
     for (const r of recs) { const c = M.get("buehnen", r.id); if (c) M.put("buehnen", { ...c, bestelltVon: c.von, bestelltAm: M.today(), bestelltWie: "telefon" }); }
     changed();
     toast(`Als telefonisch bestellt vermerkt (Mietbeginn ${M.shortDate(recs[0].von)}).`, "info", 3000);
@@ -1869,7 +1869,7 @@ export function openBuehne(b, preset = {}, after) {
       { label: "Per E-Mail bestellen", cls: "primary", fn: () => { if (save() === false) return false; order(saved); } }]
       : [{ label: "Speichern", cls: "primary", fn: save }]),
   ];
-  const dlg = modal(isNew ? "Neue Bühne / neuer Kran" : "Bühne / Kran", body, actions);
+  const dlg = modal(isNew ? "Neue Bühne / neuer Kran" : "Bühne", body, actions);
   if (!isNew && !ro) {
     const bar = U.el(`<div class="mon-abm-bar">${cur.abgemeldetAm
       ? `<span>${h(M.abmeldeText(cur).replace(/^./, (c) => c.toUpperCase()))}</span><button type="button" class="secondary small" data-reakt>Wieder aktiv</button>`
@@ -1905,7 +1905,7 @@ export function openBuehne(b, preset = {}, after) {
         return;
       } else if (v) {
         toast(`Für ${v.firma} ist keine E-Mail-Adresse hinterlegt (BauMon › Bühnen › Vermieter) – oder „Telefonisch abgemeldet“.`, "warn", 7000); return;
-      } else if (!confirm("Eigenes Gerät als abgemeldet (zurück) markieren?")) return;
+      } else if (!confirm("Eigene Bühne als abgemeldet (zurück) markieren?")) return;
       markDone();
     };
   }
@@ -2046,7 +2046,7 @@ function changeKind(p, k, undo) {
 // Bühnenvermieter (im Reiter "Bühnen" unten)
 function vermieterCard() {
   const ro = !editable();
-  const card = U.el(`<div class="card list-card">${cardHead("Vermieter (Bühnen + Krane)", "vermNew", "+ Vermieter", ro)}${M.list("vermieter").sort((a, b) => a.firma.localeCompare(b.firma, "de", { sensitivity: "base" })).map((v) => `
+  const card = U.el(`<div class="card list-card">${cardHead("Vermieter", "vermNew", "+ Vermieter", ro)}${M.list("vermieter").sort((a, b) => a.firma.localeCompare(b.firma, "de", { sensitivity: "base" })).map((v) => `
     <button type="button" class="mon-brow" data-vid="${h(v.id)}"><span class="mon-brow-main"><b>${h(v.firma)}</b>${v.ansprechpartner ? " · " + h(v.ansprechpartner) : ""}</span>
     <span class="muted">${v.email ? h(v.email) : `<b class="warn-text">E-Mail fehlt – bitte nachtragen</b>`}${v.telefon ? " · " + h(v.telefon) : ""}${v.kundenNr ? " · Kd.-Nr. " + h(v.kundenNr) : ""}</span></button>`).join("") || `<p class="muted">Noch keine Vermieter.</p>`}</div>`);
   const vn = card.querySelector("#vermNew"); if (vn) vn.onclick = () => editVermieter(null);
@@ -2136,7 +2136,7 @@ export function searchMon(words) {
   out.push({ title: "Einsätze", items: ein.map((e) => ({ label: M.baustelleLabel(e), sub: `${M.truppName(M.get("trupps", e.truppId))} · ${range(e.von, e.bis)}`, tag: e.bis < t ? "vorbei" : e.von <= t ? "läuft" : "", kind: "einsatz", id: e.id })) });
   const vn = (b) => (b.vermieterId ? (M.get("vermieter", b.vermieterId) || {}).firma || "" : "Bühler (eigene)");
   const bue = M.list("buehnen").filter((b) => hit(`${M.baustelleLabel(b)} ${b.typ || ""} ${vn(b)} ${b.auftragsNr || ""} ${b.standort || ""}`)).sort((a, b) => (!!a.abgemeldetAm - !!b.abgemeldetAm) || (a.bis || "").localeCompare(b.bis || ""));
-  out.push({ title: "Bühnen + Krane", items: bue.map((b) => ({ label: M.baustelleLabel(b), sub: `${M.buehneText(b)} · ${vn(b)}${b.bis ? " · Mietende " + M.shortDate(b.bis) : ""}`, tag: b.abgemeldetAm ? "abgemeldet" : M.isDue(b, t) ? "abmelden!" : "", kind: "buehne", id: b.id })) });
+  out.push({ title: "Bühnen", items: bue.map((b) => ({ label: M.baustelleLabel(b), sub: `${M.buehneText(b)} · ${vn(b)}${b.bis ? " · Mietende " + M.shortDate(b.bis) : ""}`, tag: b.abgemeldetAm ? "abgemeldet" : M.isDue(b, t) ? "abmelden!" : "", kind: "buehne", id: b.id })) });
   out.push({ title: "Personal", items: M.sortedMonteure(true).filter((m) => hit(m.name)).map((m) => ({ label: m.name, sub: M.PERSON_KINDS[M.kind(m)], tag: m.aktiv === false ? "inaktiv" : "", kind: "person", id: m.id })) });
   out.push({ title: "Trupps", items: M.sortedTrupps().filter((tr) => hit(`${M.truppName(tr)} ${names(tr.monteure)}`)).map((tr) => ({ label: M.truppName(tr), sub: names((tr.monteure || []).filter((id) => id !== tr.fuehrerId)).split(" ").join(", "), kind: "trupp", id: tr.id })) });
   out.push({ title: "Vermieter", items: M.list("vermieter").filter((v) => hit(`${v.firma} ${v.ansprechpartner || ""} ${v.email || ""}`)).map((v) => ({ label: v.firma, sub: [v.ansprechpartner, v.email].filter(Boolean).join(" · "), kind: "vermieter", id: v.id })) });

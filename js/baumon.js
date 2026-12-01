@@ -783,7 +783,7 @@ export function dueFile() {
     });
     const text = rows.map((r) => `- ${r.buehne} – ${r.baustelle} – ${r.vermieter} (Mietende ${longDate(r.bis)})`).join("\n");
     const html = rows.length
-      ? `<p>Diese Bühnen/Krane können abgemeldet werden:</p><ul>${rows.map((r) => `<li><b>${esc(r.buehne)}</b> – ${esc(r.baustelle)} – ${esc(r.vermieter)} (Mietende ${esc(longDate(r.bis))})</li>`).join("")}</ul>`
+      ? `<p>Diese Bühnen können abgemeldet werden:</p><ul>${rows.map((r) => `<li><b>${esc(r.buehne)}</b> – ${esc(r.baustelle)} – ${esc(r.vermieter)} (Mietende ${esc(longDate(r.bis))})</li>`).join("")}</ul>`
       : "";
     tage[day] = { anzahl: rows.length, text, html, buehnen: rows };
   }
