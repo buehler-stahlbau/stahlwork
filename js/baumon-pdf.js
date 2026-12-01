@@ -6,11 +6,12 @@
 import * as M from "./baumon.js";
 import { pdfSafe, ensureLogo, logoRatio } from "./pdf.js";
 import { formatDateTimeDE } from "./util.js";
+import { schoolHoliday } from "./plan-core.js";
 import { creatorName } from "./store.js";
 import { getAccount } from "./onedrive.js";
 
 const RED = [202, 50, 45], DARK = [40, 40, 38], GRAY = [71, 70, 66], MUTED = [125, 124, 119], LINE = [222, 222, 219];
-const SOFT = [246, 246, 244], WE = [238, 238, 235], HOL = [250, 232, 231];
+const SOFT = [246, 246, 244], WE = [238, 238, 235], HOL = [250, 232, 231], FER = [251, 237, 200], FER_WE = [239, 227, 194]; // FER: Schulferien BW (wie in der App)
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 
 // start = Montag der ersten Woche, weeks = Anzahl Wochen (höchstens 5, alle in einem Zeitplan)
@@ -116,7 +117,8 @@ export async function buildPlanPdf({ colorOf, start: from, weeks = 2, withAbw = 
       }
       days.forEach((d, i) => {
         const hol = M.holiday(d), we = ["Sa", "So"].includes(M.wdName(d));
-        if (hol || we) { fill(hol ? HOL : WE); pdf.rect(colX(i), y + 13, colW(i), 15, "F"); }
+        const fer = !hol && schoolHoliday(d);
+        if (hol || we || fer) { fill(hol ? HOL : fer ? (we ? FER_WE : FER) : WE); pdf.rect(colX(i), y + 13, colW(i), 15, "F"); }
         font("normal", 7.5, hol ? RED : MUTED);
         pdf.text(we ? `${Number(d.slice(8))}.` : `${M.wdName(d)} ${Number(d.slice(8))}.`, colX(i) + colW(i) / 2, y + 23, { align: "center" }); // Wochenende schmal: nur Tag
       });

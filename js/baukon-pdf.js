@@ -4,7 +4,7 @@
    je BV, darunter je Tag das Kürzel; Abwesenheiten farbig über beiden Zeilen.
 ========================================================= */
 import * as K from "./baukon.js";
-import { addDays, mondayOf, isoWeek, wdName, shortDate, holiday, today } from "./plan-core.js";
+import { addDays, mondayOf, isoWeek, wdName, shortDate, holiday, today, schoolHoliday } from "./plan-core.js";
 import { pdfSafe, ensureLogo, logoRatio } from "./pdf.js";
 import { formatDateTimeDE } from "./util.js";
 import { creatorName } from "./store.js";
@@ -16,6 +16,7 @@ export const KON_COLORS = {
   stahl0: [214, 213, 209], stahl1: [184, 182, 176], roh0: [236, 192, 186], roh1: [214, 149, 141],
   urlaub: [169, 212, 180], krank: [243, 166, 50], ausgleich: [211, 232, 184], schule: [245, 230, 160], schulung: [196, 170, 232], feiertag: [143, 179, 220], frei: [207, 227, 243],
 };
+const FERIEN = [251, 237, 200]; // Schulferien BW im Tageskopf (wie in der App)
 const LABEL = { urlaub: "Urlaub", krank: "Krank", ausgleich: "Ausgleich", schule: "Schule", schulung: "Schulung", feiertag: "Feiertag", frei: "Teilzeit (frei)" };
 const SHORT = { urlaub: "U", krank: "K", ausgleich: "A", schule: "S", schulung: "S", feiertag: "FT", frei: "T" };
 
@@ -101,6 +102,7 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
     days.forEach((d, i) => {
       const hol = holiday(d);
       if (hol) { fill(KON_COLORS.feiertag); pdf.rect(colX(i), y + 13, cw, 15, "F"); }
+      else if (schoolHoliday(d)) { fill(FERIEN); pdf.rect(colX(i), y + 13, cw, 15, "F"); } // Schulferien BW (wie in der App)
       font(hol ? "bold" : "normal", 7, hol ? [255, 255, 255] : MUTED);
       pdf.text(`${wdName(d)} ${Number(d.slice(8))}.`, colX(i) + cw / 2, y + 23, { align: "center" });
     });
@@ -206,6 +208,7 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
   };
   leg([255, 255, 255], "Platzhalter", true);
   for (const t of ["urlaub", "krank", "ausgleich", "schule", "schulung", "frei", "feiertag"]) leg(KON_COLORS[t], `${SHORT[t]} ${LABEL[t]}`);
+  if (days.some((d) => !holiday(d) && schoolHoliday(d))) leg(FERIEN, "Schulferien BW (Tageskopf)");
   const codes = (cs) => cs.map((c) => `${c} ${K.CODE_NAMES[c]}`).join(" · ");
   y += 13; lx = ML; leg(KON_COLORS.stahl0, `Stahlbau: ${codes(K.STAHL)}`);
   y += 13; lx = ML; leg(KON_COLORS.roh0, `Rohbau: ${codes(K.ROH)}`);
