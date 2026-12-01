@@ -746,10 +746,30 @@ function openBetriebsurlaub() {
     <div><label class="field-label">bis</label><input type="date" class="f-bis" value="${h(t)}" /></div></div>
     <label class="field-label">Für</label>
     <div class="chips bu-chips">${people.map((k) => `<button type="button" class="chip on" data-id="${h(k.id)}">${h(k.name)}</button>`).join("")}</div>
-    <p class="muted small-note">Je Person entsteht ein normaler Urlaub, der danach einzeln geändert werden kann. Tage, an denen schon eine Abwesenheit eingetragen ist (z. B. krank), bleiben unverändert.</p></div>`);
+    <p class="muted small-note">Eintragen: Je Person entsteht ein normaler Urlaub, der danach einzeln geändert werden kann. Tage, an denen schon eine Abwesenheit eingetragen ist (z. B. krank), bleiben unverändert.<br>Urlaub entfernen: Jeder Urlaub der gewählten Personen in diesem Zeitraum wird entfernt (z. B. falsch eingetragener Betriebsurlaub). Andere Abwesenheiten bleiben.</p></div>`);
   U.$$(".bu-chips .chip", body).forEach((c) => { c.onclick = () => c.classList.toggle("on"); });
   modal("Betriebsurlaub", body, [
     { label: "Abbrechen", fn: () => {} },
+    { label: "Urlaub entfernen", cls: "danger-outline", fn: () => {
+      const von = body.querySelector(".f-von").value, bis = body.querySelector(".f-bis").value;
+      const ids = U.$$(".bu-chips .chip.on", body).map((c) => c.dataset.id);
+      if (!von || !bis || bis < von) { toast("Bitte einen gültigen Zeitraum angeben (bis ≥ von).", "warn"); return false; }
+      if (!ids.length) { toast("Bitte mindestens eine Person wählen.", "warn"); return false; }
+      const hits = K.list("abwesenheiten").filter((a) => a.typ === "urlaub" && ids.includes(a.kId) && a.von <= bis && a.bis >= von);
+      if (!hits.length) { toast(`Im Zeitraum ${shortDate(von)}–${shortDate(bis)} ist bei den gewählten Personen kein Urlaub eingetragen.`, "info", 4000); return false; }
+      const np = new Set(hits.map((a) => a.kId)).size;
+      if (!confirm(`Urlaub vom ${shortDate(von)} bis ${shortDate(bis)} entfernen?\n\n${np} Person(en), ${hits.length} Eintrag/Einträge.\nUrlaub außerhalb dieses Zeitraums bleibt stehen.`)) return false;
+      // BV werden wie bei jeder Abwesenheits-Änderung neu gelegt (Dauer in Arbeitstagen bleibt)
+      absChange([...new Set(hits.map((a) => a.kId))], () => {
+        for (const a of hits) {
+          if (a.von < von) K.put("abwesenheiten", { ...a, bis: addDays(von, -1) }); // Teil davor bleibt
+          if (a.bis > bis) { const { id, ...rest } = a; K.put("abwesenheiten", { ...rest, von: addDays(bis, 1) }); } // Teil danach bleibt
+          if (a.von >= von) K.remove("abwesenheiten", a.id);
+        }
+      });
+      toast(`Urlaub bei ${np} Person(en) entfernt.`, "info", 3000);
+      changed();
+    } },
     { label: "Eintragen", cls: "primary", fn: () => {
       const von = body.querySelector(".f-von").value, bis = body.querySelector(".f-bis").value;
       const ids = U.$$(".bu-chips .chip.on", body).map((c) => c.dataset.id);

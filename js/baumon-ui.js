@@ -1106,10 +1106,28 @@ function openBetriebsurlaub() {
     <div><label class="field-label">bis</label><input type="date" class="f-bis" value="${h(t)}" /></div></div>
     <label class="field-label">Für</label>
     <div class="chips bu-chips">${people.map((p) => `<button type="button" class="chip on" data-id="${h(p.id)}">${h(p.name)}${M.kind(p) === "rm" ? ' <span class="p-badge">RM</span>' : M.kind(p) === "maler" ? ' <span class="p-badge">Maler</span>' : ""}</button>`).join("")}</div>
-    <p class="muted small-note">Je Person entsteht ein normaler Urlaub, der danach einzeln geändert werden kann. Tage, an denen schon eine Abwesenheit eingetragen ist (z. B. krank), bleiben unverändert.</p></div>`);
+    <p class="muted small-note">Eintragen: Je Person entsteht ein normaler Urlaub, der danach einzeln geändert werden kann. Tage, an denen schon eine Abwesenheit eingetragen ist (z. B. krank), bleiben unverändert.<br>Urlaub entfernen: Jeder Urlaub der gewählten Personen in diesem Zeitraum wird entfernt (z. B. falsch eingetragener Betriebsurlaub). Krank, Ausgleich und Schulung bleiben.</p></div>`);
   U.$$(".bu-chips .chip", body).forEach((c) => { c.onclick = () => c.classList.toggle("on"); });
   modal("Betriebsurlaub", body, [
     { label: "Abbrechen", fn: () => {} },
+    { label: "Urlaub entfernen", cls: "danger-outline", fn: () => {
+      const von = body.querySelector(".f-von").value, bis = body.querySelector(".f-bis").value;
+      const ids = U.$$(".bu-chips .chip.on", body).map((c) => c.dataset.id);
+      if (!von || !bis || bis < von) { toast("Bitte einen gültigen Zeitraum angeben (bis ≥ von).", "warn"); return false; }
+      if (!ids.length) { toast("Bitte mindestens eine Person wählen.", "warn"); return false; }
+      const hits = M.list("abwesenheiten").filter((a) => a.typ === "urlaub" && ids.includes(a.monteurId) && a.von <= bis && a.bis >= von);
+      if (!hits.length) { toast(`Im Zeitraum ${M.shortDate(von)}–${M.shortDate(bis)} ist bei den gewählten Personen kein Urlaub eingetragen.`, "info", 4000); return false; }
+      const np = new Set(hits.map((a) => a.monteurId)).size;
+      if (!confirm(`Urlaub vom ${M.shortDate(von)} bis ${M.shortDate(bis)} entfernen?\n\n${np} Person(en), ${hits.length} Eintrag/Einträge.\nUrlaub außerhalb dieses Zeitraums bleibt stehen.`)) return false;
+      for (const a of hits) {
+        if (a.von < von) M.put("abwesenheiten", { ...a, bis: M.addDays(von, -1) }); // Teil davor bleibt
+        if (a.bis > bis) { const { id, ...rest } = a; M.put("abwesenheiten", { ...rest, von: M.addDays(bis, 1) }); } // Teil danach bleibt
+        if (a.von >= von) M.remove("abwesenheiten", a.id);
+      }
+      M.settleAbsences();
+      toast(`Urlaub bei ${np} Person(en) entfernt.`, "info", 3000);
+      changed();
+    } },
     { label: "Eintragen", cls: "primary", fn: () => {
       const von = body.querySelector(".f-von").value, bis = body.querySelector(".f-bis").value;
       const ids = U.$$(".bu-chips .chip.on", body).map((c) => c.dataset.id);
