@@ -1341,7 +1341,7 @@ export function openEinsatz(e, preset = {}) {
     const selList = [...bsel].map((id) => M.get("buehnen", id)).filter(Boolean);
     const v0 = selList.length ? vermieterOf(selList[0]) : null;
     bbox.innerHTML = `<label class="field-label">Bühnen + Krane auf dieser Baustelle</label>${bs.map(row).join("") || `<p class="muted">Keine.</p>`}
-      ${selList.length ? `<div class="bsel-bar"><span><b>${selList.length} ausgewählt</b> · ${h(v0 ? v0.firma : "Bühler (eigene)")}</span><span class="row"><button type="button" class="secondary small" data-bmf>Mietfrei melden</button><button type="button" class="primary small" data-babm>${v0 ? `${ICO.mail} Abmelden` : `${ICO.check} Als abgemeldet markieren`}</button><button type="button" class="secondary small" data-bclr>Auswahl aufheben</button></span></div>` : ""}
+      ${selList.length ? `<div class="bsel-bar"><span><b>${selList.length} ausgewählt</b> · ${h(v0 ? v0.firma : "Bühler (eigene)")}</span><span class="row"><button type="button" class="secondary small" data-bclr>Auswahl aufheben</button><button type="button" class="secondary small" data-bmf>Mietfrei melden</button><button type="button" class="primary small" data-babm>${v0 ? `${ICO.mail} Abmelden` : `${ICO.check} Als abgemeldet markieren`}</button></span></div>` : ""}
       ${canSel && !selList.length ? `<p class="muted small-note">Mehrere Geräte eines Vermieters anhaken, um sie gemeinsam mietfrei zu melden oder abzumelden.</p>` : ""}
       ${ro ? "" : `<button type="button" class="secondary small" data-addb>${ICO.plus} Bühne/Kran hinzufügen</button>`}`;
     U.$$("[data-bid]", bbox).forEach((r) => { r.onclick = () => openBuehne(M.get("buehnen", r.dataset.bid), {}, drawB); });
