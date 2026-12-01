@@ -1681,7 +1681,7 @@ export function openBuehne(b, preset = {}, after) {
   body.appendChild(U.el(`<div><div class="grid2">
     <div><label class="field-label">Vermieter</label><select class="f-v">${vs.map((v) => `<option value="${h(v.id)}" ${v.id === (cur.vermieterId || "") ? "selected" : ""}>${h(v.firma)}</option>`).join("")}</select></div>
     ${isNew ? "" : `<div><label class="field-label">Typ</label>${typField(cur.typ)}</div>`}</div>
-    ${isNew ? `<label class="field-label">Geräte</label><div class="pos-list"></div><button type="button" class="secondary small pos-add" data-addpos>${ICO.plus} weiteres Gerät</button>` : ""}
+    ${isNew ? `<label class="field-label">Geräte</label><div class="pos-list"></div><button type="button" class="secondary small pos-add" data-addpos>${ICO.plus} Bühne / Kran hinzufügen</button>` : ""}
     <div class="grid2"><div class="grid2 tight"><div><label class="field-label">Mietbeginn</label><input type="date" class="f-von" value="${h(cur.von)}" /></div>
     <div><label class="field-label">Mietende</label><input type="date" class="f-bis" value="${h(cur.bis)}" /><div class="muted small-note bis-hint"></div></div></div>
     <div><label class="field-label">Nummer</label><input type="text" class="f-nr" value="${h(cur.auftragsNr)}" placeholder="optional" /></div></div>
@@ -1701,17 +1701,17 @@ export function openBuehne(b, preset = {}, after) {
     tin.addEventListener("blur", () => setTimeout(() => { if (!listBusy()) tlist.innerHTML = ""; }, 150));
     scope.querySelector(".typ-open").addEventListener("pointerdown", (ev) => { ev.preventDefault(); if (tlist.innerHTML) tlist.innerHTML = ""; else { tin.focus(); showTypen(true); } });
   };
-  // Neu: mehrere Geräte (Positionen) – gemeinsame Baustelle, Vermieter, Zeitraum; je Position Typ + Anzahl
+  // Neu: mehrere Geräte – gemeinsame Baustelle, Vermieter, Zeitraum; jede Zeile = genau ein Gerät (bewusst einzeln mit + anlegen, keine Anzahl)
   const posList = body.querySelector(".pos-list");
   const addPos = (typ = "") => {
-    const row = U.el(`<div class="pos-row">${typField(typ)}<label class="pos-n"><span>Anzahl</span><input type="number" min="1" max="20" class="f-n" value="1" title="Jede Bühne / jeder Kran wird einzeln angelegt (eigene Zeile, einzeln abmeldbar)" /></label><button type="button" class="icon-btn pos-del" aria-label="Gerät entfernen" title="Gerät entfernen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`);
+    const row = U.el(`<div class="pos-row"><span class="pos-nr"></span>${typField(typ)}<button type="button" class="icon-btn pos-del" aria-label="Gerät entfernen" title="Gerät entfernen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`);
     posList.appendChild(row);
     wireTyp(row);
     row.querySelector(".pos-del").onclick = () => { row.remove(); updDel(); };
     updDel();
     return row;
   };
-  const updDel = () => { const rows = U.$$(".pos-row", posList); rows.forEach((r) => { r.querySelector(".pos-del").hidden = rows.length < 2; }); };
+  const updDel = () => { const rows = U.$$(".pos-row", posList); rows.forEach((r, i) => { r.querySelector(".pos-del").hidden = rows.length < 2; r.querySelector(".pos-nr").textContent = i + 1 + "."; }); };
   if (isNew) {
     addPos(cur.typ);
     body.querySelector("[data-addpos]").onclick = () => addPos().querySelector(".f-typ").focus();
@@ -1765,10 +1765,10 @@ export function openBuehne(b, preset = {}, after) {
     saved = [];
     if (!isNew) saved.push(M.put("buehnen", rec));
     else {
-      // je Position: Typ + Anzahl (leere Positionen zählen nicht, solange eine andere einen Typ hat)
-      let pos = U.$$(".pos-row", posList).map((r) => ({ typ: r.querySelector(".f-typ").value.trim(), n: Math.max(1, Math.min(20, Number(r.querySelector(".f-n").value) || 1)) }));
-      if (pos.some((p) => p.typ)) pos = pos.filter((p) => p.typ); else pos = pos.slice(0, 1);
-      for (const p of pos) for (let i = 0; i < p.n; i++) saved.push(M.put("buehnen", { ...rec, id: null, typ: p.typ }));
+      // je Zeile genau ein Gerät (leere Zeilen zählen nicht, solange eine andere einen Typ hat)
+      let pos = U.$$(".pos-row", posList).map((r) => r.querySelector(".f-typ").value.trim());
+      if (pos.some((t) => t)) pos = pos.filter((t) => t); else pos = pos.slice(0, 1);
+      for (const typ of pos) saved.push(M.put("buehnen", { ...rec, id: null, typ }));
     }
     if (saved.length > 1) toast(`${saved.length} Bühnen/Krane angelegt (je eine Zeile).`, "info", 3000);
     changed();
