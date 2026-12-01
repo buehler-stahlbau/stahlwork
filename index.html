@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.27.1-beta" />
+  <meta name="app-version" content="3.28.0-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -481,6 +481,10 @@
     .g-bue .bue-dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: var(--brand-red); box-shadow: 0 0 0 2px #fff; }
     .g-bue.due { font-weight: 700; }
     .g-bue.done { opacity: .5; border-style: dashed; }
+    /* noch nicht bestellt: hellgrau, gestrichelt; bestellen fällig: orange, ab Mietbeginn rot */
+    .g-bue.nb { background: var(--brand-gray-100); border-color: var(--brand-gray-500); border-style: dashed; color: var(--brand-gray-500); }
+    .g-bue.nb.osoon { border-color: var(--warn); color: var(--warn); }
+    .g-bue.nb.olate { border-color: var(--brand-red); color: var(--brand-red-dark); }
     .g-bue .g-h::after { background: rgba(0,0,0,.25); }
     .g-bue.dragging { opacity: .4; }
     .det-personal .g-sub { display: none; }
@@ -565,6 +569,20 @@
       .g-trupp, .g-corner { padding: 6px 8px; }
     }
     .mon-due { border-color: rgba(203,49,48,.35); }
+    .mon-due.soon { border-color: rgba(180,110,0,.45); }
+    .mon-due.soon .mon-due-ico { background: rgba(180,110,0,.12); color: var(--warn); }
+    .mon-due .late { color: var(--brand-red-dark); }
+    .mon-due .soon { color: var(--warn); }
+    /* Reiter Bühnen: oberer Block zweigeteilt – Bestellen fällig | Abmelden fällig */
+    .mon-due-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 0 16px; align-items: start; }
+    .mon-due-pair:empty { display: none; }
+    /* zweigeteilter Block: Knöpfe immer unter dem Vermieter (einheitlich) */
+    .mon-due2 .mon-vhead { flex-direction: column; align-items: flex-start; }
+    .mon-due2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; border-color: var(--brand-gray-200); }
+    .mon-due2 .mon-due-col + .mon-due-col { border-left: 1px solid var(--brand-gray-200); padding-left: 28px; }
+    @media (max-width: 800px) { .mon-due2 { grid-template-columns: 1fr; } .mon-due2 .mon-due-col + .mon-due-col { border-left: 0; padding-left: 0; border-top: 1px solid var(--brand-gray-200); margin-top: 12px; padding-top: 4px; } }
+    .mon-brow.osoon .mon-brow-main b, .mon-brow .soon { color: var(--warn); }
+    .mon-brow.olate .mon-brow-main b, .mon-brow .late { color: var(--brand-red-dark); }
     .mon-due-head { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
     .mon-due-head h3 { margin: 0; }
     .mon-due-ico { width: 40px; height: 40px; border-radius: 10px; background: var(--brand-red-soft); color: var(--brand-red); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }

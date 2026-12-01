@@ -101,6 +101,20 @@ export function renderMonStart(app) {
       </div></div>`));
   }
 
+  // Bühnen bestellen (links) und abmelden (rechts) – nebeneinander, wenn Platz ist
+  const pair = U.el(`<div class="mon-due-pair"></div>`);
+  app.appendChild(pair);
+  const odue = M.orderDueBuehnen(t);
+  if (odue.length) {
+    const late = odue.some((b) => M.isOrderLate(b, t));
+    const card = U.el(`<div class="card mon-due ${late ? "" : "soon"}">
+      <div class="mon-due-head"><span class="mon-due-ico">${ICO.lift}</span><div><h3>${odue.length} ${odue.length > 1 ? "Bühnen" : "Bühne"} bestellen</h3>
+      <div class="muted">Angelegt, aber noch nicht bestellt – Mietbeginn in den nächsten zwei Werktagen${late ? " oder schon erreicht" : ""}.</div></div></div>
+      <ul class="mon-list">${odue.slice(0, 6).map((b) => `<li><b class="${M.isOrderLate(b, t) ? "late" : "soon"}">${h(M.baustelleLabel(b))}</b> · ${h(M.buehneText(b))} · ${h(vermieterName(b.vermieterId))} <span class="muted">Mietbeginn ${h(M.shortDate(b.von))}</span></li>`).join("")}</ul>
+      <button class="primary" id="toBuehnenB" type="button">Zu den Bühnen</button></div>`);
+    pair.appendChild(card);
+    U.$("#toBuehnenB", card).onclick = () => U.go({ view: "monbuehnen" });
+  }
   // Bühnen abmelden
   const due = M.dueBuehnen(t);
   if (due.length) {
@@ -109,8 +123,8 @@ export function renderMonStart(app) {
       <div class="muted">Mietende am nächsten Werktag oder schon erreicht – beim Vermieter abmelden.</div></div></div>
       <ul class="mon-list">${due.slice(0, 6).map((b) => `<li><b>${h(M.baustelleLabel(b))}</b> · ${h(M.buehneText(b))} · ${h(vermieterName(b.vermieterId))} <span class="muted">Mietende ${h(M.shortDate(b.bis))}</span></li>`).join("")}</ul>
       <button class="primary" id="toBuehnen" type="button">Zu den Bühnen</button></div>`);
-    app.appendChild(card);
-    U.$("#toBuehnen").onclick = () => U.go({ view: "monbuehnen" });
+    pair.appendChild(card);
+    U.$("#toBuehnen", card).onclick = () => U.go({ view: "monbuehnen" });
   }
 
   // Heute krank / im Urlaub
@@ -290,6 +304,7 @@ export function renderMonPlan(app) {
   // Bühnen-Balken (Mietbeginn bis Mietende bzw. Abmeldung)
   function bueBar(b, gridRow, color) {
     const due = M.isDue(b, t);
+    const nb = M.needsOrder(b), od = M.isOrderDue(b, t), ol = M.isOrderLate(b, t); // nicht bestellt · bestellen fällig · Mietbeginn erreicht
     const von = b.von || b.bis || days[0], bis = b.bis || b.abgemeldetAm || days[20]; // bis Mietende – auch wenn schon abgemeldet
     if (bis < days[0] || von > days[20]) return "";
     const s0 = Math.max(0, days.indexOf(von < days[0] ? days[0] : von)), e0 = days.indexOf(bis > days[20] ? days[20] : bis);
@@ -301,7 +316,7 @@ export function renderMonPlan(app) {
       return `<span class="g-mf" style="left:${((a - s0) / nCols) * 100}%;width:${((z - a + 1) / nCols) * 100}%" title="Mietfrei ${h(M.shortDate(p.von))}–${h(M.shortDate(p.bis))}"></span>`;
     }).join("");
     const mfTxt = (b.mietfrei || []).map((p) => ` · mietfrei ${M.shortDate(p.von)}–${M.shortDate(p.bis)}`).join("");
-    return `<button type="button" class="g-bue ${due ? "due" : ""} ${b.abgemeldetAm ? "done" : ""} ${von < days[0] ? "cut-l" : ""} ${bis > days[20] ? "cut-r" : ""}" data-bid="${h(b.id)}" style="grid-column:${2 + s0} / ${3 + e0};grid-row:${gridRow};--c:${color}" title="${h(M.buehneText(b))} · ${h(M.baustelleLabel(b))} · ${h(vermieterName(b.vermieterId))} · Mietbeginn ${h(M.shortDate(von))} · Mietende ${b.bis ? h(M.shortDate(b.bis)) : "fehlt"}${h(mfTxt)}${due ? " – abmelden!" : ""}">${mf}${editable() && !b.abgemeldetAm && von >= days[0] ? '<span class="g-h l" data-h="start" aria-hidden="true"></span>' : ""}${due ? '<span class="bue-dot" title="abmelden!"></span>' : ""}<span class="g-bue-t">${h(vermieterName(b.vermieterId))}${b.abgemeldetAm ? " · abgemeldet" : ""}</span>${editable() && !b.abgemeldetAm && b.bis && b.bis <= days[20] ? '<span class="g-h r" data-h="end" aria-hidden="true"></span>' : ""}</button>`;
+    return `<button type="button" class="g-bue ${due ? "due" : ""} ${nb ? "nb" : ""} ${od ? (ol ? "olate" : "osoon") : ""} ${b.abgemeldetAm ? "done" : ""} ${von < days[0] ? "cut-l" : ""} ${bis > days[20] ? "cut-r" : ""}" data-bid="${h(b.id)}" style="grid-column:${2 + s0} / ${3 + e0};grid-row:${gridRow};--c:${color}" title="${h(M.buehneText(b))} · ${h(M.baustelleLabel(b))} · ${h(vermieterName(b.vermieterId))} · Mietbeginn ${h(M.shortDate(von))} · Mietende ${b.bis ? h(M.shortDate(b.bis)) : "fehlt"}${h(mfTxt)}${nb ? " · noch nicht bestellt" : ""}${od ? " – bestellen!" : ""}${due ? " – abmelden!" : ""}">${mf}${editable() && !b.abgemeldetAm && von >= days[0] ? '<span class="g-h l" data-h="start" aria-hidden="true"></span>' : ""}${due ? '<span class="bue-dot" title="abmelden!"></span>' : ""}<span class="g-bue-t">${od ? "bestellen! · " : nb ? "nicht bestellt · " : ""}${h(vermieterName(b.vermieterId))}${b.abgemeldetAm ? " · abgemeldet" : ""}</span>${editable() && !b.abgemeldetAm && b.bis && b.bis <= days[20] ? '<span class="g-h r" data-h="end" aria-hidden="true"></span>' : ""}</button>`;
   }
   // Kopf: Wochen + Tage
   const unRow = zoom === "personal"; // eigene schmale Zeile: Anzahl nicht eingeteilter Personen je Tag
@@ -891,14 +906,43 @@ export function renderMonBuehnen(app) {
   if (nb) nb.onclick = () => openBuehne(null, {});
   const all = M.list("buehnen");
   const due = M.dueBuehnen(t);
-  const aktiv = all.filter((b) => !b.abgemeldetAm && !due.includes(b)).sort((a, b) => (a.bis || "9").localeCompare(b.bis || "9"));
+  const odue = M.orderDueBuehnen(t);
+  const aktiv = all.filter((b) => !b.abgemeldetAm && !due.includes(b) && !odue.includes(b)).sort((a, b) => (a.bis || "9").localeCompare(b.bis || "9"));
   const ab = all.filter((b) => b.abgemeldetAm && b.abgemeldetAm >= M.addDays(t, -14)).sort((a, b) => (a.bis || "9").localeCompare(b.bis || "9"));
 
-  // fällig: je Vermieter eine E-Mail
+  // fällig: links bestellen, rechts abmelden – je Vermieter eine E-Mail
+  const dueCard = (due.length || odue.length) ? U.el(`<div class="card mon-due mon-due2"><div class="mon-due-col" data-col="best"><h3 class="section-title">Bestellen fällig</h3></div><div class="mon-due-col" data-col="abm"><h3 class="section-title">Abmelden fällig</h3></div></div>`) : null;
+  if (dueCard) app.appendChild(dueCard);
+  if (odue.length) {
+    const col = dueCard.querySelector('[data-col="best"]');
+    const byV = new Map();
+    for (const b of odue) { if (!byV.has(b.vermieterId)) byV.set(b.vermieterId, []); byV.get(b.vermieterId).push(b); }
+    for (const [vid, list] of byV) {
+      const v = M.get("vermieter", vid);
+      const grp = U.el(`<div class="mon-vgroup">
+        <div class="mon-vhead"><div><b>${h(v ? v.firma : "Unbekannter Vermieter")}</b>${v && v.ansprechpartner ? ` <span class="muted">· ${h(v.ansprechpartner)}</span>` : ""}</div>
+          ${editable() ? `<span class="row"><button class="secondary small" type="button" data-tel>Telefonisch bestellt</button><button class="primary small" type="button" data-mail>${ICO.mail} Per E-Mail bestellen</button></span>` : ""}</div>
+        ${list.map((b) => buehneRow(b)).join("")}
+        <div class="mon-sent" hidden><span>E-Mail an ${h(v ? v.firma : "")} gesendet?</span><span class="row"><button class="secondary small" type="button" data-notsent>Nein</button><button class="primary small" type="button" data-done>${ICO.check} Ja, als bestellt vermerken</button></span></div>
+      </div>`);
+      col.appendChild(grp);
+      const mark = (wie) => { for (const b of list) { const c = M.get("buehnen", b.id); if (c) M.put("buehnen", { ...c, bestelltVon: c.von, bestelltAm: t, bestelltWie: wie }); } toast(`${list.length} Bühne(n) als ${wie === "telefon" ? "telefonisch " : "per E-Mail "}bestellt vermerkt.`, "info", 3000); changed(); };
+      const mb = grp.querySelector("[data-mail]");
+      if (mb) mb.onclick = () => {
+        if (!v || !v.email) { toast("Für diesen Vermieter ist keine E-Mail-Adresse hinterlegt (BauMon › Bühnen › Vermieter).", "warn", 7000); return; }
+        U.openMail(M.bestellMail(v, list, (U.account() || {}).name));
+        grp.querySelector(".mon-sent").hidden = false;
+      };
+      const ns = grp.querySelector("[data-notsent]"); if (ns) ns.onclick = () => { grp.querySelector(".mon-sent").hidden = true; };
+      const dn = grp.querySelector("[data-done]"); if (dn) dn.onclick = () => mark("mail");
+      const tb = grp.querySelector("[data-tel]"); if (tb) tb.onclick = () => mark("telefon");
+    }
+  } else if (dueCard) dueCard.querySelector('[data-col="best"]').appendChild(U.el(`<p class="muted">Nichts zu bestellen.</p>`));
+  if (dueCard && !due.length) dueCard.querySelector('[data-col="abm"]').appendChild(U.el(`<p class="muted">Nichts abzumelden.</p>`));
   if (due.length) {
     const byV = new Map();
     for (const b of due) { if (!byV.has(b.vermieterId)) byV.set(b.vermieterId, []); byV.get(b.vermieterId).push(b); }
-    const card = U.el(`<div class="card mon-due"><h3 class="section-title">Abmelden fällig</h3></div>`);
+    const card = dueCard.querySelector('[data-col="abm"]');
     for (const [vid, list] of byV) {
       const v = M.get("vermieter", vid);
       const grp = U.el(`<div class="mon-vgroup">
@@ -921,7 +965,6 @@ export function renderMonBuehnen(app) {
       const tb = grp.querySelector("[data-tel]");
       if (tb) tb.onclick = () => { markAbgemeldet(list, "telefon"); changed(); };
     }
-    app.appendChild(card);
   }
   const sec = (title, list, info) => {
     const card = U.el(`<div class="card"><h3 class="section-title">${title}</h3>${list.length ? list.map((b) => buehneRow(b)).join("") : `<p class="muted">${info}</p>`}</div>`);
@@ -934,10 +977,14 @@ export function renderMonBuehnen(app) {
 }
 
 function buehneRow(b, due = false) {
+  const od = M.isOrderDue(b), ol = od && M.isOrderLate(b);
+  if (od) return `<button type="button" class="mon-brow ${ol ? "olate" : "osoon"}" data-bid="${h(b.id)}">
+    <span class="mon-brow-main"><b>${h(M.baustelleLabel(b))}</b> · ${h(M.buehneText(b))}</span>
+    <span class="muted">${h(vermieterName(b.vermieterId))}${b.auftragsNr ? " · Nummer " + h(b.auftragsNr) : ""} · Mietbeginn ${h(M.wdName(b.von))} ${h(M.shortDate(b.von))} · <b class="${ol ? "late" : "soon"}">noch nicht bestellt</b></span></button>`;
   const status = b.abgemeldetAm ? M.abmeldeText(b) : b.bis ? `Mietende ${M.wdName(b.bis)} ${M.shortDate(b.bis)}` : "ohne Enddatum";
   return `<button type="button" class="mon-brow ${due ? "due" : ""}" data-bid="${h(b.id)}">
     <span class="mon-brow-main"><b>${h(M.baustelleLabel(b))}</b> · ${h(M.buehneText(b))}</span>
-    <span class="muted">${h(vermieterName(b.vermieterId))}${b.auftragsNr ? " · Nummer " + h(b.auftragsNr) : ""} · ${h(status)}${(b.mietfrei || []).map((p) => ` · mietfrei ${h(M.shortDate(p.von))}–${h(M.shortDate(p.bis))}`).join("")}</span></button>`;
+    <span class="muted">${h(vermieterName(b.vermieterId))}${b.auftragsNr ? " · Nummer " + h(b.auftragsNr) : ""} · ${h(status)}${M.needsOrder(b) ? " · nicht bestellt" : ""}${(b.mietfrei || []).map((p) => ` · mietfrei ${h(M.shortDate(p.von))}–${h(M.shortDate(p.bis))}`).join("")}</span></button>`;
 }
 
 /* =========================================================
@@ -1798,7 +1845,8 @@ export function openBuehne(b, preset = {}, after) {
       const nrs = pos.map((p) => p.nr).filter(Boolean);
       const dup = nrs.find((n, i) => nrs.indexOf(n) !== i);
       if (dup) { toast(`Die Nummer ${dup} ist doppelt – jede Bühne / jeder Kran hat eine eigene Nummer.`, "warn", 6000); return false; }
-      for (const p of pos) saved.push(M.put("buehnen", { ...rec, id: null, typ: p.typ, auftragsNr: p.nr }));
+      // beim Vermieter gemietet: erst einmal „Bestellung offen“ – wird mit dem Bestell-Vermerk aufgehoben
+      for (const p of pos) saved.push(M.put("buehnen", { ...rec, id: null, typ: p.typ, auftragsNr: p.nr, bestellOffen: !!rec.vermieterId }));
     }
     if (saved.length > 1) toast(`${saved.length} Bühnen/Krane angelegt (je eine Zeile).`, "info", 3000);
     changed();

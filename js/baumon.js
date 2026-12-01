@@ -601,6 +601,22 @@ export function dueBuehnen(day = today()) {
     .sort((a, b) => a.bis.localeCompare(b.bis));
 }
 
+// Bestellen fällig: angelegt, beim Vermieter aber noch nicht bestellt – ab zwei Werktagen (Mo–Fr, ohne Feiertage)
+// vor dem Mietbeginn. Beispiel: Mietbeginn Mo 07.12. -> fällig ab Do 03.12. Eigene Geräte nie.
+export function bestellenAb(b) {
+  let d = b.von;
+  for (let n = 0; n < 2;) { d = addDays(d, -1); if (!["Sa", "So"].includes(wdName(d)) && !holiday(d)) n++; }
+  return d;
+}
+// nur Bühnen, die ausdrücklich „noch nicht bestellt“ angelegt wurden (bestellOffen) – ältere Einträge ohne
+// Bestell-Vermerk gelten nicht als offen (sie wurden vor dieser Funktion angelegt, Bestellstand unbekannt)
+export function needsOrder(b) { return !!b.bestellOffen && !!b.vermieterId && !b.bestelltVon && !b.abgemeldetAm && !!b.von; }
+export function isOrderDue(b, day = today()) { return needsOrder(b) && bestellenAb(b) <= day; }
+export function isOrderLate(b, day = today()) { return isOrderDue(b, day) && b.von <= day; } // Mietbeginn erreicht: rot
+export function orderDueBuehnen(day = today()) {
+  return list("buehnen").filter((b) => isOrderDue(b, day)).sort((a, b) => a.von.localeCompare(b.von));
+}
+
 /* ---------- Abmelde-E-Mail an den Vermieter ---------- */
 export function buehneText(b) {
   const n = Number(b.anzahl) > 1 ? `${b.anzahl}x ` : "";
@@ -831,7 +847,7 @@ function cleanRecord0(kind, r) {
     case "buehnen": return { ...base, bvNumber: /^\d{5}$/.test(r.bvNumber || "") ? r.bvNumber : "", baustelle: s(r.baustelle), standort: s(r.standort),
       vermieterId: ID_RE.test(String(r.vermieterId || "")) ? r.vermieterId : null, typ: s(r.typ), anzahl: Math.max(1, Math.min(99, Number(r.anzahl) || 1)),
       von: day(r.von), bis: day(r.bis), abgemeldetAm: day(r.abgemeldetAm), auftragsNr: s(r.auftragsNr), notiz: s(r.notiz, 1000),
-      bestelltVon: day(r.bestelltVon), bestelltAm: day(r.bestelltAm), bestelltWie: ["mail", "telefon"].includes(r.bestelltWie) ? r.bestelltWie : "", abgemeldetWie: ["mail", "telefon"].includes(r.abgemeldetWie) ? r.abgemeldetWie : "", mietfrei: mietfreiList(r.mietfrei) };
+      bestelltVon: day(r.bestelltVon), bestelltAm: day(r.bestelltAm), bestelltWie: ["mail", "telefon"].includes(r.bestelltWie) ? r.bestelltWie : "", abgemeldetWie: ["mail", "telefon"].includes(r.abgemeldetWie) ? r.abgemeldetWie : "", bestellOffen: r.bestellOffen === true && !r.bestelltVon, mietfrei: mietfreiList(r.mietfrei) };
   }
   return null;
 }

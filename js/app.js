@@ -23,7 +23,7 @@ import { makeZip } from "./zip.js";
 import { editImage } from "./draw.js";
 import { escapeHtml as h, formatDateDE, formatDateTimeDE, newId, toast, sanitizeName } from "./util.js";
 import { initMonUI, checkImportLink, renderMonStart, renderMonPlan, renderMonBuehnen, renderMonPersonal, searchMon, openSearchHit, monInfo, montageLaeuft, openBVinMon, modal as monModal } from "./baumon-ui.js";
-import { dueBuehnen, autoSignature, canEdit as monCanEdit } from "./baumon.js";
+import { dueBuehnen, orderDueBuehnen, autoSignature, canEdit as monCanEdit } from "./baumon.js";
 import { initKonUI, renderKonStart, renderKonPlan, renderKonPersonal, searchKon, openKonHit, openBVinKon, konInfo, checkKonImportLink } from "./baukon-ui.js";
 import { canEdit as konCanEdit } from "./baukon.js";
 
@@ -493,7 +493,7 @@ function updateHeader() {
   setCnt("cntProjects", st.projects.length);
   setCnt("cntFav", st.projects.filter((p) => p.fav).length);
   setCnt("cntArchive", st.archivedProjects.length);
-  setCnt("cntMonB", dueBuehnen().length); // Bühnen zum Abmelden
+  setCnt("cntMonB", new Set([...dueBuehnen(), ...orderDueBuehnen()].map((b) => b.id)).size); // Bühnen zum Abmelden oder Bestellen
 
   updateSyncChip();
 }
