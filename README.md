@@ -1,4 +1,4 @@
-# BauDoc
+# Stahlwork
 
 Baustellendokumentation als App (Home-Bildschirm auf iPhone/Android) und als
 Browser-Anwendung am PC – auch offline. Mit Microsoft-Anmeldung werden die Daten
