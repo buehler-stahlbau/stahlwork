@@ -2222,48 +2222,60 @@ function renderRightsCard(app) {
   }
   if (!r.admin) return;
   const st = S.state;
-  const data = st.rightsData || { format: "stahlwork-rechte", version: 1, admins: [], users: {} };
-  const users = Object.entries(data.users || {}).sort((a, b) => a[0].localeCompare(b[0]));
+  const data = sync.applyRightsOps(st.rightsData || { format: "stahlwork-rechte", version: 1, admins: [], users: {} }, st.rightsDirty ? st.rightsOps : []); // inkl. noch nicht gespeicherter Änderungen
   const me = String((od.getAccount() || {}).username || "").toLowerCase();
+  const admins = (data.admins || []).map((x) => String(x).toLowerCase());
+  const users = Object.entries(data.users || {}).filter(([mail]) => mail !== me).sort((a, b) => a[0].localeCompare(b[0])); // eigene Zeile steht oben
+  const tam = st.rightsTampered;
   const card = el(`<div class="card rights-card"><h3 class="section-title">Benutzer und Rechte</h3>
     <p class="muted">${ab ? `Gemeinsame Ablage von ${h(ab.owner || "")}.` : "Die Daten liegen in deinem OneDrive (Ordner Stahlwork). Hier legst du fest, wer sie mit Stahlwork nutzen darf."} Wer hier nicht steht, hat keinen Zugriff.</p>
     <div class="r-row r-head"><span>Anmeldename (E-Mail)</span><span>BauDoc</span><span>BauMon</span><span>BauKon</span><span></span></div>
-    <div class="r-row r-me"><span>${h(me)} <span class="p-badge">${ab ? "Verwalter" : "Besitzer"}</span></span><span>✓</span><span>✓</span><span>✓</span><span></span></div>
-    ${users.map(([mail, u]) => `<div class="r-row" data-mail="${h(mail)}"><span>${h(mail)}</span>
-      <span>${u.doc ? "✓" : ""}</span><span>${u.mon ? "✓" : ""}</span><span>${u.kon ? "✓" : ""}</span>
-      <span><button type="button" class="secondary small icon-only" data-edit title="Bearbeiten" aria-label="${h(mail)} bearbeiten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg></button></span></div>`).join("")}
+    ${tam ? `<div class="r-tamper"><p class="error-text small-note">Die Rechte-Datei wurde außerhalb der App geändert${tam.by ? ` (von ${h(tam.by)})` : ""}${tam.at ? `, ${h(formatDateTimeDE(new Date(tam.at)))}` : ""}. Diese Änderung gilt nicht – es gilt weiter die letzte Fassung von dir bzw. einem Admin${tam.restored ? "; sie wurde wiederhergestellt" : ""}.</p><button type="button" class="secondary small" id="rTamOk">OK</button></div>` : ""}
+    <div class="r-row r-me"><span>${h(me)} <span class="p-badge">${ab ? "Admin" : "Besitzer"}</span></span><span>✓</span><span>✓</span><span>✓</span><span></span></div>
+    ${users.map(([mail, u]) => { const adm = admins.includes(mail); return `<div class="r-row" data-mail="${h(mail)}"><span>${h(mail)}${adm ? ' <span class="p-badge">Admin</span>' : ""}</span>
+      <span>${u.doc || adm ? "✓" : ""}</span><span>${u.mon || adm ? "✓" : ""}</span><span>${u.kon || adm ? "✓" : ""}</span>
+      <span><button type="button" class="secondary small icon-only" data-edit title="Bearbeiten" aria-label="${h(mail)} bearbeiten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg></button></span></div>`; }).join("")}
     <div class="r-row r-add"><input type="email" id="rMail" placeholder="${h((CONFIG.orgDomains || [])[0] ? "name@" + CONFIG.orgDomains[0] : "vorname.nachname@…")}" autocomplete="off">
       <span><input type="checkbox" id="rDoc" checked aria-label="BauDoc"></span><span><input type="checkbox" id="rMon" aria-label="BauMon"></span><span><input type="checkbox" id="rKon" aria-label="BauKon"></span>
       <span><button type="button" class="primary small" id="rAdd">+</button></span></div>
-    ${!ab ? `<div class="r-invite"><p class="muted">Einladen: Person oben eintragen, dann diesen Link schicken. Sie öffnet ihn einmal und meldet sich an.</p>
+    <div class="r-invite"><p class="muted">Einladen: Person oben eintragen, dann diesen Link schicken. Sie öffnet ihn einmal und meldet sich an.</p>
       <button type="button" class="secondary" id="rLink">Einladungslink kopieren</button></div>
-      <details class="r-join"><summary>Einladung von einem Kollegen erhalten?</summary>
+    <p class="muted small-note">Admins dürfen Benutzer und Rechte verwalten und haben alle Module. Die Rechte-Datei können nur du${ab ? " (bzw. der Besitzer der Ablage)" : ""} und Admins ändern – Änderungen von anderen (z. B. direkt in OneDrive) werden nicht übernommen.</p>
+    ${!ab ? `<details class="r-join"><summary>Einladung von einem Kollegen erhalten?</summary>
         <p class="muted">Einladungslink hier einfügen – z. B. in der App auf dem Home-Bildschirm, wenn sich der Link dort nicht öffnen lässt.</p>
         <div class="row"><input type="url" id="rJoin" placeholder="https://…?ablage=…" autocomplete="off"><button type="button" class="primary small" id="rJoinBtn">Beitreten</button></div></details>` : ""}
     ${st.rightsDirty ? `<p class="muted small-note">Änderungen werden beim nächsten Abgleich gespeichert.</p>` : ""}</div>`);
   app.appendChild(card);
-  const save = (users2) => { st.rightsData = { ...data, users: users2 }; st.rightsDirty = true; saveSoon(); sync.schedule(500); render(); };
+  const tok = $("#rTamOk", card); if (tok) tok.onclick = () => { st.rightsTampered = null; saveSoon(); render(); };
+  // Änderung als Schritt merken; beim Abgleich auf den aktuellen Stand der Rechte-Datei angewendet
+  const save = (...ops) => { st.rightsOps = [...(st.rightsDirty ? st.rightsOps || [] : []), ...ops]; st.rightsDirty = true; saveSoon(); sync.schedule(500); render(); };
   for (const row of $$(".r-row[data-mail]", card)) {
     const mail = row.dataset.mail;
     const remove = async () => {
       if (!confirm(`${mail} entfernen?\n\nDie Person hat danach keinen Zugriff mehr auf Stahlwork-Daten.`)) return false;
-      if (!ab) { try { await sync.unshare(mail); } catch (e) { toast("OneDrive-Freigabe konnte nicht entfernt werden: " + (e.message || e) + " – bitte im OneDrive prüfen.", "warn", 9000); } }
-      const u2 = { ...data.users }; delete u2[mail]; save(u2);
+      try { await sync.unshare(mail); } catch (e) { toast("OneDrive-Freigabe konnte nicht entfernt werden: " + (e.message || e) + (ab ? " – bitte den Besitzer der Ablage bitten, sie im OneDrive zu entfernen." : " – bitte im OneDrive prüfen."), "warn", 9000); }
+      save({ mail, del: true });
     };
     // Bearbeiten in einem eigenen Fenster (kein versehentliches Umschalten in der Liste)
     $("[data-edit]", row).onclick = () => {
       const u = (data.users || {})[mail] || {};
+      const adm0 = admins.includes(mail);
       const body = el(`<div class="mon-form"><p><b>${h(mail)}</b></p>
-        <label class="opt-row"><input type="checkbox" class="e-doc" ${u.doc ? "checked" : ""}> <span>BauDoc</span></label>
-        <label class="opt-row"><input type="checkbox" class="e-mon" ${u.mon ? "checked" : ""}> <span>BauMon</span></label>
-        <label class="opt-row"><input type="checkbox" class="e-kon" ${u.kon ? "checked" : ""}> <span>BauKon</span></label></div>`);
+        <label class="opt-row"><input type="checkbox" class="e-doc" ${u.doc || adm0 ? "checked" : ""}> <span>BauDoc</span></label>
+        <label class="opt-row"><input type="checkbox" class="e-mon" ${u.mon || adm0 ? "checked" : ""}> <span>BauMon</span></label>
+        <label class="opt-row"><input type="checkbox" class="e-kon" ${u.kon || adm0 ? "checked" : ""}> <span>BauKon</span></label>
+        <label class="opt-row"><input type="checkbox" class="e-admin" ${adm0 ? "checked" : ""}> <span><b>Admin</b> – darf Benutzer und Rechte verwalten (hat alle Module)</span></label></div>`);
+      const admBox = $(".e-admin", body);
+      const syncAdm = () => { for (const c of $$(".e-doc, .e-mon, .e-kon", body)) { if (admBox.checked) c.checked = true; c.disabled = admBox.checked; } };
+      admBox.onchange = syncAdm; syncAdm();
       monModal("Rechte bearbeiten", body, [
         { label: "Entfernen", cls: "danger-outline", fn: () => { remove(); } },
         { label: "Abbrechen", fn: () => {} },
         { label: "Speichern", cls: "primary", fn: () => {
-          const doc = $(".e-doc", body).checked, mon = $(".e-mon", body).checked, kon = $(".e-kon", body).checked;
+          const doc = $(".e-doc", body).checked, mon = $(".e-mon", body).checked, kon = $(".e-kon", body).checked, adm = admBox.checked;
           if (!doc && !mon && !kon) { toast("Mindestens ein Modul – sonst „Entfernen“.", "warn"); return false; }
-          save({ ...data.users, [mail]: { ...u, doc, mon, kon } });
+          if (adm && !adm0 && !confirm(`${mail} zum Admin machen?\n\nAdmins dürfen Benutzer und Rechte verwalten (auch weitere Admins ernennen) und haben alle Module.`)) return false;
+          save({ mail, user: { doc, mon, kon }, admin: adm });
         } },
       ]);
     };
@@ -2276,12 +2288,10 @@ function renderRightsCard(app) {
     if (mail === me || (data.users || {})[mail]) { toast("Diese Person steht schon in der Liste.", "warn"); return; }
     const doc = $("#rDoc", card).checked, mon = $("#rMon", card).checked, kon = $("#rKon", card).checked;
     if (!doc && !mon && !kon) { toast("Bitte mindestens ein Modul anhaken.", "warn"); return; }
-    if (!ab) {
-      // Ordner Stahlwork in deinem OneDrive für die Person freigeben (Bearbeiten)
-      try { await sync.share(mail); toast(`${mail}: Ordner Stahlwork freigegeben. Jetzt den Einladungslink schicken.`, "info", 6000); }
-      catch (e) { toast("Freigabe im OneDrive nicht möglich: " + (e.message || e) + " – bitte den Ordner Stahlwork selbst für die Person freigeben (Bearbeiten).", "warn", 10000); }
-    }
-    save({ ...(data.users || {}), [mail]: { doc, mon, kon } });
+    // Ordner Stahlwork für die Person freigeben (Bearbeiten) – als Admin in der gemeinsamen Ablage nur, wenn OneDrive es erlaubt
+    try { await sync.share(mail); toast(`${mail}: Ordner Stahlwork freigegeben. Jetzt den Einladungslink schicken.`, "info", 6000); }
+    catch (e) { toast("Freigabe im OneDrive nicht möglich: " + (e.message || e) + (ab ? " – bitte den Besitzer der Ablage bitten, den Ordner Stahlwork für die Person freizugeben (Bearbeiten)." : " – bitte den Ordner Stahlwork selbst für die Person freigeben (Bearbeiten)."), "warn", 10000); }
+    save({ mail, user: { doc, mon, kon } });
   };
   const jb = $("#rJoinBtn", card);
   if (jb) jb.onclick = () => { const t = $("#rJoin", card).value.trim(); const m = t.match(/[?&]ablage=([^&#\s]+)/); joinAblage(m ? m[1] : t); };
@@ -2289,7 +2299,7 @@ function renderRightsCard(app) {
   if (lk) lk.onclick = async () => {
     try {
       const info = await sync.inviteInfo();
-      const url = `${od.redirectUri()}?ablage=${encodeURIComponent(info.driveId)}~${encodeURIComponent(info.itemId)}~${encodeURIComponent((od.getAccount() || {}).name || "")}`;
+      const url = `${od.redirectUri()}?ablage=${encodeURIComponent(info.driveId)}~${encodeURIComponent(info.itemId)}~${encodeURIComponent((ab && ab.owner) || (od.getAccount() || {}).name || "")}`; // Name des Besitzers der Ablage
       try { await navigator.clipboard.writeText(url); toast("Einladungslink kopiert – per E-Mail oder Teams schicken.", "info", 5000); }
       catch { prompt("Einladungslink (kopieren):", url); }
     } catch (e) { toast("Link nicht möglich: " + (e.message || e), "error", 7000); }
@@ -2630,10 +2640,11 @@ function versionMismatch() {
     try { await db.outboxPut({ id: "konpdf:" + name, kon: true, name, blob }); } catch { return false; }
     await sync.updateOutboxCount(); sync.schedule(800); return true;
   }, schedule: () => sync.schedule(2000), account: () => od.getAccount(), createBV: quickCreateBV, openMail, findBV: (n) => { const p = findByNumber(n); return p ? { p, archived: S.state.archivedProjects.includes(p) } : null; }, placeSuggest: (input, list, cb) => attachPlaceSuggest(input, list, cb), projects: () => S.state.projects.slice().sort((a, b) => a.number.localeCompare(b.number)) });
-  let rightsKey = JSON.stringify(S.state.rights);
+  const rkey = () => JSON.stringify([S.state.rights, S.state.rightsTampered, S.state.view === "settings" ? S.state.rightsData : 0]); // auch Hinweis und geänderte Rechte-Liste sofort zeigen
+  let rightsKey = rkey();
   sync.onStatus(() => {
     updateSyncChip(); updateAuthBar();
-    const k = JSON.stringify(S.state.rights);
+    const k = rkey();
     if (k !== rightsKey) { rightsKey = k; render(); }
   });
   sync.onData(() => requestRender());

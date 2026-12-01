@@ -35,6 +35,10 @@ function defaultState() {
     rights: null,      // eigene Rechte in der gemeinsamen Ablage { doc, mon, admin }
     rightsData: null,  // Rechte-Datei (für Verwalter)
     rightsDirty: false,
+    rightsTrusted: null,  // zuletzt als gültig erkannte Rechte-Datei (Schutz vor Änderungen außerhalb der App)
+    rightsTampered: null, // { by, at }: Rechte-Datei wurde von jemandem ohne Admin-Recht geändert
+    rightsOwnETag: null,
+    rightsOps: [],        // noch nicht gespeicherte Änderungen an den Rechten (werden auf den aktuellen Stand angewendet)  // Kennung der zuletzt von diesem Gerät gespeicherten Rechte-Datei
   };
 }
 
