@@ -682,12 +682,13 @@ export function bestellMail(vermieter, buehnen, absender) {
   const subject = `Bestellung ${buehnen.length > 1 ? "Bühnen/Krane" : "Bühne/Kran"} – ${sites.join(", ")}`;
   const grouped = new Map();
   for (const b of buehnen) {
-    const k = [b.typ, baustelleLabel(b), b.standort, b.von, b.bis].join("|");
+    const k = [b.typ, baustelleLabel(b), b.standort, b.auftragsNr, b.von, b.bis].join("|");
     if (grouped.has(k)) grouped.get(k).anzahl += Number(b.anzahl) || 1;
     else grouped.set(k, { ...b, anzahl: Number(b.anzahl) || 1 });
   }
   const lines = [...grouped.values()].map((b) => {
     const parts = [`- ${buehneText(b)}`, `Baustelle: ${baustelleLabel(b)}${b.standort ? ", " + b.standort : ""}`];
+    if (b.auftragsNr) parts.push(`Nummer: ${b.auftragsNr}`);
     parts.push(`Mietbeginn: ${longDate(b.von)}`);
     if (b.bis) parts.push(`Mietende (voraussichtlich): ${longDate(b.bis)}`);
     return parts.join("\n  ");

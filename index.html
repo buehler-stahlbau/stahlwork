@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.27.0-beta" />
+  <meta name="app-version" content="3.27.1-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -600,7 +600,13 @@
     .bsel-bar .row { flex-wrap: wrap; gap: 6px; }
     .mf-list { margin: 0 0 8px; padding-left: 18px; }
     .pos-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
-    .pos-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) 40px; gap: 8px; align-items: center; }
+    .pos-row, .pos-head { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(90px, 34%) 40px; gap: 8px; align-items: center; }
+    .pos-head.field-label { display: grid; margin-bottom: 0; }
+    @media (max-width: 520px) { /* Handy: Nummer unter dem Typ, damit lange Typen lesbar bleiben */
+      .pos-row { grid-template-columns: 22px minmax(0, 1fr) 40px; row-gap: 4px; margin-bottom: 6px; }
+      .pos-row .f-pnr { grid-column: 2; grid-row: 2; }
+      .pos-head.field-label { display: none; }
+    }
     .pos-row .pos-nr { font-weight: 600; color: var(--brand-gray-700); text-align: right; }
     .pos-row .pos-del { align-self: center; }
     .pos-row .pos-del[hidden] { display: block; visibility: hidden; }
