@@ -403,7 +403,22 @@ export async function getJson(parentId, name) {
   const item = await getChild(parentId, name);
   if (!item) return null;
   const res = await fetchContent(item);
-  return { data: await res.json(), eTag: item.eTag, id: item.id };
+  return { data: await res.json(), eTag: item.eTag, id: item.id, modBy: userMail(item.lastModifiedBy) };
+}
+// Anmeldename (E-Mail) aus einer OneDrive-Angabe „erstellt/geändert von“ – diese Angaben setzt Microsoft, nicht die App
+export function userMail(by) {
+  const u = by && by.user;
+  return String((u && (u.email || u.userPrincipalName)) || "").toLowerCase();
+}
+// Versionsverlauf einer Datei (neueste zuerst) und Inhalt einer früheren Fassung
+export async function listVersions(itemId) {
+  const j = await gjson(`${D()}/items/${iid(itemId)}/versions`);
+  return j.value || [];
+}
+export async function getVersionJson(itemId, versionId) {
+  const res = await gfetch(`${D()}/items/${iid(itemId)}/versions/${iid(versionId)}/content`);
+  if (!res.ok) throw await toError(res);
+  return res.json();
 }
 
 // eTag = nur überschreiben, wenn sich die Datei seitdem nicht geändert hat

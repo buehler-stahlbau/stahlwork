@@ -199,6 +199,58 @@ export function rightsFor(data, me, owner) {
   const u = (d.users || {})[me] || null;
   return { doc: admin || !!(u && u.doc), mon: admin || !!(u && u.mon), kon: admin || !!(u && u.kon), admin, owner: false };
 }
+/* Schutz der Rechte-Datei: Eine Fassung gilt nur, wenn sie vom Besitzer der Ablage gespeichert wurde
+   oder von jemandem, der in der vorher gültigen Fassung Admin war. „Gespeichert von“ setzt Microsoft
+   (lässt sich nicht fälschen). Ändert jemand anderes die Datei (z. B. direkt in OneDrive), gilt weiter die
+   letzte gültige Fassung; Besitzer/Admins stellen sie beim nächsten Abgleich automatisch wieder her.
+   Fehlt die Angabe (nicht prüfbar), gilt die Datei wie bisher – es wird niemand ausgesperrt. */
+// Änderungen an den Rechten als einzelne Schritte – beim Speichern auf den aktuellen Stand der Datei angewendet,
+// damit gleichzeitige Änderungen zweier Admins sich nicht gegenseitig überschreiben
+//   { mail, user: { doc, mon, kon } } | { mail, del: true } | { mail, admin: true/false }
+export function applyRightsOps(d, ops) {
+  const out = { format: "stahlwork-rechte", version: 1, ...(d || {}), users: { ...((d && d.users) || {}) }, admins: [...((d && d.admins) || [])].map((x) => String(x).toLowerCase()) };
+  for (const op of ops || []) {
+    const m = String(op.mail || "").toLowerCase();
+    if (!m) continue;
+    if (op.del) { delete out.users[m]; out.admins = out.admins.filter((x) => x !== m); continue; }
+    if (op.user) out.users[m] = { ...(out.users[m] || {}), ...op.user };
+    if (op.admin === true && !out.admins.includes(m)) out.admins.push(m);
+    if (op.admin === false) out.admins = out.admins.filter((x) => x !== m);
+  }
+  return out;
+}
+const adminsOf = (d) => ((d && d.admins) || []).map((x) => String(x).toLowerCase());
+async function trustedRights(app, f, data, me, owner) {
+  const st = S.state;
+  const ownerMail = owner ? me : od.userMail(app.createdBy) || od.userMail(app.shared && app.shared.owner);
+  const by = f.modBy;
+  const ok = (who, prev) => !!who && (who === ownerMail || adminsOf(prev).includes(who));
+  const seen = st.rightsTampered && st.rightsTampered.restored ? st.rightsTampered : null; // Hinweis bleibt, bis er weggeklickt wird
+  st.rightsTampered = seen;
+  if (f.eTag && f.eTag === st.rightsOwnETag) { st.rightsTrusted = data; return data; } // eben selbst gespeichert (auch bei abweichender Schreibweise der Adresse)
+  if (!by || !ownerMail) return data; // nicht prüfbar
+  const cache = st.rightsTrusted && st.rightsTrusted.format === "stahlwork-rechte" ? st.rightsTrusted : null;
+  if (ok(by, cache)) { st.rightsTrusted = data; return data; }
+  // Versionsverlauf von alt nach neu: jede Fassung gilt nur, wenn ihr Verfasser in der vorher gültigen Fassung berechtigt war
+  let prev = cache, trusted = null;
+  try {
+    const vs = await od.listVersions(f.id);
+    const older = vs.length && od.userMail(vs[0].lastModifiedBy) === by ? vs.slice(1) : vs; // vs[0] = aktuelle Fassung
+    for (const v of older.slice(0, 50).reverse()) {
+      const who = od.userMail(v.lastModifiedBy);
+      if (!ok(who, prev)) continue;
+      const d = await od.getVersionJson(f.id, v.id);
+      if (d && d.format === "stahlwork-rechte") { prev = d; trusted = d; }
+    }
+  } catch (e) { console.warn("Rechte: Versionsverlauf", e); }
+  if (ok(by, prev)) { st.rightsTrusted = data; return data; } // aktuelle Fassung von einem (inzwischen) berechtigten Admin
+  const good = trusted || cache;
+  if (!good) return data; // keine gültige Fassung auffindbar (z. B. Verlauf gelöscht) – nicht aussperren
+  st.rightsTampered = { by, at: Date.now() };
+  st.rightsTrusted = good;
+  console.warn("Rechte-Datei außerhalb der App geändert von", by, "– letzte gültige Fassung gilt");
+  return good;
+}
 async function syncRights() {
   const st = S.state;
   const me = String((od.getAccount() || {}).username || "").toLowerCase();
@@ -212,14 +264,28 @@ async function syncRights() {
   for (let attempt = 0; attempt < 3; attempt++) {
     const f = await od.getJson(app.id, RIGHTS_FILE);
     let data = (f && f.data && f.data.format === "stahlwork-rechte") ? f.data : { format: "stahlwork-rechte", version: 1, admins: [], users: {} };
+    if (f) data = await trustedRights(app, f, data, me, owner);
     const r0 = rightsFor(data, me, owner);
-    if (st.rightsDirty && st.rightsData && r0.admin) {
-      const res = await od.putJson(app.id, RIGHTS_FILE, { ...st.rightsData, format: "stahlwork-rechte", version: 1, changedAt: Date.now(), changedBy: me }, f ? f.eTag : null);
+    const ops = st.rightsDirty ? st.rightsOps || [] : [];
+    const restore = st.rightsTampered && !st.rightsTampered.restored && r0.admin && !ops.length; // Besitzer/Admin: gültige Fassung wieder speichern
+    if (restore) {
+      const res = await od.putJson(app.id, RIGHTS_FILE, { ...data, format: "stahlwork-rechte", version: 1, changedAt: Date.now(), changedBy: me }, f ? f.eTag : null);
       if (res.conflict) continue;
-      data = st.rightsData;
+      st.rightsOwnETag = res.eTag;
+      st.rightsTampered = { ...st.rightsTampered, restored: true };
+    } else if (ops.length && r0.admin) {
+      const next = { ...applyRightsOps(data, ops), changedAt: Date.now(), changedBy: me };
+      const res = await od.putJson(app.id, RIGHTS_FILE, next, f ? f.eTag : null);
+      if (res.conflict) continue; // inzwischen geändert: neu lesen und Schritte erneut anwenden
+      st.rightsOwnETag = res.eTag;
+      data = next;
+      st.rightsTrusted = data;
+      st.rightsOps = [];
       st.rightsDirty = false;
+      if (st.rightsTampered) st.rightsTampered = { ...st.rightsTampered, restored: true }; // gültige Fassung ist damit wieder gespeichert
     } else if (owner && !f) {
-      await od.putJson(app.id, RIGHTS_FILE, data, null); // Rechte-Datei anlegen
+      const res = await od.putJson(app.id, RIGHTS_FILE, data, null); // Rechte-Datei anlegen
+      st.rightsOwnETag = res.eTag;
     }
     st.rightsData = data;
     st.rights = rightsFor(data, me, owner);
