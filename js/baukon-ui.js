@@ -665,7 +665,7 @@ export function openZut(z, preset = {}) {
   body.appendChild(U.el(`<div><div class="grid2 tight"><div><label class="field-label">von</label><input type="date" class="f-von" value="${h(cur.von)}" /></div>
     <div><label class="field-label">bis</label><input type="date" class="f-bis" value="${h(cur.bis)}" /></div></div>
     <label class="field-label">Abschnitt (optional)</label><input type="text" class="f-text" maxlength="120" value="${h(cur.text || "")}" placeholder="z. B. Halle, Bühne, Carport" />
-    <p class="muted small-note">${isNew ? "Der Balken ist zunächst ein weißer Platzhalter. Die Kürzel (U, W, A, V, M, D bzw. B, F, S) trägst du danach in der Planung je Tag ein." : `Kürzel: ${Object.keys(cur.codes || {}).length ? h(Object.entries(cur.codes).sort().map(([d, c]) => `${shortDate(d)} ${c}`).join(" · ")) : "noch keine (Platzhalter)"}`}</p></div>`));
+    <p class="muted small-note">${isNew ? "Der Balken ist zunächst ein weißer Platzhalter. Die Kürzel (M, U, V, D, A, W bzw. F, S, B) trägst du danach in der Planung je Tag ein." : `Kürzel: ${Object.keys(cur.codes || {}).length ? h(Object.entries(cur.codes).sort().map(([d, c]) => `${shortDate(d)} ${c}`).join(" · ")) : "noch keine (Platzhalter)"}`}</p></div>`));
   if (ro) U.$$("input,select,textarea", body).forEach((x) => { x.disabled = true; });
   const save = () => {
     const kId = body.querySelector(".f-k").value;

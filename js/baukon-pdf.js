@@ -207,8 +207,8 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
   leg([255, 255, 255], "Platzhalter", true);
   for (const t of ["urlaub", "krank", "ausgleich", "schule", "schulung", "frei", "feiertag"]) leg(KON_COLORS[t], `${SHORT[t]} ${LABEL[t]}`);
   const codes = (cs) => cs.map((c) => `${c} ${K.CODE_NAMES[c]}`).join(" · ");
-  y += 13; lx = ML; leg(KON_COLORS.stahl0, `Stahlbau: ${codes(["M", "U", "V", "D", "A", "W"])}`);
-  y += 13; lx = ML; leg(KON_COLORS.roh0, `Rohbau: ${codes(["F", "S", "B"])}`);
+  y += 13; lx = ML; leg(KON_COLORS.stahl0, `Stahlbau: ${codes(K.STAHL)}`);
+  y += 13; lx = ML; leg(KON_COLORS.roh0, `Rohbau: ${codes(K.ROH)}`);
 
   /* ---------- Fußzeile ---------- */
   const total = pdf.getNumberOfPages();
