@@ -724,6 +724,17 @@ export function beginnMail(vermieter, b, altVon, absender) {
   return `mailto:${encodeURIComponent(vermieter.email || "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
+// mehrere Geräte EINES Vermieters: items = [{ b: <Gerät mit neuem Mietbeginn>, altVon }]
+export function beginnMailMulti(vermieter, items, absender) {
+  if (items.length === 1) return beginnMail(vermieter, items[0].b, items[0].altVon, absender);
+  const anrede = vermieter.ansprechpartner ? `Guten Tag ${vermieter.ansprechpartner},` : "Sehr geehrte Damen und Herren,";
+  const sites = [...new Set(items.map((x) => baustelleLabel(x.b)))];
+  const subject = `Änderung Mietbeginn Bühnen/Krane – ${sites.join(", ")}`;
+  const lines = items.map(({ b, altVon }) => [geraetLines(b), `  Mietbeginn bisher: ${longDate(altVon)}`, `  Mietbeginn neu: ${longDate(b.von)}`, ...(b.bis ? [`  Mietende (voraussichtlich): ${longDate(b.bis)}`] : [])].join("\n"));
+  const body = [anrede, "", "der Mietbeginn für folgende Geräte ändert sich:", "", ...lines, "", "Bitte bestätigen Sie uns die Änderung.", "", ...mailSig(absender)].join("\n");
+  return `mailto:${encodeURIComponent(vermieter.email || "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
 /* ---------- Datei für die tägliche E-Mail (Power Automate) ----------
    Je Tag (heute + 60 Tage) die bis dahin fälligen, nicht abgemeldeten Bühnen –
    fertig als Text/HTML, damit der Ablauf nur noch den heutigen Tag auslesen muss. */
@@ -804,7 +815,7 @@ function cleanRecord0(kind, r) {
     case "buehnen": return { ...base, bvNumber: /^\d{5}$/.test(r.bvNumber || "") ? r.bvNumber : "", baustelle: s(r.baustelle), standort: s(r.standort),
       vermieterId: ID_RE.test(String(r.vermieterId || "")) ? r.vermieterId : null, typ: s(r.typ), anzahl: Math.max(1, Math.min(99, Number(r.anzahl) || 1)),
       von: day(r.von), bis: day(r.bis), abgemeldetAm: day(r.abgemeldetAm), auftragsNr: s(r.auftragsNr), notiz: s(r.notiz, 1000),
-      bestelltVon: day(r.bestelltVon), bestelltAm: day(r.bestelltAm), mietfrei: mietfreiList(r.mietfrei) };
+      bestelltVon: day(r.bestelltVon), bestelltAm: day(r.bestelltAm), bestelltWie: ["mail", "telefon"].includes(r.bestelltWie) ? r.bestelltWie : "", mietfrei: mietfreiList(r.mietfrei) };
   }
   return null;
 }
