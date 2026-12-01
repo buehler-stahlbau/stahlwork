@@ -903,7 +903,7 @@ export function renderMonBuehnen(app) {
       const v = M.get("vermieter", vid);
       const grp = U.el(`<div class="mon-vgroup">
         <div class="mon-vhead"><div><b>${h(v ? v.firma : vid ? "Unbekannter Vermieter" : "Bühler (eigene)")}</b>${v && v.ansprechpartner ? ` <span class="muted">· ${h(v.ansprechpartner)}</span>` : ""}</div>
-          ${!editable() ? "" : v ? `<button class="primary small" type="button" data-mail="${h(vid)}">${ICO.mail} Abmelden per E-Mail</button>` : `<button class="primary small" type="button" data-done="${h(vid || "")}">${ICO.check} Als abgemeldet markieren</button>`}</div>
+          ${!editable() ? "" : v ? `<span class="row"><button class="secondary small" type="button" data-tel>Telefonisch abgemeldet</button><button class="primary small" type="button" data-mail="${h(vid)}">${ICO.mail} Abmelden per E-Mail</button></span>` : `<button class="primary small" type="button" data-done="${h(vid || "")}">${ICO.check} Als abgemeldet markieren</button>`}</div>
         ${list.map((b) => buehneRow(b, true)).join("")}
         <div class="mon-sent" hidden><span>E-Mail an ${h(v ? v.firma : "")} gesendet?</span><span class="row"><button class="secondary small" type="button" data-notsent>Nein</button><button class="primary small" type="button" data-done="${h(vid)}">${ICO.check} Ja, als abgemeldet markieren</button></span></div>
       </div>`);
@@ -917,7 +917,9 @@ export function renderMonBuehnen(app) {
       };
       const ns = grp.querySelector("[data-notsent]");
       if (ns) ns.onclick = () => { grp.querySelector(".mon-sent").hidden = true; };
-      for (const db of grp.querySelectorAll("[data-done]")) db.onclick = () => { for (const b of list) M.put("buehnen", { ...b, abgemeldetAm: t }); toast(`${list.length} Bühne(n)/Kran(e) als abgemeldet markiert.`, "info", 3000); changed(); };
+      for (const db of grp.querySelectorAll("[data-done]")) db.onclick = () => { markAbgemeldet(list, v ? "mail" : ""); changed(); };
+      const tb = grp.querySelector("[data-tel]");
+      if (tb) tb.onclick = () => { markAbgemeldet(list, "telefon"); changed(); };
     }
     app.appendChild(card);
   }
@@ -932,7 +934,7 @@ export function renderMonBuehnen(app) {
 }
 
 function buehneRow(b, due = false) {
-  const status = b.abgemeldetAm ? `abgemeldet ${M.shortDate(b.abgemeldetAm)}` : b.bis ? `Mietende ${M.wdName(b.bis)} ${M.shortDate(b.bis)}` : "ohne Enddatum";
+  const status = b.abgemeldetAm ? M.abmeldeText(b) : b.bis ? `Mietende ${M.wdName(b.bis)} ${M.shortDate(b.bis)}` : "ohne Enddatum";
   return `<button type="button" class="mon-brow ${due ? "due" : ""}" data-bid="${h(b.id)}">
     <span class="mon-brow-main"><b>${h(M.baustelleLabel(b))}</b> · ${h(M.buehneText(b))}</span>
     <span class="muted">${h(vermieterName(b.vermieterId))}${b.auftragsNr ? " · Nummer " + h(b.auftragsNr) : ""} · ${h(status)}${(b.mietfrei || []).map((p) => ` · mietfrei ${h(M.shortDate(p.von))}–${h(M.shortDate(p.bis))}`).join("")}</span></button>`;
@@ -1440,6 +1442,14 @@ export function openEinsatz(e, preset = {}) {
 }
 
 // Einsatz löschen. Letzter Einsatz eines BV, auf dem noch Bühnen stehen -> fragen, was mit den Bühnen passiert.
+// Löschen beendet keine Miete: bei bestellten, nicht abgemeldeten Geräten deutlich darauf hinweisen
+function loeschText(bs) {
+  const offen = bs.filter((b) => b.vermieterId && b.bestelltVon && !b.abgemeldetAm);
+  const n = bs.length === 1 ? "Diese Bühne / diesen Kran" : `${bs.length} Bühnen/Krane`;
+  if (!offen.length) return `${n} endgültig löschen?`;
+  const vs = [...new Set(offen.map((b) => vermieterName(b.vermieterId)))].join(", ");
+  return `ACHTUNG: ${offen.length === 1 ? "Das Gerät ist" : `${offen.length} Geräte sind`} bei ${vs} bestellt und NICHT abgemeldet.\n\nLöschen beendet die Miete nicht – der Vermieter rechnet weiter!\nZum Beenden der Miete bitte „Abbrechen“ und „Abmelden“ wählen.\n\nNur löschen, wenn es ein Fehleintrag ist. ${n} trotzdem löschen?`;
+}
 function deleteEinsatz(e) {
   const others = M.list("einsaetze").some((o) => o.id !== e.id && M.sameSite(o, e));
   const bs = others ? [] : M.buehnenOf(e).filter((b) => !b.abgemeldetAm);
@@ -1452,7 +1462,7 @@ function deleteEinsatz(e) {
     <p class="muted">Was soll damit passieren? Der Einsatz wird in jedem Fall gelöscht.</p></div>`);
   const done = (msg) => { M.remove("einsaetze", e.id); toast(msg, "info", 3500); changed(); };
   modal("Einsatz löschen", body, [
-    { label: "Löschen", cls: "danger-outline", fn: () => { if (!confirm(`${bs.length} Bühne(n)/Kran(e) endgültig löschen?`)) return false; for (const b of bs) M.remove("buehnen", b.id); done(`Einsatz und ${bs.length} Bühne(n) gelöscht.`); } },
+    { label: "Löschen", cls: "danger-outline", fn: () => { if (!confirm(loeschText(bs))) return false; for (const b of bs) M.remove("buehnen", b.id); done(`Einsatz und ${bs.length} Bühne(n) gelöscht.`); } },
     { label: "Abbrechen", fn: () => {} },
     { label: "Trotzdem behalten", fn: () => done("Einsatz gelöscht – Bühnen/Krane bleiben (Planung › Bühnen › „Bühnen + Krane ohne Einsatz“).") },
     { label: "Abmelden", cls: "primary", fn: () => { done("Einsatz gelöscht."); setTimeout(() => abmeldenDialog(bs), 50); } },
@@ -1475,7 +1485,7 @@ function abmeldenDialog(bs) {
       const v = vid && M.get("vermieter", vid);
       const grp = U.el(`<div class="mon-vgroup">
         <div class="mon-vhead"><div><b>${h(v ? v.firma : "Bühler (eigene)")}</b></div>
-          ${v && v.email ? `<button class="primary small" type="button" data-mail>${ICO.mail} Abmelden per E-Mail</button>` : `<button class="primary small" type="button" data-done>${ICO.check} Als abgemeldet markieren</button>`}</div>
+          ${v ? `<span class="row"><button class="secondary small" type="button" data-tel>Telefonisch abgemeldet</button>${v.email ? `<button class="primary small" type="button" data-mail>${ICO.mail} Abmelden per E-Mail</button>` : ""}</span>` : `<button class="primary small" type="button" data-done>${ICO.check} Als abgemeldet markieren</button>`}</div>
         ${list.map((b) => `<div class="muted">${h(M.buehneText(b))}${b.bis ? " · Mietende " + h(M.shortDate(b.bis)) : ""}</div>`).join("")}
         ${v && !v.email ? `<p class="muted small-note">Für ${h(v.firma)} ist keine E-Mail-Adresse hinterlegt.</p>` : ""}
         <div class="mon-sent" hidden><span>E-Mail an ${h(v ? v.firma : "")} gesendet?</span><span class="row"><button class="secondary small" type="button" data-notsent>Nein</button><button class="primary small" type="button" data-done>${ICO.check} Ja, als abgemeldet markieren</button></span></div></div>`);
@@ -1483,7 +1493,9 @@ function abmeldenDialog(bs) {
       const mb = grp.querySelector("[data-mail]");
       if (mb) mb.onclick = () => { U.openMail(M.abmeldeMail(v, list, (U.account() || {}).name)); grp.querySelector(".mon-sent").hidden = false; };
       const ns = grp.querySelector("[data-notsent]"); if (ns) ns.onclick = () => { grp.querySelector(".mon-sent").hidden = true; };
-      for (const d of grp.querySelectorAll("[data-done]")) d.onclick = () => { for (const b of list) M.put("buehnen", { ...b, abgemeldetAm: M.today() }); toast(`${list.length} Bühne(n)/Kran(e) als abgemeldet markiert.`, "info", 3000); U.schedule(); U.render(); draw(); };
+      for (const d of grp.querySelectorAll("[data-done]")) d.onclick = () => { markAbgemeldet(list, v ? "mail" : ""); U.schedule(); U.render(); draw(); };
+      const tb = grp.querySelector("[data-tel]");
+      if (tb) tb.onclick = () => { markAbgemeldet(list, "telefon"); U.schedule(); U.render(); draw(); };
     }
     if (!open) body.innerHTML = `<p>${ICO.check} Alle Bühnen/Krane sind abgemeldet.</p>`;
   };
@@ -1499,6 +1511,13 @@ function askSent(title, text, onYes) {
   ]);
 }
 const vermieterOf = (b) => (b && b.vermieterId ? M.get("vermieter", b.vermieterId) : null);
+// als abgemeldet vermerken (wie = "mail" | "telefon" | "" bei eigenen Geräten)
+function markAbgemeldet(bs, wie) {
+  const t = M.today();
+  for (const b of bs) { const cur = M.get("buehnen", b.id); if (cur) M.put("buehnen", { ...cur, abgemeldetAm: t, abgemeldetWie: wie }); }
+  const st = bs.filter((b) => M.isStorno(b, t)).length;
+  toast(`${bs.length} Bühne(n)/Kran(e) als ${st === bs.length ? "storniert" : st ? "abgemeldet/storniert" : "abgemeldet"} vermerkt${wie === "telefon" ? " (telefonisch)" : ""}.`, "info", 3000);
+}
 const absenderName = () => { const acc = U.account(); return acc && acc.name; };
 // Mietbeginn wurde dem Vermieter schon mitgeteilt und soll geändert werden: Warnung + Meldung (E-Mail/telefonisch) oder abbrechen
 function beginnPrompt(b, next, onSaved) {
@@ -1573,11 +1592,18 @@ function termineMulti(bs, after) {
 // Mehrere Bühnen/Krane EINES Vermieters (aus dem Einsatz-Dialog): gemeinsam abmelden
 function abmeldenMulti(bs, after) {
   const v = vermieterOf(bs[0]);
-  const mark = () => { for (const b of bs) { const cur = M.get("buehnen", b.id); if (cur) M.put("buehnen", { ...cur, abgemeldetAm: M.today() }); } toast(`${bs.length} Bühne(n)/Kran(e) als abgemeldet markiert.`, "info", 3000); changed(); if (after) after(); };
-  if (!v) { if (confirm(`${bs.length} eigene Bühne(n)/Kran(e) als abgemeldet markieren?`)) mark(); return; }
-  if (!v.email) { toast(`Für ${v.firma} ist keine E-Mail-Adresse hinterlegt (BauMon › Bühnen › Vermieter).`, "warn", 7000); return; }
-  U.openMail(M.abmeldeMail(v, bs, absenderName()));
-  askSent("Abmeldung gesendet?", `E-Mail an ${h(v.firma)} gesendet? Dann werden ${bs.length} Gerät(e) als abgemeldet markiert.`, mark);
+  const mark = (wie) => { markAbgemeldet(bs, wie); changed(); if (after) after(); };
+  if (!v) { if (confirm(`${bs.length} eigene Bühne(n)/Kran(e) als abgemeldet markieren?`)) mark(""); return; }
+  const st = bs.filter((b) => M.isStorno(b)).length;
+  const body = U.el(`<div class="mon-form"><p><b>${bs.length} Geräte</b> · ${h(v.firma)}</p>
+    <ul class="mf-list">${bs.map((b) => `<li>${h(M.buehneText(b))}${b.auftragsNr ? " · Nummer " + h(b.auftragsNr) : ""} · ${M.isStorno(b) ? `Mietbeginn ${h(M.shortDate(b.von))} – <b>wird storniert</b>` : `Mietende ${h(b.bis ? M.shortDate(b.bis) : "…")}`}</li>`).join("")}</ul>
+    ${st ? `<p class="muted small-note">Geräte vor dem Mietbeginn werden storniert (noch nicht geliefert).</p>` : ""}</div>`);
+  const acts = [{ label: "Abbrechen", fn: () => {} }, { label: "Telefonisch abgemeldet", fn: () => mark("telefon") }];
+  if (v.email) acts.push({ label: "E-Mail senden", cls: "primary", fn: () => {
+    U.openMail(M.abmeldeMail(v, bs, absenderName()));
+    askSent("Abmeldung gesendet?", `E-Mail an ${h(v.firma)} gesendet? Dann werden ${bs.length} Gerät(e) als abgemeldet vermerkt.`, () => mark("mail"));
+  } });
+  modal(st === bs.length ? "Stornieren" : "Abmelden", body, acts);
 }
 // Mehrere Bühnen/Krane EINES Vermieters: ein Mietfrei-Zeitraum, eine Meldung
 function mietfreiMultiDialog(bs, after) {
@@ -1783,7 +1809,7 @@ export function openBuehne(b, preset = {}, after) {
     toast(`Als telefonisch bestellt vermerkt (Mietbeginn ${M.shortDate(recs[0].von)}).`, "info", 3000);
   };
   const actions = ro ? [{ label: "Schließen", fn: () => {} }] : [
-    ...(isNew ? [] : [{ label: "Löschen", cls: "danger-outline", fn: () => { if (!confirm("Diese Bühne / diesen Kran löschen?")) return false; M.remove("buehnen", cur.id); changed(); if (after) after(); } }]),
+    ...(isNew ? [] : [{ label: "Löschen", cls: "danger-outline", fn: () => { if (!confirm(loeschText([cur]))) return false; M.remove("buehnen", cur.id); changed(); if (after) after(); } }]),
     { label: "Abbrechen", fn: () => {} },
     ...(isNew ? [{ label: "Anlegen", fn: save },
       { label: "Telefonisch bestellt", fn: () => { if (save() === false) return false; phoned(saved); } },
@@ -1793,9 +1819,9 @@ export function openBuehne(b, preset = {}, after) {
   const dlg = modal(isNew ? "Neue Bühne / neuer Kran" : "Bühne / Kran", body, actions);
   if (!isNew && !ro) {
     const bar = U.el(`<div class="mon-abm-bar">${cur.abgemeldetAm
-      ? `<span>Abgemeldet am ${h(M.longDate(cur.abgemeldetAm))}</span><button type="button" class="secondary small" data-reakt>Wieder aktiv</button>`
-      : `<span>${M.isDue(cur) ? "Abmelden fällig" : "Im Einsatz"}</span><span class="row"><button type="button" class="secondary small" data-mf>Mietfrei melden</button><button type="button" class="${M.isDue(cur) ? "primary" : "secondary"} small" data-abm>${ICO.mail} Abmelden</button></span>`}</div>`);
-    const info = U.el(`<div class="mon-bue-info muted small-note">${cur.bestelltVon ? `Bestellt${cur.bestelltWie === "telefon" ? " telefonisch" : cur.bestelltWie === "mail" ? " per E-Mail" : ""} am ${h(M.shortDate(cur.bestelltAm || cur.bestelltVon))} · Mietbeginn mitgeteilt: ${h(M.longDate(cur.bestelltVon))}${cur.von !== cur.bestelltVon ? ` <b class="warn-text">(abweichend: ${h(M.longDate(cur.von))})</b>` : ""}` : `<div class="mf-row">Bestellung noch nicht vermerkt${cur.vermieterId && !cur.abgemeldetAm ? ` <button type="button" class="secondary small" data-mailbest>${ICO.mail} Per E-Mail bestellen</button><button type="button" class="secondary small" data-telbest>Telefonisch bestellt</button>` : ""}</div>`}
+      ? `<span>${h(M.abmeldeText(cur).replace(/^./, (c) => c.toUpperCase()))}</span><button type="button" class="secondary small" data-reakt>Wieder aktiv</button>`
+      : `<span>${M.isDue(cur) ? "Abmelden fällig" : M.isStorno(cur) ? "Bestellt" : "Im Einsatz"}</span><span class="row"><button type="button" class="secondary small" data-mf>Mietfrei melden</button>${cur.vermieterId ? `<button type="button" class="secondary small" data-abmtel>Telefonisch ${M.isStorno(cur) ? "storniert" : "abgemeldet"}</button>` : ""}<button type="button" class="${M.isDue(cur) ? "primary" : "secondary"} small" data-abm>${cur.vermieterId ? ICO.mail + " " : ""}${M.isStorno(cur) ? "Stornieren" : "Abmelden"}</button></span>`}</div>`);
+    const info = U.el(`<div class="mon-bue-info muted small-note">${cur.bestelltVon ? `Bestellt${cur.bestelltWie === "telefon" ? " telefonisch" : cur.bestelltWie === "mail" ? " per E-Mail" : ""} am ${h(M.shortDate(cur.bestelltAm || cur.bestelltVon))} · Mietbeginn mitgeteilt: ${h(M.longDate(cur.bestelltVon))}${cur.von !== cur.bestelltVon ? ` <b class="warn-text">(abweichend: ${h(M.longDate(cur.von))})</b>` : ""}` : !cur.vermieterId ? "" : `<div class="mf-row">Bestellung noch nicht vermerkt${!cur.abgemeldetAm ? ` <button type="button" class="secondary small" data-mailbest>${ICO.mail} Per E-Mail bestellen</button><button type="button" class="secondary small" data-telbest>Telefonisch bestellt</button>` : ""}</div>`}
       ${(cur.mietfrei || []).map((p, i) => `<div class="mf-row"><span class="mf-tag">Mietfrei ${h(M.longDate(p.von))} – ${h(M.longDate(p.bis))}</span> <span>(${p.wie === "telefon" ? "telefonisch" : "per E-Mail"} gemeldet${p.at ? " am " + h(M.shortDate(p.at)) : ""})</span> <button type="button" class="secondary small" data-mfedit="${i}">Ändern</button></div>`).join("")}</div>`);
     body.appendChild(info);
     U.$$("[data-mfedit]", info).forEach((x) => { x.onclick = () => { dlg.close(); mietfreiDialog(cur, cur.mietfrei[Number(x.dataset.mfedit)], after); }; });
@@ -1807,23 +1833,25 @@ export function openBuehne(b, preset = {}, after) {
     if (mfb) mfb.onclick = () => { dlg.close(); mietfreiDialog(cur, null, after); };
     body.appendChild(bar);
     const re = bar.querySelector("[data-reakt]");
-    if (re) re.onclick = () => { M.put("buehnen", { ...cur, abgemeldetAm: "" }); changed(); if (after) after(); dlg.close(); };
+    if (re) re.onclick = () => { M.put("buehnen", { ...cur, abgemeldetAm: "", abgemeldetWie: "" }); changed(); if (after) after(); dlg.close(); };
+    const abt = bar.querySelector("[data-abmtel]");
+    if (abt) abt.onclick = () => { markAbgemeldet([cur], "telefon"); changed(); if (after) after(); dlg.close(); };
     const ab = bar.querySelector("[data-abm]");
     if (ab) ab.onclick = () => {
       const v = cur.vermieterId && M.get("vermieter", cur.vermieterId);
-      const markDone = () => { M.put("buehnen", { ...cur, abgemeldetAm: M.today() }); changed(); if (after) after(); dlg.close(); };
+      const markDone = (wie = v ? "mail" : "") => { markAbgemeldet([cur], wie); changed(); if (after) after(); dlg.close(); };
       if (v && v.email) {
         // E-Mail öffnen; die Rückfrage erscheint in der App (kein Systemdialog – der würde in Safari das Öffnen der E-Mail blockieren)
         const acc = U.account();
         U.openMail(M.abmeldeMail(v, [cur], acc && acc.name));
         const before = bar.innerHTML;
-        bar.innerHTML = `<span>E-Mail an ${h(v.firma)} gesendet?</span><span class="row"><button type="button" class="secondary small" data-notsent>Nein</button><button type="button" class="primary small" data-sent>${ICO.check} Ja, als abgemeldet markieren</button></span>`;
-        bar.querySelector("[data-sent]").onclick = markDone;
+        bar.innerHTML = `<span>E-Mail an ${h(v.firma)} gesendet?</span><span class="row"><button type="button" class="secondary small" data-notsent>Nein</button><button type="button" class="primary small" data-sent>${ICO.check} Ja, als ${M.isStorno(cur) ? "storniert" : "abgemeldet"} vermerken</button></span>`;
+        bar.querySelector("[data-sent]").onclick = () => markDone("mail");
         // Nein: nichts ändern, Knopf „Bühne abmelden“ wieder zeigen
-        bar.querySelector("[data-notsent]").onclick = () => { bar.innerHTML = before; bar.querySelector("[data-abm]").onclick = ab.onclick; };
+        bar.querySelector("[data-notsent]").onclick = () => { bar.innerHTML = before; bar.querySelector("[data-abm]").onclick = ab.onclick; const t2 = bar.querySelector("[data-abmtel]"); if (t2) t2.onclick = abt.onclick; };
         return;
       } else if (v) {
-        if (!confirm(`Für ${v.firma} ist keine E-Mail-Adresse hinterlegt.\nTrotzdem als abgemeldet markieren?`)) return;
+        toast(`Für ${v.firma} ist keine E-Mail-Adresse hinterlegt (BauMon › Bühnen › Vermieter) – oder „Telefonisch abgemeldet“.`, "warn", 7000); return;
       } else if (!confirm("Eigenes Gerät als abgemeldet (zurück) markieren?")) return;
       markDone();
     };
@@ -1967,7 +1995,7 @@ function vermieterCard() {
   const ro = !editable();
   const card = U.el(`<div class="card list-card">${cardHead("Vermieter (Bühnen + Krane)", "vermNew", "+ Vermieter", ro)}${M.list("vermieter").sort((a, b) => a.firma.localeCompare(b.firma, "de", { sensitivity: "base" })).map((v) => `
     <button type="button" class="mon-brow" data-vid="${h(v.id)}"><span class="mon-brow-main"><b>${h(v.firma)}</b>${v.ansprechpartner ? " · " + h(v.ansprechpartner) : ""}</span>
-    <span class="muted">${h(v.email || "keine E-Mail")}${v.telefon ? " · " + h(v.telefon) : ""}${v.kundenNr ? " · Kd.-Nr. " + h(v.kundenNr) : ""}</span></button>`).join("") || `<p class="muted">Noch keine Vermieter.</p>`}</div>`);
+    <span class="muted">${v.email ? h(v.email) : `<b class="warn-text">E-Mail fehlt – bitte nachtragen</b>`}${v.telefon ? " · " + h(v.telefon) : ""}${v.kundenNr ? " · Kd.-Nr. " + h(v.kundenNr) : ""}</span></button>`).join("") || `<p class="muted">Noch keine Vermieter.</p>`}</div>`);
   const vn = card.querySelector("#vermNew"); if (vn) vn.onclick = () => editVermieter(null);
   U.$$("[data-vid]", card).forEach((b) => { b.onclick = () => editVermieter(M.get("vermieter", b.dataset.vid)); });
   return card;
@@ -1981,7 +2009,7 @@ function editVermieter(v) {
   const body = U.el(`<div class="mon-form">
     <label class="field-label">Firma</label><input type="text" class="f-firma" value="${h(cur.firma)}" placeholder="z. B. Seeger" />
     <label class="field-label">Ansprechpartner</label><input type="text" class="f-ap" value="${h(cur.ansprechpartner)}" />
-    <div class="grid2"><div><label class="field-label">E-Mail (für Abmeldungen)</label><input type="email" class="f-mail" value="${h(cur.email)}" /></div>
+    <div class="grid2"><div><label class="field-label">E-Mail (Pflicht)</label><input type="email" class="f-mail" value="${h(cur.email)}" /></div>
     <div><label class="field-label">Telefon</label><input type="tel" class="f-tel" value="${h(cur.telefon)}" /></div></div>
     <label class="field-label">Kunden-Nr. bei diesem Vermieter</label><input type="text" class="f-kd" value="${h(cur.kundenNr)}" placeholder="optional" /></div>`);
   if (ro) U.$$("input", body).forEach((x) => { x.disabled = true; });
@@ -1989,7 +2017,8 @@ function editVermieter(v) {
     const firma = body.querySelector(".f-firma").value.trim();
     const email = body.querySelector(".f-mail").value.trim();
     if (!firma) { toast("Bitte die Firma angeben.", "warn"); return false; }
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("Die E-Mail-Adresse sieht nicht gültig aus.", "warn"); return false; }
+    if (!email) { toast("Bitte die E-Mail-Adresse angeben – Bestellung, Mietfrei und Abmeldung laufen darüber.", "warn"); body.querySelector(".f-mail").focus(); return false; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("Die E-Mail-Adresse sieht nicht gültig aus.", "warn"); return false; }
     M.put("vermieter", { ...cur, firma, email, ansprechpartner: body.querySelector(".f-ap").value.trim(), telefon: body.querySelector(".f-tel").value.trim(), kundenNr: body.querySelector(".f-kd").value.trim() });
     changed();
   };

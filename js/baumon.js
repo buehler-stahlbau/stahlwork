@@ -634,26 +634,41 @@ export function autoSignature() {
 }
 export function ownSignature() { return String((S.state.prefs && S.state.prefs.mailSignature) || "").trim(); }
 export function signature() { return ownSignature() || autoSignature(); }
-export function abmeldeMail(vermieter, buehnen, absender) {
+// vor dem Mietbeginn abgemeldet = storniert (noch nicht geliefert)
+export function isStorno(b, day = today()) { return !!b.von && b.von > (b.abgemeldetAm || day); }
+// „abgemeldet per E-Mail am 01.12.“ / „storniert telefonisch am …“
+export function abmeldeText(b) {
+  const wie = b.abgemeldetWie === "telefon" ? " telefonisch" : b.abgemeldetWie === "mail" ? " per E-Mail" : "";
+  return `${isStorno(b) ? "storniert" : "abgemeldet"}${wie} am ${shortDate(b.abgemeldetAm)}`;
+}
+export function abmeldeMail(vermieter, buehnen, absender, day = today()) {
   const anrede = vermieter.ansprechpartner ? `Guten Tag ${vermieter.ansprechpartner},` : "Sehr geehrte Damen und Herren,";
   const sites = [...new Set(buehnen.map((b) => baustelleLabel(b)))];
-  const subject = `Abmeldung ${buehnen.length > 1 ? "Bühnen/Krane" : "Bühne/Kran"} – ${sites.join(", ")}`;
-  const grouped = new Map();
-  for (const b of buehnen) {
-    const k = [b.typ, baustelleLabel(b), b.standort, b.auftragsNr, b.bis].join("|");
-    if (grouped.has(k)) grouped.get(k).anzahl += Number(b.anzahl) || 1;
-    else grouped.set(k, { ...b, anzahl: Number(b.anzahl) || 1 });
-  }
-  const lines = [...grouped.values()].map((b) => {
+  // vor dem Mietbeginn: Stornierung · nach dem geplanten Mietende: Mietende = heute (die Miete endet erst mit der Abmeldung)
+  const storno = buehnen.filter((b) => isStorno(b, day)), ab = buehnen.filter((b) => !isStorno(b, day));
+  const art = !ab.length ? "Stornierung" : !storno.length ? "Abmeldung" : "Abmeldung/Stornierung";
+  const subject = `${art} ${buehnen.length > 1 ? "Bühnen/Krane" : "Bühne/Kran"} – ${sites.join(", ")}`;
+  const ende = (b) => (b.bis && b.bis >= day ? b.bis : day);
+  const group = (bs, key) => {
+    const grouped = new Map();
+    for (const b of bs) {
+      const k = [b.typ, baustelleLabel(b), b.standort, b.auftragsNr, key(b)].join("|");
+      if (grouped.has(k)) grouped.get(k).anzahl += Number(b.anzahl) || 1;
+      else grouped.set(k, { ...b, anzahl: Number(b.anzahl) || 1 });
+    }
+    return [...grouped.values()];
+  };
+  const head = (b) => {
     const parts = [`- ${buehneText(b)}`, `Baustelle: ${baustelleLabel(b)}${b.standort ? ", " + b.standort : ""}`];
     if (b.auftragsNr) parts.push(`Nummer: ${b.auftragsNr}`);
-    parts.push(`Mietende: ${longDate(b.bis)}`);
-    return parts.join("\n  ");
-  });
+    return parts;
+  };
+  const abLines = group(ab, ende).map((b) => [...head(b), `Mietende: ${ende(b) === day && b.bis !== day ? "heute, " : ""}${longDate(ende(b))}`].join("\n  "));
+  const stLines = group(storno, (b) => b.von).map((b) => [...head(b), `Mietbeginn (bestellt): ${longDate(b.von)}`].join("\n  "));
   const body = [
     anrede, "",
-    "hiermit melden wir Folgendes ab und bitten um Abholung:", "",
-    ...lines, "",
+    ...(ab.length ? ["hiermit melden wir Folgendes ab und bitten um Abholung:", "", ...abLines, ""] : []),
+    ...(storno.length ? [`hiermit stornieren wir ${ab.length ? "außerdem " : ""}folgende Bestellung:`, "", ...stLines, ""] : []),
     // Signatur: eigene (Einstellungen) oder automatisch aus dem Microsoft-Profil – sonst Name + Firma
     ...(signature() ? [...(/gr(u|ü)(ß|ss)/i.test(signature().split("\n")[0]) ? [] : ["Mit freundlichen Grüßen", ""]), signature()] : ["Mit freundlichen Grüßen", "", absender ? `i. A. ${absender}` : "", "", ...SIG_FIRMA, "www.buehler-stahlbau.de"]),
   ].join("\n");
@@ -815,7 +830,7 @@ function cleanRecord0(kind, r) {
     case "buehnen": return { ...base, bvNumber: /^\d{5}$/.test(r.bvNumber || "") ? r.bvNumber : "", baustelle: s(r.baustelle), standort: s(r.standort),
       vermieterId: ID_RE.test(String(r.vermieterId || "")) ? r.vermieterId : null, typ: s(r.typ), anzahl: Math.max(1, Math.min(99, Number(r.anzahl) || 1)),
       von: day(r.von), bis: day(r.bis), abgemeldetAm: day(r.abgemeldetAm), auftragsNr: s(r.auftragsNr), notiz: s(r.notiz, 1000),
-      bestelltVon: day(r.bestelltVon), bestelltAm: day(r.bestelltAm), bestelltWie: ["mail", "telefon"].includes(r.bestelltWie) ? r.bestelltWie : "", mietfrei: mietfreiList(r.mietfrei) };
+      bestelltVon: day(r.bestelltVon), bestelltAm: day(r.bestelltAm), bestelltWie: ["mail", "telefon"].includes(r.bestelltWie) ? r.bestelltWie : "", abgemeldetWie: ["mail", "telefon"].includes(r.abgemeldetWie) ? r.abgemeldetWie : "", mietfrei: mietfreiList(r.mietfrei) };
   }
   return null;
 }
