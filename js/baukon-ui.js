@@ -280,6 +280,7 @@ export function renderKonPlan(app) {
   // wie BauMon: Linksklick auf ein freies Feld = neue Zuteilung, Rechtsklick (Handy: lange halten) = Krank/Urlaub …
   U.$$(".k-bg", g).forEach((c) => { c.onclick = () => { if (dragJustEnded || menuJustClosed()) return; if (editable()) openZut(null, { kId: c.dataset.kid, von: c.dataset.day }); }; });
   if (editable()) g.addEventListener("contextmenu", (ev) => {
+    if (rselJust || rselActive()) { ev.preventDefault(); return; } // Maus: Menü öffnet beim Loslassen (siehe enableRightSelect)
     const el = ev.target.closest(".k-bg, .k-bar, .k-code, .k-st");
     if (!el) return;
     ev.preventDefault();
@@ -299,7 +300,7 @@ export function renderKonPlan(app) {
       if (editable()) dayMenu(ev.clientX, ev.clientY, b.dataset.kid, dayAt(b, ev.clientX, days));
     };
   });
-  if (editable()) enableDrag(g, days);
+  if (editable()) { enableDrag(g, days); enableRightSelect(g, days); }
 
   // Scrollposition wiederherstellen (nach einer Änderung) bzw. zum heutigen Tag
   const sc = card.querySelector(".g-scroll");
@@ -310,6 +311,63 @@ function dayAt(el, x, days) {
   const cols = [...document.querySelectorAll(".gantt.kon .g-day")];
   const i = cols.findIndex((c) => { const r = c.getBoundingClientRect(); return x >= r.left && x < r.right; });
   return i >= 0 ? days[i] : el.dataset.day;
+}
+
+/* ---------- Rechts gedrückt halten und über mehrere Tage ziehen: Abwesenheit für diesen Zeitraum ----------
+   (ein Tag: normales Rechtsklick-Menü) */
+let rselJust = false, rselActive = () => false;
+function enableRightSelect(g, days) {
+  let rs = null;
+  rselActive = () => !!rs;
+  const colAt = (x, cs) => { if (x < cs[0].left) return 0; for (let i = 0; i < cs.length; i++) if (x < cs[i].right) return i; return cs.length - 1; };
+  const kidOf = (el) => { if (el.dataset.kid) return el.dataset.kid; const z = el.dataset.zid && K.get("zuteilungen", el.dataset.zid); return z ? z.kId : null; };
+  const reset = () => { if (rs && rs.ov) rs.ov.remove(); rs = null; };
+  g.addEventListener("pointerdown", (ev) => {
+    reset();
+    if (ev.pointerType !== "mouse" || ev.button !== 2) return;
+    const el = ev.target.closest(".k-bg, .k-bar, .k-code, .k-st");
+    const kid = el && kidOf(el);
+    const nameEl = kid && g.querySelector(`.k-name[data-kid="${CSS.escape(kid)}"]`);
+    if (!nameEl) return;
+    const cs = [...g.querySelectorAll(".g-day")].map((c) => c.getBoundingClientRect());
+    const a = colAt(ev.clientX, cs);
+    rs = { kid, cs, a, b: a, r: parseInt(nameEl.style.gridRowStart, 10), ov: null };
+  });
+  g.addEventListener("pointermove", (ev) => {
+    if (!rs) return;
+    const b = colAt(ev.clientX, rs.cs);
+    if (b === rs.b) return;
+    rs.b = b;
+    if (!rs.ov) { rs.ov = U.el(`<div class="k-rsel" aria-hidden="true"></div>`); g.appendChild(rs.ov); }
+    const [x, y] = rs.a <= rs.b ? [rs.a, rs.b] : [rs.b, rs.a];
+    rs.ov.style.gridColumn = `${2 + x} / ${3 + y}`;
+    rs.ov.style.gridRow = `${rs.r} / span 2`;
+  });
+  g.addEventListener("pointerup", (ev) => {
+    if (!rs || ev.button !== 2) return;
+    const s = rs; reset();
+    // Menü erst beim Loslassen (manche Systeme öffnen das Kontextmenü schon beim Drücken – dann ginge Ziehen nicht)
+    rselJust = true; setTimeout(() => { rselJust = false; }, 400);
+    if (s.a === s.b) { dayMenu(ev.clientX, ev.clientY, s.kid, days[s.a]); return; } // ein Tag: wie bisher
+    const [x, y] = s.a <= s.b ? [s.a, s.b] : [s.b, s.a];
+    rangeMenu(ev.clientX, ev.clientY, s.kid, days[x], days[y]);
+  });
+}
+function rangeMenu(x, y, kId, von, bis) {
+  const k = K.get("konstrukteure", kId);
+  if (!k) return;
+  const n = K.weekdays(von, bis).length;
+  const types = Object.entries(K.ABW_TYPES).filter(([t]) => (t !== "schule" || k.azubi) && (t !== "frei" || k.teilzeit));
+  showMenu(x, y, `<div class="qm-head">${h(k.name)} · ${h(wdName(von))} ${h(shortDate(von))} – ${h(wdName(bis))} ${h(shortDate(bis))} (${n} Tage)</div>
+    ${types.map(([t, l]) => `<button type="button" data-q="${t}">${h(l)} – diese Tage</button>`).join("")}
+    <button type="button" data-q="range">Abwesenheit mit Zeitraum …</button>`, (q) => {
+    if (q === "range") return openAbw(null, { kId, von, bis });
+    const ov = K.list("abwesenheiten").find((a) => a.kId === kId && a.typ !== "arbeit" && a.von <= bis && a.bis >= von && !([q, a.typ].includes("krank") && [q, a.typ].includes("urlaub")));
+    if (ov) { toast(`Überschneidet sich mit ${K.ABW_TYPES[ov.typ]} ${shortDate(ov.von)}–${shortDate(ov.bis)} – bitte über „Abwesenheit mit Zeitraum …“ anpassen.`, "warn", 5000); return; }
+    absChange([kId], () => K.put("abwesenheiten", { kId, typ: q, von, bis, notiz: "" }));
+    toast(`${k.name}: ${K.ABW_TYPES[q]} ${shortDate(von)}–${shortDate(bis)}`, "info", 2500);
+    changed();
+  });
 }
 
 /* ---------- Schnellmenüs ---------- */

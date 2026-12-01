@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.24.13-beta" />
+  <meta name="app-version" content="3.24.14-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -386,6 +386,7 @@
     .opt-row input[type=checkbox] { width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; flex: 0 0 auto; }
     .rh-swap { margin-top: 8px; }
     .abw-range { margin: 2px 14px 8px; } /* bündig mit „Abwesenheit“ */
+    .k-rsel, .g-rsel { position: relative; z-index: 4; pointer-events: none; background: rgba(46, 94, 140, .16); outline: 2px solid #2e5e8c; outline-offset: -2px; border-radius: 6px; } /* rechts gedrückt über mehrere Tage gezogen */
     .abw-range button { min-height: 30px; padding: 0 12px; font-size: .85rem; }
     .abw-grp-ico { margin-left: 6px; color: var(--brand-gray-500); display: inline-block; transition: transform .15s; }
     .abw-grp.open .abw-grp-ico { transform: rotate(180deg); }

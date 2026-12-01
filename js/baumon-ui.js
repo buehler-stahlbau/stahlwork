@@ -511,10 +511,39 @@ export function renderMonPlan(app) {
   let quickJust = false;
   if (editable()) {
     g.addEventListener("contextmenu", (ev) => {
+      if (rselJust || rsel) { ev.preventDefault(); return; } // Maus: Menü öffnet beim Loslassen (siehe unten)
       const c = ev.target.closest(".g-pc[data-pid]");
       if (!c) return;
       ev.preventDefault();
       quickMenu(ev.clientX, ev.clientY, c.dataset.pid, c.dataset.day, card);
+    });
+    // rechts gedrückt halten und über mehrere Tage einer Person ziehen: Abwesenheit für diesen Zeitraum
+    let rsel = null, rselJust = false;
+    const rReset = () => { if (rsel && rsel.ov) rsel.ov.remove(); rsel = null; };
+    g.addEventListener("pointerdown", (ev) => {
+      rReset();
+      if (ev.pointerType !== "mouse" || ev.button !== 2) return;
+      const c = ev.target.closest(".g-pc[data-pid]");
+      if (c) rsel = { pid: c.dataset.pid, row: c.style.gridRowStart, a: c.dataset.day, b: c.dataset.day, ov: null };
+    });
+    g.addEventListener("pointermove", (ev) => {
+      if (!rsel) return;
+      const c = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".g-pc[data-pid]");
+      if (!c || c.dataset.pid !== rsel.pid || c.style.gridRowStart !== rsel.row || c.dataset.day === rsel.b) return;
+      rsel.b = c.dataset.day;
+      if (!rsel.ov) { rsel.ov = U.el(`<div class="g-rsel" aria-hidden="true"></div>`); g.appendChild(rsel.ov); }
+      const [x, y] = [rsel.a, rsel.b].sort();
+      rsel.ov.style.gridColumn = `${2 + days.indexOf(x)} / ${3 + days.indexOf(y)}`;
+      rsel.ov.style.gridRow = rsel.row;
+    });
+    g.addEventListener("pointerup", (ev) => {
+      if (!rsel || ev.button !== 2) return;
+      const s = rsel; rReset();
+      // Menü erst beim Loslassen (manche Systeme öffnen das Kontextmenü schon beim Drücken – dann ginge Ziehen nicht)
+      rselJust = true; setTimeout(() => { rselJust = false; }, 400);
+      if (s.a === s.b) { quickMenu(ev.clientX, ev.clientY, s.pid, s.a, card); return; } // ein Tag: wie bisher
+      const [von, bis] = [s.a, s.b].sort();
+      quickRangeMenu(ev.clientX, ev.clientY, s.pid, von, bis, card);
     });
     let lp = null;
     g.addEventListener("touchstart", (ev) => {
@@ -1104,6 +1133,35 @@ function quickMenu(x, y, pid, day, card) {
     else M.put("abwesenheiten", { monteurId: pid, typ: q, von: day, bis: day, notiz: "" });
     M.settleAbsences();
     toast(`${p.name}: ${M.ABW_TYPES[q]} am ${M.longDate(day)}`, "info", 2500);
+    keepPlanScroll(card);
+    changed();
+  }; });
+}
+
+// Abwesenheit für mehrere Tage (rechts gedrückt über die Tage gezogen)
+function quickRangeMenu(x, y, pid, von, bis, card) {
+  document.querySelector(".quick-menu")?.remove();
+  const p = M.get("monteure", pid);
+  if (!p) return;
+  const menu = U.el(`<div class="quick-menu" role="menu"><div class="qm-head">${h(p.name)} · ${h(M.wdName(von))} ${h(M.shortDate(von))} – ${h(M.wdName(bis))} ${h(M.shortDate(bis))}</div>
+    ${Object.entries(M.ABW_TYPES).map(([t, l]) => `<button type="button" data-q="${t}">${h(l)} – diese Tage</button>`).join("")}
+    <button type="button" data-q="range">Abwesenheit mit Zeitraum …</button></div>`);
+  document.body.appendChild(menu);
+  const r = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(x, innerWidth - r.width - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(y, innerHeight - r.height - 8))}px`;
+  const close = () => { menu.remove(); document.removeEventListener("pointerdown", outside, true); window.removeEventListener("scroll", close, true); };
+  const outside = (ev) => { if (!menu.contains(ev.target)) close(); };
+  setTimeout(() => { document.addEventListener("pointerdown", outside, true); window.addEventListener("scroll", close, true); }, 0);
+  U.$$("[data-q]", menu).forEach((b) => { b.onclick = () => {
+    const q = b.dataset.q;
+    close();
+    if (q === "range") return openAbw(null, { monteurId: pid, von, bis });
+    const ov = M.list("abwesenheiten").find((a) => a.monteurId === pid && a.von <= bis && a.bis >= von && !([q, a.typ].includes("krank") && [q, a.typ].includes("urlaub")));
+    if (ov) { toast(`Überschneidet sich mit ${M.ABW_TYPES[ov.typ]} ${M.shortDate(ov.von)}–${M.shortDate(ov.bis)} – bitte über „Abwesenheit mit Zeitraum …“ anpassen.`, "warn", 5000); return; }
+    M.put("abwesenheiten", { monteurId: pid, typ: q, von, bis, notiz: "" });
+    M.settleAbsences();
+    toast(`${p.name}: ${M.ABW_TYPES[q]} ${M.shortDate(von)}–${M.shortDate(bis)}`, "info", 2500);
     keepPlanScroll(card);
     changed();
   }; });
