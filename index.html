@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.25.1-beta" />
+  <meta name="app-version" content="3.25.2-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -78,10 +78,10 @@
     .appbar {
       position: sticky; top: 0; z-index: 50;
       background: #fff; border-bottom: 1px solid var(--brand-gray-200);
-      padding: calc(8px + var(--safe-top)) calc(12px + var(--safe-right)) 8px calc(12px + var(--safe-left));
+      padding: calc(8px + var(--safe-top)) calc(14px + var(--safe-right)) 8px calc(14px + var(--safe-left)); /* seitlich wie .container */
       box-shadow: 0 1px 4px rgba(0,0,0,.05);
     }
-    .appbar-inner { position: relative; max-width: 1200px; margin: 0 auto; display: flex; align-items: center; gap: 8px; }
+    .appbar-inner { position: relative; display: flex; align-items: center; gap: 8px; } /* volle Fensterbreite (wie der Inhalt) */
     .sparte-logo { flex: 0 0 auto; margin-left: auto; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 11px; overflow: hidden; background: none; cursor: pointer; }
     .sparte-logo img { width: 100%; height: 100%; display: block; }
     .ico { width: 22px; height: 22px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -641,7 +641,7 @@
     .mon-empty-card .row { margin-top: 8px; }
 
     /* ---------- Inhalt ---------- */
-    .container { max-width: 1200px; margin: 0 auto; padding: 14px calc(14px + var(--safe-right)) calc(40px + var(--safe-bottom)) calc(14px + var(--safe-left)); }
+    .container { margin: 0; padding: 14px calc(14px + var(--safe-right)) calc(40px + var(--safe-bottom)) calc(14px + var(--safe-left)); }
     .page-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 2px 12px; min-height: 44px; }
     .page-head button { min-height: 40px; }
     .page-head .head-title { gap: 10px; min-width: 0; flex-wrap: nowrap; }
@@ -1049,7 +1049,7 @@
 
     /* ---------- Schmale Bildschirme (Handy) ---------- */
     @media (max-width: 600px){
-      .container { padding-left: calc(10px + var(--safe-left)); padding-right: calc(10px + var(--safe-right)); }
+      .container, .appbar { padding-left: calc(10px + var(--safe-left)); padding-right: calc(10px + var(--safe-right)); }
       input[type="text"], input[type="date"], textarea, #search { font-size: 16px; } /* verhindert Zoom auf iPhone */
     }
 
