@@ -79,6 +79,8 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
   const gx = ML + NAME_W, gw = W - ML - gx, cw = gw / days.length;
   const colX = (i) => gx + i * cw;
   const L1 = 14, L2 = 11, ROW = L1 + L2;
+  const BT = 1.5, BH = ROW - 3, RAD = 3; // Balken: Abstand oben, Höhe, Eckenradius (BV und Abwesenheit gleich)
+  const bar = (x0, x1, style = "F") => pdf.roundedRect(x0, y + BT, x1 - x0, BH, Math.min(RAD, (x1 - x0) / 2), Math.min(RAD, BH / 2), style);
   let y = header(true);
 
   const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -121,6 +123,7 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
     return days.indexOf(x);
   };
 
+  let zebra = 0;
   for (const k of K.sortedKonstrukteure()) {
     if (y + ROW > BOTTOM) {
       weekLines(blockTop, y);
@@ -129,6 +132,8 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
       gridHead();
       blockTop = y;
     }
+    // dezente Zebra-Zeile: jede zweite Person ganz leicht hinterlegt
+    if (zebra++ % 2) { fill([248, 248, 246]); pdf.rect(ML, y, W - 2 * ML, ROW, "F"); }
     // Name + Kennzeichen
     font("bold", 8.5, DARK);
     pdf.text(fit(k.name, NAME_W - 8), ML, y + ROW / 2 + 3);
@@ -150,8 +155,8 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
       let rest = lbl;
       segs.forEach(([a, b], si) => {
         const x0 = colX(a) + 1, x1 = colX(b + 1) - 1;
-        if (art) { fill(KON_COLORS[art + (idx % 2)]); pdf.rect(x0, y + 1.5, x1 - x0, ROW - 3, "F"); }
-        else { fill([255, 255, 255]); draw([150, 148, 143]); pdf.setLineWidth(0.7); pdf.rect(x0, y + 1.5, x1 - x0, ROW - 3, "FD"); }
+        if (art) { fill(KON_COLORS[art + (idx % 2)]); bar(x0, x1); }
+        else { fill([255, 255, 255]); draw([150, 148, 143]); pdf.setLineWidth(0.7); bar(x0, x1, "FD"); }
         font("bold", 7.5, DARK);
         // nur ein Stück: wie bisher; unterbrochen: Text läuft fortlaufend weiter („21075 Bö…“ | S | „…hme, Ort“)
         if (segs.length === 1) {
@@ -177,8 +182,8 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
     let run = null;
     const flush = () => {
       if (!run) return;
-      const x0 = colX(run.s) + 0.5, x1 = colX(run.e + 1) - 0.5;
-      fill(KON_COLORS[run.typ]); pdf.rect(x0, y + 0.5, x1 - x0, ROW - 1, "F");
+      const x0 = colX(run.s) + 1, x1 = colX(run.e + 1) - 1;
+      fill(KON_COLORS[run.typ]); bar(x0, x1);
       font("bold", 7, DARK);
       const t = SHORT[run.typ]; // nur Kürzel (Legende erklärt sie)
       pdf.text(fit(t, x1 - x0 - 4), (x0 + x1) / 2, y + ROW / 2 + 2.5, { align: "center" });
