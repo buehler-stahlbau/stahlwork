@@ -926,6 +926,18 @@ function linkRange(root) {
   sync();
 }
 
+// Taste „Entf“ im offenen Dialog = Knopf „Löschen“ (mit der gewohnten Rückfrage).
+// Nicht beim Tippen in einem Feld – dort löscht „Entf“ wie gewohnt nur Text.
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Delete" || ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey) return;
+  const ae = document.activeElement;
+  if (ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable)) return;
+  const ms = document.querySelectorAll(".mon-modal");
+  const btn = ms.length && ms[ms.length - 1].querySelector(".mon-modal-foot [data-del]");
+  if (!btn) return;
+  ev.preventDefault();
+  btn.click();
+});
 export function modal(title, body, actions) {
   const wrap = U.el(`<div class="mon-modal" role="dialog" aria-modal="true" aria-label="${h(title)}">
     <div class="mon-modal-card"><div class="mon-modal-head"><h3>${h(title)}</h3><button type="button" class="icon-btn" data-x aria-label="Schließen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -935,7 +947,8 @@ export function modal(title, body, actions) {
   const foot = wrap.querySelector(".mon-modal-foot");
   const close = () => { wrap.remove(); document.body.classList.remove("modal-open"); };
   for (const a of actions) {
-    const b = U.el(`<button type="button" class="${a.cls || "secondary"}">${h(a.label)}</button>`);
+    const del = a.label === "Löschen"; // Taste „Entf“ löst ihn aus (siehe unten)
+    const b = U.el(`<button type="button" class="${a.cls || "secondary"}" ${del ? 'data-del="1" title="Löschen (Taste Entf)"' : ""}>${h(a.label)}</button>`);
     b.onclick = () => { if (a.fn() !== false) close(); };
     foot.appendChild(b);
   }
