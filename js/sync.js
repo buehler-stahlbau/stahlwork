@@ -822,6 +822,25 @@ async function syncDoc(p, d, retry = true) {
 }
 
 /* ---------- Format von baudoc.json ---------- */
+// Felder, die eine neuere App-Version kennt, diese aber nicht: unverändert weitergeben statt verwerfen –
+// sonst würde ein noch nicht neu geladenes Gerät beim Abgleich neue Angaben (z. B. „nicht im PDF“) entfernen.
+const EXTRA_KEY = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
+const DOC_KNOWN = new Set(["id", "title", "date", "updatedAt", "metaAt", "protocol", "pdfCodes", "deletedEntries", "deletedAtt", "remote", "entries"]);
+const ENTRY_KNOWN = new Set(["id", "description", "updatedAt", "images"]);
+const IMG_KNOWN = new Set(["id", "rid"]);
+function extraFields(o, known) {
+  const out = {};
+  let n = 0;
+  for (const [k, v] of Object.entries(o || {})) {
+    if (known.has(k) || n >= 20 || !EXTRA_KEY.test(k) || v === undefined || typeof v === "function") continue;
+    let size = 0;
+    try { size = JSON.stringify(v).length; } catch { continue; }
+    if (size > 8000) continue;
+    out[k] = v; n++;
+  }
+  return out;
+}
+
 function serialize(p) {
   return {
     format: "baudoc-project",
@@ -834,6 +853,7 @@ function serialize(p) {
     updatedAt: p.updatedAt || 0,
     deletedDocs: p.deletedDocs || [],
     docs: (p.docs || []).map((d) => ({
+      ...extraFields(d, DOC_KNOWN),
       id: d.id,
       title: d.title,
       date: d.date,
@@ -849,10 +869,11 @@ function serialize(p) {
         bilderId: d.remote?.bilderId || null,
       },
       entries: (d.entries || []).map((e) => ({
+        ...extraFields(e, ENTRY_KNOWN),
         id: e.id,
         description: e.description || "",
         updatedAt: e.updatedAt || 0,
-        images: (e.images || []).map((i) => ({ id: i.id, rid: i.rid || null })),
+        images: (e.images || []).map((i) => ({ ...extraFields(i, IMG_KNOWN), id: i.id, rid: i.rid || null })),
       })),
     })),
   };
@@ -928,6 +949,9 @@ function mergeList(lList, rList, tombs, fallbackL, fallbackR, keepRid) {
 }
 function mergeDoc(ld, rd) {
   const lAt = ld.updatedAt || 0, rAt = rd.updatedAt || 0;
+  // Felder einer neueren App-Version auf Doku-Ebene: übernehmen, wenn sie lokal fehlen oder dort neuer sind
+  const rNewer = (rd.metaAt || rAt) > (ld.metaAt || lAt);
+  for (const [k, v] of Object.entries(extraFields(rd, DOC_KNOWN))) if (!(k in ld) || rNewer) ld[k] = v;
   // Kopfdaten
   if ((rd.metaAt || rAt) > (ld.metaAt || lAt)) {
     ld.title = rd.title; ld.date = rd.date; ld.metaAt = rd.metaAt || rAt;
