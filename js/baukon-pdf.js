@@ -22,6 +22,7 @@ const SHORT = { urlaub: "U", krank: "K", ausgleich: "A", schule: "S", schulung: 
 
 export async function buildKonPdf({ start: from, weeks = 5 }) {
   if (!window.jspdf || !window.jspdf.jsPDF) throw new Error("PDF-Bibliothek nicht geladen");
+  await K.archive.needAsync(from); // Zeitraum vor den letzten 12 Monaten: ältere Jahre dazuladen
   const logoData = await ensureLogo();
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF({ unit: "pt", format: "a3", orientation: "landscape", compress: true });
@@ -139,6 +140,7 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
     pdf.text(fit(k.name, NAME_W - 8), ML, y + ROW / 2 + 3);
     // Balken
     const zs = K.list("zuteilungen").filter((z) => z.kId === k.id).sort((a, b) => a.von.localeCompare(b.von) || a.id.localeCompare(b.id));
+    const tones = K.toneMap(k.id);
     zs.forEach((z, idx) => {
       if (z.bis < days[0] || z.von > end) return;
       const s = col(z.von < days[0] ? days[0] : z.von, 1), e = col(z.bis > end ? end : z.bis, -1);
@@ -155,7 +157,7 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
       let rest = lbl;
       segs.forEach(([a, b], si) => {
         const x0 = colX(a) + 1, x1 = colX(b + 1) - 1;
-        if (art) { fill(KON_COLORS[art + (idx % 2)]); bar(x0, x1); }
+        if (art) { fill(KON_COLORS[art + (tones.get(z.id) || 0)]); bar(x0, x1); }
         else { fill([255, 255, 255]); draw([150, 148, 143]); pdf.setLineWidth(0.7); bar(x0, x1, "FD"); }
         font("bold", 7.5, DARK);
         // nur ein Stück: wie bisher; unterbrochen: Text läuft fortlaufend weiter („21075 Bö…“ | S | „…hme, Ort“)

@@ -24,7 +24,8 @@ import { makeZip } from "./zip.js";
 import { editImage } from "./draw.js";
 import { escapeHtml as h, formatDateDE, formatDateTimeDE, newId, idDate, toast, sanitizeName } from "./util.js";
 import { initMonUI, checkImportLink, renderMonStart, renderMonPlan, renderMonBuehnen, renderMonPersonal, searchMon, openSearchHit, monInfo, montageLaeuft, openBVinMon, modal as monModal } from "./baumon-ui.js";
-import { dueBuehnen, orderDueBuehnen, autoSignature, canEdit as monCanEdit } from "./baumon.js";
+import { dueBuehnen, orderDueBuehnen, autoSignature, canEdit as monCanEdit, archive as monArchive } from "./baumon.js";
+import { archive as konArchive } from "./baukon.js";
 import { initKonUI, renderKonStart, renderKonPlan, renderKonPersonal, searchKon, openKonHit, openBVinKon, konInfo, checkKonImportLink } from "./baukon-ui.js";
 import { canEdit as konCanEdit } from "./baukon.js";
 
@@ -215,6 +216,7 @@ async function openViewer(id, rid) {
     const rec = await db.imgGet(id);
     let blob = rec && rec.archive;
     if (!blob && rid && od.isSignedIn() && navigator.onLine) blob = await od.downloadBlob(rid);
+    if (!blob && rid && !navigator.onLine) toast("Ohne Netz nur die Vorschau – das volle Foto liegt in OneDrive.", "info", 3500);
     if (blob && modal.style.display !== "none") {
       const u = URL.createObjectURL(blob);
       im.onload = () => setTimeout(() => URL.revokeObjectURL(u), 1000);
@@ -661,7 +663,18 @@ function renderSearch() {
     html += `</div>`;
   }
   if (!html) html = `<div class="sr-empty">${q.length < 2 ? "Weiter tippen …" : `Nichts gefunden für „${h(q)}“.`}</div>`;
+  // Planung: Einträge, die seit mehr als 12 Monaten vorbei sind, liegen je Jahr im Archiv – nur auf Wunsch durchsuchen
+  const rr = currentRights() || {};
+  const older = q.length >= 2 && ((rr.mon && monArchive.hasUnloaded()) || (rr.kon && konArchive.hasUnloaded()));
+  if (older) html += `<button type="button" class="secondary small sr-older" id="srOlder">In älteren Jahren suchen</button>`;
   res.innerHTML = html;
+  const ob = $("#srOlder", res);
+  if (ob) ob.onclick = async () => {
+    if (!navigator.onLine || !od.isSignedIn()) { toast("Ältere Jahre brauchen Netz – sie liegen in OneDrive.", "warn", 4000); }
+    ob.disabled = true; ob.textContent = "Lade ältere Jahre …";
+    try { await Promise.all([rr.mon && monArchive.loadAll(), rr.kon && konArchive.loadAll()]); } catch (e) { console.warn(e); }
+    renderSearch();
+  };
   res.scrollTop = 0;
   $$("[data-hit]", res).forEach((b) => { b.onclick = () => openHit(searchHits[Number(b.dataset.hit)]); });
   $$("[data-open-pid]", res).forEach((b) => { b.onclick = () => openHit({ act: () => go({ sparte: "doc", view: "projects", selectedProjectId: b.dataset.openPid, selectedDocId: b.dataset.openDid }) }); });
@@ -893,7 +906,7 @@ function renderProjectList(app, onlyFav) {
   if (!base.length) {
     list.appendChild(el(onlyFav
       ? `<div class="empty"><div class="empty-icon">☆</div><p><strong>Noch keine Favoriten.</strong></p>
-         <p class="muted">Markiere deine eigenen Bauvorhaben mit dem Stern. Favoriten werden komplett auf dem Gerät gespeichert – auch die Fotos – und sind offline verfügbar.</p></div>`
+         <p class="muted">Markiere deine eigenen Bauvorhaben mit dem Stern. Favoriten sind auch ohne Netz verfügbar – mit Texten und Vorschaubildern; das volle Foto kommt bei Bedarf aus OneDrive.</p></div>`
       : `<div class="empty"><div class="empty-icon">▦</div><p><strong>Noch keine Bauvorhaben.</strong></p>
          <p class="muted">Lege mit „+ Neu“ das erste Bauvorhaben an.</p></div>`));
   } else if (!shown.length) {
@@ -2221,6 +2234,7 @@ async function exportImages(pid, did) {
   pdfEntries(d).forEach((e, i) => (e.images || []).forEach((img, k) => list.push({ img, label: `Bild ${i + 1}.${k + 1}` })));
   for (const img of extraImagesOfDoc(d)) list.push({ img, label: "" });
   if (!list.length) { toast("Diese Doku hat keine Fotos.", "info"); return; }
+  if (await originalsOffline(list.map((x) => x.img))) { toast("„Bilder speichern“ braucht Netz – die Fotos liegen in voller Qualität in OneDrive.", "warn", 6000); return; }
   const docDay = new Date(d.date || Date.now());
   for (const x of list) x.at = idDate(x.img.id) || docDay;
   list.sort((a, b) => a.at - b.at || a.label.localeCompare(b.label, "de", { numeric: true }));
@@ -2274,10 +2288,24 @@ async function exportImages(pid, did) {
   ]);
 }
 
+// Fotos, deren Original nur in OneDrive liegt (auf dem Gerät nur die Vorschau) – ohne Netz nicht in voller Qualität
+async function originalsOffline(imgs) {
+  if (navigator.onLine && od.isSignedIn()) return 0;
+  let n = 0;
+  for (const img of imgs) {
+    if (!img.rid) continue;
+    let rec = null;
+    try { rec = await db.imgGet(img.id); } catch {}
+    if (!(rec && rec.archive)) n++;
+  }
+  return n;
+}
 async function exportPdf(pid, did) {
   const p = findProject(pid);
   const d = p && p.docs && p.docs.find((x) => x.id === did);
   if (!d) return;
+  const off = await originalsOffline(pdfEntries(d).flatMap((e) => e.images || []));
+  if (off && !confirm(`Ohne Netz ${off === 1 ? "ist 1 Foto" : `sind ${off} Fotos`} nur als Vorschau auf dem Gerät – im PDF ${off === 1 ? "wäre es" : "wären sie"} unscharf.\n\nBesser mit Netz erstellen. Trotzdem jetzt erstellen?`)) return;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   await saveNow();
   setBusy("PDF wird erstellt …");
@@ -2880,6 +2908,8 @@ function versionMismatch() {
     if (k !== rightsKey) { rightsKey = k; render(); }
   });
   sync.onData(() => requestRender());
+  // ältere Jahre der Planung geladen: Ansicht (und ggf. Suche) neu zeichnen
+  for (const A of [monArchive, konArchive]) A.onLoad(() => { requestRender(); if (!$("#drawer").hidden && $("#gSearch").value.trim()) renderSearch(); });
   onChange((kind) => {
     if (kind === "data") { sync.refreshStatus(); sync.schedule(4000); }
   });

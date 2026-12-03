@@ -98,7 +98,7 @@ export async function pendingNow() {
   return countPending();
 }
 function countPending() {
-  let n = outboxCount + (S.state.remote.pendingFolderDeletes || []).length + (S.state.prefs.dirty ? 1 : 0) + (S.state.mon && S.state.mon.dirty ? 1 : 0) + (S.state.kon && S.state.kon.dirty ? 1 : 0) + (S.state.rightsDirty ? 1 : 0);
+  let n = outboxCount + (S.state.remote.pendingFolderDeletes || []).length + (S.state.prefs.dirty ? 1 : 0) + (S.state.mon && (S.state.mon.dirty || (S.state.mon.archDirty || []).length) ? 1 : 0) + (S.state.kon && (S.state.kon.dirty || (S.state.kon.archDirty || []).length) ? 1 : 0) + (S.state.rightsDirty ? 1 : 0);
   for (const p of allProjects()) {
     if (p.dirty || p.moveTo) n++;
     n += (p.pendingDeletes || []).length;
@@ -164,6 +164,7 @@ export async function run({ full = false } = {}) {
   running = true;
   const before = snapshot();
   od.unprime();
+  thumbBudget = THUMB_BATCH;
   setStatus("syncing");
   try {
     outboxCount = (await outboxSafe()).length;
@@ -1070,20 +1071,23 @@ async function mergeRemote(p, r) {
 }
 
 /* ---------- Was bleibt auf dem Gerät? ---------- */
+/* Fotos auf dem Gerät: überall nur Vorschaubilder (volles Foto beim Antippen, für PDF und ZIP aus OneDrive).
+   - noch nicht hochgeladene Fotos (ohne OneDrive-ID) bleiben vollständig, bis sie sicher in OneDrive liegen
+   - Favoriten: Vorschaubilder werden vorab geholt (auch ohne Netz sichtbar) – je Abgleich höchstens THUMB_BATCH */
+const THUMB_BATCH = 40;
+let thumbBudget = THUMB_BATCH;
 async function applyCachePolicy(p) {
   for (const img of imagesOfProject(p)) {
-    if (!img.rid) continue;
+    if (!img.rid) continue; // noch nicht in OneDrive: Original bleibt auf dem Gerät
     try {
       const rec = await db.imgGet(img.id);
-      if (p.fav) {
-        if (!rec || !rec.archive) {
-          const blob = await od.downloadBlob(img.rid);
-          const thumb = (rec && rec.thumb) || (await makeThumb(blob));
-          await db.imgPut({ id: img.id, archive: blob, thumb });
-        }
-      } else if (rec && rec.archive) {
+      if (rec && rec.archive) {
         const thumb = rec.thumb || (await makeThumb(rec.archive));
-        await db.imgPut({ id: img.id, thumb });
+        await db.imgPut({ id: img.id, thumb }); // Original liegt in OneDrive -> Platz auf dem Gerät freigeben
+      } else if (p.fav && !(rec && rec.thumb) && thumbBudget > 0 && navigator.onLine) {
+        thumbBudget--;
+        const t = await od.thumbnail(img.rid);
+        if (t && t.blob) await db.imgPut({ id: img.id, thumb: t.blob });
       }
     } catch (e) {
       if (e && e.authRequired) throw e;

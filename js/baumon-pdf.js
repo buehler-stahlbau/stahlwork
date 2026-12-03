@@ -34,6 +34,7 @@ function crewText(e, from, to) {
 
 export async function buildPlanPdf({ colorOf, start: from, weeks = 2, withAbw = false, withList = false }) {
   if (!window.jspdf || !window.jspdf.jsPDF) throw new Error("PDF-Bibliothek nicht geladen");
+  await M.archive.needAsync(from); // Zeitraum vor den letzten 12 Monaten: ältere Jahre dazuladen
   const logoData = await ensureLogo();
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF({ unit: "pt", format: "a3", orientation: "landscape", compress: true });

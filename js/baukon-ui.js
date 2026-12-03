@@ -148,16 +148,12 @@ function viewDays() {
   return days;
 }
 // Ton je Balken: wechselt von BV zu BV in der Zeile einer Person (nach Beginn sortiert)
-function toneMap(kId) {
-  const zs = K.list("zuteilungen").filter((z) => z.kId === kId).sort((a, b) => a.von.localeCompare(b.von) || a.id.localeCompare(b.id));
-  const m = new Map();
-  zs.forEach((z, i) => m.set(z.id, i % 2));
-  return m;
-}
+const toneMap = (kId) => K.toneMap(kId);
 const toneCls = (z, t) => { const a = K.artOf(z); return a ? `${a} t${t}` : "ph"; };
 
 export function renderKonPlan(app) {
   const days = viewDays();
+  K.archive.need(days[0]); // weiter als 12 Monate zurück: ältere Jahre im Hintergrund laden
   const last = days.length - 1;
   const t = K.today();
   app.appendChild(U.el(`<div class="page-head"><h1>Planung</h1>${editable() ? `<button class="primary" id="konNew" type="button">+ Zuteilung</button>` : ""}</div>`));

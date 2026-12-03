@@ -214,6 +214,7 @@ export function renderMonPlan(app) {
   const m = M.mon();
   const start = M.addDays(M.range().start, weekOffset * 7);
   const days = Array.from({ length: 21 }, (_, i) => M.addDays(start, i));
+  M.archive.need(days[0]); // weiter als 12 Monate zurück: ältere Jahre im Hintergrund laden
   const t = M.today();
   const zoom = m.zoom;
   // Kopf wie auf den anderen Reitern (gleiche Höhe) – Ansichts-Schalter sitzt oben in der Karte

@@ -14,6 +14,7 @@ import * as od from "./onedrive.js";
 import { CONFIG } from "./config.js";
 import { S, saveSoon } from "./store.js";
 import { newId } from "./util.js";
+import { makeArchive } from "./plan-archive.js";
 
 export const KINDS = ["vermieter", "monteure", "trupps", "einsaetze", "buehnen", "abwesenheiten", "farben"];
 const FILE = "baumon.json";
@@ -211,13 +212,50 @@ export function canEdit() {
   return !!(acc && list.includes(String(acc.username || "").toLowerCase()));
 }
 
-export function list(kind) { return Object.values(mon().data[kind]); }
-export function get(kind, id) { return id ? mon().data[kind][id] || null : null; }
+/* ---------- Archiv: vorbei seit mehr als 12 Monaten -> je Jahr eigene Datei (siehe plan-archive.js) ---------- */
+const ARCH_ENDS = {
+  einsaetze: (r) => r.bis,
+  abwesenheiten: (r) => r.bis,
+  buehnen: (r) => (r.abgemeldetAm ? (r.bis && r.bis > r.abgemeldetAm ? r.bis : r.abgemeldetAm) : ""), // nur abgemeldete
+};
+const ARCH = makeArchive({
+  key: "baumon", format: "stahlwork-baumon-archiv", ends: ARCH_ENDS,
+  clean: (kind, r) => cleanRecord(kind, r), state: () => mon(), canEdit: () => canEdit(), folder: () => dataDir(),
+});
+export const archive = ARCH;
+async function dataDir() {
+  const appDir = await od.getAppFolder();
+  const dir = await od.ensureFolder(appDir.id, CONFIG.monFolder || "BauMon");
+  return od.ensureFolder(dir.id, CONFIG.dataFolder);
+}
+
+export function list(kind) {
+  const main = mon().data[kind];
+  const out = Object.values(main);
+  if (ARCH_ENDS[kind]) for (const r of ARCH.records(kind)) if (!main[r.id]) out.push(r);
+  return out;
+}
+export function get(kind, id) {
+  if (!id) return null;
+  const r = mon().data[kind][id];
+  if (r || !ARCH_ENDS[kind]) return r || null;
+  const hit = ARCH.find(kind, id);
+  return hit ? hit.rec : null;
+}
 
 export function put(kind, rec) {
   const m = mon();
   if (!rec.id) rec.id = newId();
   rec.updatedAt = Date.now();
+  // Eintrag aus einem geladenen Archiv-Jahr: dort ändern (bzw. bei neuem Datum ins passende Jahr / zurück in die Hauptdaten)
+  const hit = ARCH_ENDS[kind] && !m.data[kind][rec.id] ? ARCH.find(kind, rec.id) : null;
+  if (hit) {
+    const y = ARCH.isOld(kind, rec) ? ARCH.yearOf(kind, rec) : null;
+    if (y !== hit.y) ARCH.drop(hit.y, kind, rec.id, rec.updatedAt - 1);
+    if (y) { ARCH.write(y, kind, rec); m.rev++; return rec; }
+  }
+  if (!m.edited || typeof m.edited !== "object") m.edited = {};
+  m.edited[rec.id] = 1;
   m.data[kind][rec.id] = rec;
   m.dirty = true;
   m.rev++;
@@ -227,7 +265,11 @@ export function put(kind, rec) {
 
 export function remove(kind, id) {
   const m = mon();
-  if (!m.data[kind][id]) return;
+  if (!m.data[kind][id]) {
+    const hit = ARCH_ENDS[kind] && ARCH.find(kind, id);
+    if (hit) { ARCH.drop(hit.y, kind, id); m.rev++; }
+    return;
+  }
   delete m.data[kind][id];
   m.tomb[id] = Date.now();
   m.dirty = true;
@@ -870,6 +912,8 @@ function mergeRemote(m, remote) {
       const pick = a && b ? ((a.updatedAt || 0) > (b.updatedAt || 0) ? a : b) : a || b;
       if (tomb[id] && tomb[id] >= (pick.updatedAt || 0)) {
         if (b) localNewer = true; // in OneDrive noch vorhanden -> dort löschen
+        // inzwischen von einem anderen Gerät archiviert, hier aber noch nicht hochgeladen geändert: Änderung ins Archiv
+        if (a && m.edited && m.edited[id] && (!b || (a.updatedAt || 0) > (b.updatedAt || 0)) && ARCH_ENDS[kind] && ARCH.isOld(kind, a)) ARCH.write(ARCH.yearOf(kind, a), kind, a);
         continue;
       }
       if (pick !== b) localNewer = true; // fehlt in OneDrive oder dort älter
@@ -896,11 +940,27 @@ function fingerprint(str) {
 // Gibt true zurück, wenn sich durch den Abgleich etwas geändert hat
 export async function syncMon({ full = false } = {}) {
   const m = mon();
-  if (!full && !m.dirty) return false;
-  const appDir = await od.getAppFolder();
-  const dir = await od.ensureFolder(appDir.id, CONFIG.monFolder || "BauMon");
-  const dd = await od.ensureFolder(dir.id, CONFIG.dataFolder);
+  if (!full && !m.dirty && !(m.archDirty || []).length) return false;
+  const dd = await dataDir();
   const before = JSON.stringify(m.data);
+  if (full) ARCH.noteFiles(await od.primeChildren(dd.id)); // eine Anfrage: Hauptdatei + welche Archiv-Jahre es gibt
+  await syncMain(m, dd);
+  await ARCH.sync(dd, { full });
+  // einmal am Tag: seit mehr als 12 Monaten Vorbeies ins Archiv (erst sicher dort, dann aus der Hauptdatei)
+  if (full && (await ARCH.archivePass(dd, (mm) => Object.keys(ARCH_ENDS).flatMap((kind) => Object.values(mm.data[kind]).map((rec) => ({ kind, rec })))))) await syncMain(m, dd);
+  // Datei für die tägliche E-Mail (nur wenn sich die fälligen Bühnen geändert haben oder ein neuer Tag ist)
+  if (canEdit()) {
+    const due = dueFile();
+    const fp = fingerprint(JSON.stringify(due.tage));
+    if (fp !== m.dueFp) {
+      await od.putJson(dd.id, DUE_FILE, due, null);
+      m.dueFp = fp;
+    }
+  }
+  saveSoon();
+  return JSON.stringify(m.data) !== before;
+}
+async function syncMain(m, dd) {
   for (let attempt = 0; attempt < 3; attempt++) {
     // keine lokale Änderung und Datei unverändert (gleiches Änderungskennzeichen): nicht herunterladen
     const remote = await od.getJson(dd.id, FILE, { ifChanged: !m.dirty && m.etag ? m.etag : null });
@@ -915,20 +975,9 @@ export async function syncMon({ full = false } = {}) {
     } else if (remote) {
       m.etag = remote.eTag;
     }
-    if (m.rev === rev) m.dirty = false;
+    if (m.rev === rev) { m.dirty = false; m.edited = {}; }
     break;
   }
-  // Datei für die tägliche E-Mail (nur wenn sich die fälligen Bühnen geändert haben oder ein neuer Tag ist)
-  if (canEdit()) {
-    const due = dueFile();
-    const fp = fingerprint(JSON.stringify(due.tage));
-    if (fp !== m.dueFp) {
-      await od.putJson(dd.id, DUE_FILE, due, null);
-      m.dueFp = fp;
-    }
-  }
-  saveSoon();
-  return JSON.stringify(m.data) !== before;
 }
 
 // nur für automatische Tests

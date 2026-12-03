@@ -16,6 +16,7 @@ import * as od from "./onedrive.js";
 import { CONFIG } from "./config.js";
 import { S, saveSoon } from "./store.js";
 import { newId } from "./util.js";
+import { makeArchive } from "./plan-archive.js";
 import { addDays, mondayOf, parseDay, today, holiday, wdName, shortDate, longDate, krankVorUrlaub } from "./plan-core.js";
 
 export const KINDS = ["konstrukteure", "zuteilungen", "abwesenheiten"];
@@ -64,13 +65,68 @@ export function canEdit() {
   return true;
 }
 
-export function list(kind) { return Object.values(kon().data[kind]); }
-export function get(kind, id) { return id ? kon().data[kind][id] || null : null; }
+/* ---------- Archiv: vorbei seit mehr als 12 Monaten -> je Jahr eigene Datei (siehe plan-archive.js) ---------- */
+const ARCH_ENDS = { zuteilungen: (r) => r.bis, abwesenheiten: (r) => r.bis };
+const ARCH = makeArchive({
+  key: "baukon", format: "stahlwork-baukon-archiv", ends: ARCH_ENDS,
+  clean: (kind, r) => cleanRecord(kind, r), toFile: (d) => toFile(d), state: () => kon(), canEdit: () => canEdit(), folder: () => dataDir(),
+  // Farbton der Balken wechselt je Person von Zuteilung zu Zuteilung: Anzahl der archivierten mitzählen, damit nichts umspringt
+  afterMove: (m, moved) => {
+    const n = {};
+    for (const { kind, rec } of moved) if (kind === "zuteilungen" && rec.kId) n[rec.kId] = (n[rec.kId] || 0) + 1;
+    for (const [kId, c] of Object.entries(n)) {
+      const k = m.data.konstrukteure[kId];
+      if (k && c % 2) m.data.konstrukteure[kId] = { ...k, toneBase: (k.toneBase === 1 ? 0 : 1), updatedAt: Math.max(Date.now(), (k.updatedAt || 0) + 1) };
+    }
+  },
+});
+export const archive = ARCH;
+async function dataDir() {
+  const appDir = await od.getAppFolder();
+  const dir = await od.ensureFolder(appDir.id, CONFIG.konFolder || "BauKon");
+  return od.ensureFolder(dir.id, CONFIG.dataFolder);
+}
+
+export function list(kind) {
+  const main = kon().data[kind];
+  const out = Object.values(main);
+  if (ARCH_ENDS[kind]) for (const r of ARCH.records(kind)) if (!main[r.id]) out.push(r);
+  return out;
+}
+export function get(kind, id) {
+  if (!id) return null;
+  const r = kon().data[kind][id];
+  if (r || !ARCH_ENDS[kind]) return r || null;
+  const hit = ARCH.find(kind, id);
+  return hit ? hit.rec : null;
+}
+// Farbton je Balken (0/1): wechselt in der Zeile einer Person von Zuteilung zu Zuteilung (nach Beginn sortiert)
+export function toneMap(kId) {
+  const m = kon();
+  const k = m.data.konstrukteure[kId];
+  const base = k && k.toneBase === 1 ? 1 : 0;
+  const sort = (a, b) => a.von.localeCompare(b.von) || a.id.localeCompare(b.id);
+  const main = Object.values(m.data.zuteilungen).filter((z) => z.kId === kId).sort(sort);
+  const arch = ARCH.records("zuteilungen").filter((z) => z.kId === kId && !m.data.zuteilungen[z.id]).sort(sort);
+  const out = new Map();
+  main.forEach((z, i) => out.set(z.id, (i + base) % 2));
+  arch.forEach((z, j) => out.set(z.id, (((base - (arch.length - j)) % 2) + 2) % 2));
+  return out;
+}
 let lastStamp = 0; // streng steigend: die zuletzt gespeicherte Eingabe ist immer die neueste
 export function put(kind, rec) {
   const m = kon();
   if (!rec.id) rec.id = newId();
   rec.updatedAt = lastStamp = Math.max(Date.now(), lastStamp + 1);
+  // Eintrag aus einem geladenen Archiv-Jahr: dort ändern (bzw. bei neuem Datum ins passende Jahr / zurück in die Hauptdaten)
+  const hit = ARCH_ENDS[kind] && !m.data[kind][rec.id] ? ARCH.find(kind, rec.id) : null;
+  if (hit) {
+    const y = ARCH.isOld(kind, rec) ? ARCH.yearOf(kind, rec) : null;
+    if (y !== hit.y) ARCH.drop(hit.y, kind, rec.id, rec.updatedAt - 1);
+    if (y) { ARCH.write(y, kind, rec); m.rev++; return rec; }
+  }
+  if (!m.edited || typeof m.edited !== "object") m.edited = {};
+  m.edited[rec.id] = 1;
   m.data[kind][rec.id] = rec;
   m.dirty = true;
   m.rev++;
@@ -79,7 +135,11 @@ export function put(kind, rec) {
 }
 export function remove(kind, id) {
   const m = kon();
-  if (!m.data[kind][id]) return;
+  if (!m.data[kind][id]) {
+    const hit = ARCH_ENDS[kind] && ARCH.find(kind, id);
+    if (hit) { ARCH.drop(hit.y, kind, id); m.rev++; }
+    return;
+  }
   delete m.data[kind][id];
   m.tomb[id] = Date.now();
   m.dirty = true;
@@ -461,7 +521,7 @@ function cleanRecord0(kind, r) {
   const kid = (v) => (ID_RE.test(String(v || "")) ? v : null);
   const base = { id: r.id, updatedAt: Number(r.updatedAt) || 0 };
   switch (kind) {
-    case "konstrukteure": return { ...base, name: s(r.name, 80), aktiv: r.aktiv !== false, azubi: r.azubi === true, schule: rhythm(r.schule), teilzeit: r.teilzeit === true, frei: rhythm(r.frei), schuleHist: hist(r.schuleHist), freiHist: hist(r.freiHist) };
+    case "konstrukteure": return { ...base, name: s(r.name, 80), aktiv: r.aktiv !== false, azubi: r.azubi === true, schule: rhythm(r.schule), teilzeit: r.teilzeit === true, frei: rhythm(r.frei), schuleHist: hist(r.schuleHist), freiHist: hist(r.freiHist), ...(r.toneBase === 1 ? { toneBase: 1 } : {}) };
     case "zuteilungen": {
       const codes = {};
       if (r.codes && typeof r.codes === "object" && !Array.isArray(r.codes)) {
@@ -489,7 +549,12 @@ function mergeRemote(m, remote) {
       const b = cleanRecord(kind, r[id]);
       const pick = a && b ? ((a.updatedAt || 0) > (b.updatedAt || 0) ? a : b) : a || b;
       if (!pick) continue;
-      if (tomb[id] && tomb[id] >= (pick.updatedAt || 0)) { if (b) localNewer = true; continue; }
+      if (tomb[id] && tomb[id] >= (pick.updatedAt || 0)) {
+        if (b) localNewer = true;
+        // inzwischen von einem anderen Gerät archiviert, hier aber noch nicht hochgeladen geändert: Änderung ins Archiv
+        if (a && m.edited && m.edited[id] && (!b || (a.updatedAt || 0) > (b.updatedAt || 0)) && ARCH_ENDS[kind] && ARCH.isOld(kind, a)) ARCH.write(ARCH.yearOf(kind, a), kind, a);
+        continue;
+      }
       if (pick !== b) localNewer = true;
       out[id] = pick;
     }
@@ -506,11 +571,33 @@ function mergeRemote(m, remote) {
 // Gibt true zurück, wenn sich durch den Abgleich etwas geändert hat
 export async function syncKon({ full = false } = {}) {
   const m = kon();
-  if (!full && !m.dirty) return false;
-  const appDir = await od.getAppFolder();
-  const dir = await od.ensureFolder(appDir.id, CONFIG.konFolder || "BauKon");
-  const dd = await od.ensureFolder(dir.id, CONFIG.dataFolder);
+  if (!full && !m.dirty && !(m.archDirty || []).length) return false;
+  const dd = await dataDir();
   const before = JSON.stringify(m.data);
+  if (full) ARCH.noteFiles(await od.primeChildren(dd.id)); // eine Anfrage: Hauptdatei + welche Archiv-Jahre es gibt
+  await syncMain(m, dd);
+  await ARCH.sync(dd, { full });
+  // einmal am Tag: seit mehr als 12 Monaten Vorbeies ins Archiv (erst sicher dort, dann aus der Hauptdatei)
+  if (full && (await ARCH.archivePass(dd, pickOld))) await syncMain(m, dd);
+  saveSoon();
+  return JSON.stringify(m.data) !== before;
+}
+// Archiv-Kandidaten: Abwesenheiten; Zuteilungen je Person nur von vorne (nach Beginn sortiert),
+// damit der Farbwechsel der Balken (toneMap) stimmig bleibt
+function pickOld(m) {
+  const cut = ARCH.cutoff();
+  const out = Object.values(m.data.abwesenheiten).map((rec) => ({ kind: "abwesenheiten", rec }));
+  const byK = new Map();
+  for (const z of Object.values(m.data.zuteilungen)) { if (!byK.has(z.kId)) byK.set(z.kId, []); byK.get(z.kId).push(z); }
+  for (const zs of byK.values()) {
+    zs.sort((a, b) => a.von.localeCompare(b.von) || a.id.localeCompare(b.id));
+    let n = 0;
+    while (n < zs.length && zs[n].bis && zs[n].bis < cut) n++;
+    for (const rec of zs.slice(0, n)) out.push({ kind: "zuteilungen", rec });
+  }
+  return out;
+}
+async function syncMain(m, dd) {
   for (let attempt = 0; attempt < 3; attempt++) {
     // keine lokale Änderung und Datei unverändert (gleiches Änderungskennzeichen): nicht herunterladen
     const remote = await od.getJson(dd.id, FILE, { ifChanged: !m.dirty && m.etag ? m.etag : null });
@@ -525,11 +612,9 @@ export async function syncKon({ full = false } = {}) {
     } else if (remote) {
       m.etag = remote.eTag;
     }
-    if (m.rev === rev) m.dirty = false;
+    if (m.rev === rev) { m.dirty = false; m.edited = {}; }
     break;
   }
-  saveSoon();
-  return JSON.stringify(m.data) !== before;
 }
 
 export { today, longDate, shortDate };
