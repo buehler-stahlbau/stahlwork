@@ -12,16 +12,17 @@ import {
   allProjects, imagesOfDoc, imagesOfProject, favoritesChanged, resetLocal, setTitleParts,
   touchEntry, touchMeta, touchAttendee, deleteEntry, deleteAttendee,
   newProtocol, CONTRACTOR_COMPANY, renumberProject,
+  pdfEntries, extraEntries, extraImagesOfDoc, newExtraEntry,
 } from "./store.js";
 import { captureSignature } from "./signature.js";
 import { captureFromWebcam, hasWebcam, isMobileDevice } from "./camera.js";
 import { contentCode, sigValid, validSignatures, normalizeCode, isSafeSig } from "./integrity.js";
 import { searchPlaces, geoValid, loadLeaflet, TILE_URL, TILE_ATTRIBUTION } from "./geo.js";
-import { processFile, makeThumb } from "./images.js";
+import { processFile, makeThumb, exifDate } from "./images.js";
 import { buildPdf, PDF_MAX_BYTES, sourceBlob } from "./pdf.js";
 import { makeZip } from "./zip.js";
 import { editImage } from "./draw.js";
-import { escapeHtml as h, formatDateDE, formatDateTimeDE, newId, toast, sanitizeName } from "./util.js";
+import { escapeHtml as h, formatDateDE, formatDateTimeDE, newId, idDate, toast, sanitizeName } from "./util.js";
 import { initMonUI, checkImportLink, renderMonStart, renderMonPlan, renderMonBuehnen, renderMonPersonal, searchMon, openSearchHit, monInfo, montageLaeuft, openBVinMon, modal as monModal } from "./baumon-ui.js";
 import { dueBuehnen, orderDueBuehnen, autoSignature, canEdit as monCanEdit } from "./baumon.js";
 import { initKonUI, renderKonStart, renderKonPlan, renderKonPersonal, searchKon, openKonHit, openBVinKon, konInfo, checkKonImportLink } from "./baukon-ui.js";
@@ -166,13 +167,14 @@ function hydrateThumbs(root) {
   });
 }
 
-function thumbHtml(img, deletable = true) {
+function thumbHtml(img, deletable = true, move = null) {
   return `
     <div class="image-wrapper">
       <img data-img-id="${h(img.id)}" data-rid="${h(img.rid || "")}" alt="Foto" />
       ${img.rid || !od.isConfigured() ? "" : `<span class="img-pending" title="Noch nicht hochgeladen">⏳</span>`}
       ${deletable ? `<button class="img-delete" data-del-img="${h(img.id)}" type="button" aria-label="Foto löschen">×</button>
       <button class="img-edit" data-edit-img="${h(img.id)}" type="button" aria-label="Foto markieren" title="Markieren (mit dem Stift ins Bild zeichnen)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4.5l5 5L9 20H4v-5z"/><path d="M12.5 6.5l5 5"/></svg></button>` : ""}
+      ${deletable && move ? `<button class="img-move" data-move-img="${h(img.id)}" type="button" title="${move === "in" ? "Ins PDF übernehmen (in einen Eintrag)" : "Zu „Weitere Fotos“ verschieben (nicht im PDF)"}">${move === "in" ? "ins PDF" : "→ Weitere"}</button>` : ""}
     </div>`;
 }
 
@@ -1499,7 +1501,7 @@ function renderProjectDetail(app, p, d) {
       <div class="doc-item ${d && d.id === doc.id ? "selected" : ""}" data-doc-id="${h(doc.id)}">
         <div class="grow">
           <div class="doc-title">${h(doc.title)}${doc.protocol && doc.protocol.enabled ? ` <span class="badge-abn">Abnahme</span>` : ""}</div>
-          <div class="muted doc-meta">${formatDateDE(doc.date)} · ${doc.entries.length} ${doc.entries.length === 1 ? "Eintrag" : "Einträge"} · ${n} ${n === 1 ? "Foto" : "Fotos"}</div>
+          <div class="muted doc-meta">${formatDateDE(doc.date)} · ${pdfEntries(doc).length} ${pdfEntries(doc).length === 1 ? "Eintrag" : "Einträge"} · ${n} ${n === 1 ? "Foto" : "Fotos"}</div>
         </div>
         ${isMobileDevice ? "" : `<button class="doc-img-btn" data-a="img" type="button" ${n ? `title="Bilder speichern (${n})"` : 'title="Keine Fotos in dieser Doku" disabled'} aria-label="Bilder speichern"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><span class="lbl">Bilder</span></button>`}
         <button class="secondary small" data-a="pdf" type="button">PDF</button>
@@ -1553,6 +1555,7 @@ function toDateInput(iso) {
 
 function renderDocEditor(container, p, d) {
   const pend = draftImgs[d.id] || [];
+  const extras = extraImagesOfDoc(d);
   const card = el(`
     <div class="card" id="docEditor">
       <div class="row space-between">
@@ -1587,12 +1590,18 @@ function renderDocEditor(container, p, d) {
         </div>
       </div>
 
-      <h3 class="section-title">Einträge (${d.entries.length})</h3>
+      <div class="wf-box">
+        <div class="wf-head"><h3 class="section-title">Weitere Fotos (${extras.length})</h3><span class="muted">nicht im PDF</span></div>
+        <div class="images" id="wfImages">${extras.map((img) => thumbHtml(img, true, "in")).join("")}</div>
+        <div class="row wrap entry-actions">${photoButtons("wfImg")}</div>
+      </div>
+
+      <h3 class="section-title">Einträge (${pdfEntries(d).length})</h3>
       <div id="elist"></div>
 
       <div class="row wrap doc-footer">
         <button class="danger-outline" id="delDoc" type="button">Doku löschen</button>
-        ${imagesOfDoc(d).length && !isMobileDevice ? `<button class="secondary" id="imgDoc" type="button" title="${window.showDirectoryPicker ? "Ordner wählen – Fotos einzeln dort ablegen" : "Fotos als ZIP-Datei herunterladen"}">Bilder speichern</button>` : ""}
+        ${imagesOfDoc(d).length ? `<button class="secondary" id="imgDoc" type="button" title="Alle Fotos dieser Doku als ZIP-Datei (Fotos im PDF und weitere Fotos)">Bilder speichern</button>` : ""}
         <button class="primary" id="pdfDoc" type="button">PDF erstellen</button>
       </div>
     </div>`);
@@ -1678,6 +1687,7 @@ function renderDocEditor(container, p, d) {
   });
 
   $("#addE").onclick = () => addEntry();
+  wireExtraPhotos(card);
 
   $("#protoToggle").addEventListener("change", (e) => {
     const { p: cp, d: cd } = ctx();
@@ -1852,7 +1862,7 @@ async function markImage(img) {
   setBusy("Foto wird gespeichert …");
   try {
     const r = await processFile(edited);
-    const id = newId();
+    const id = newId(idDate(img.id) || undefined); // markiertes Foto behält den Aufnahmezeitpunkt
     await db.imgPut({ id, archive: r.archive, thumb: r.thumb });
     return id;
   } catch (e) {
@@ -1867,8 +1877,9 @@ async function processFiles(files) {
     for (let i = 0; i < files.length; i++) {
       setBusy(files.length > 1 ? `Foto ${i + 1}/${files.length} wird verarbeitet …` : "Foto wird verarbeitet …");
       try {
+        const taken = await exifDate(files[i]); // Aufnahmezeitpunkt – vor dem Verkleinern lesen
         const r = await processFile(files[i]);
-        const id = newId();
+        const id = newId(taken || undefined);
         await db.imgPut({ id, archive: r.archive, thumb: r.thumb });
         ids.push(id);
       } catch (e) {
@@ -1902,11 +1913,12 @@ async function addEntry() {
 }
 
 function renderEntries(container, p, d) {
-  if (!d.entries.length) {
+  const ents = pdfEntries(d); // „Weitere Fotos“ stehen in einem eigenen Bereich
+  if (!ents.length) {
     container.appendChild(el(`<p class="muted">Noch keine Einträge.</p>`));
     return;
   }
-  d.entries.forEach((en, i) => {
+  ents.forEach((en, i) => {
     const c = el(`
       <div class="entry" data-entry-id="${h(en.id)}">
         <div class="row space-between">
@@ -1914,7 +1926,7 @@ function renderEntries(container, p, d) {
           <button class="link-danger small" data-a="del-entry" type="button">Löschen</button>
         </div>
         <textarea class="entryText" placeholder="Beschreibung">${h(en.description)}</textarea>
-        <div class="images">${en.images.map((img) => thumbHtml(img, true)).join("")}</div>
+        <div class="images">${en.images.map((img) => thumbHtml(img, true, "out")).join("")}</div>
         ${photoButtons("entryImg", true)}
       </div>`);
 
@@ -1993,6 +2005,24 @@ function renderEntries(container, p, d) {
       };
     });
 
+    // Foto aus dem Eintrag zu „Weitere Fotos“ (nicht mehr im PDF)
+    $$("[data-move-img]", c).forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        if (guardContentEdit() === false) return;
+        const f = findEntry();
+        const img = f && f.ce.images.find((x) => x.id === b.dataset.moveImg);
+        if (!img) return;
+        f.ce.images = f.ce.images.filter((x) => x !== img);
+        f.cd.entries.push(newExtraEntry([{ ...img }]));
+        if (!f.ce.images.length && !(f.ce.description || "").trim()) deleteEntry(f.cp, f.cd, f.ce.id);
+        else touchEntry(f.cp, f.cd, f.ce);
+        touchDoc(f.cp, f.cd);
+        renderNow();
+        toast("Foto zu „Weitere Fotos“ verschoben (nicht mehr im PDF).", "info", 2500);
+      };
+    });
+
     $$("input.entryImg", c).forEach((inp) => inp.addEventListener("change", async (ev) => {
       const files = Array.from(ev.target.files || []);
       ev.target.value = "";
@@ -2033,39 +2063,177 @@ document.addEventListener("click", (e) => {
 ========================================================= */
 let lastPdf = { blob: null, url: null, name: "dokumentation.pdf" };
 
-/* ---------- Bilder einer Doku speichern ----------
-   Nur am PC. Edge/Chrome: Ordner im Explorer wählen (auch Netzlaufwerk/Server) -> Fotos einzeln als JPG dort ablegen.
-   Firefox: eine ZIP-Datei. Die Fotos bleiben in OneDrive. */
+/* ---------- „Weitere Fotos“ einer Doku (nicht im PDF) ----------
+   Jeder Schwung Fotos ist ein eigener (unsichtbarer) Eintrag – so überschreiben sich zwei Handys nie gegenseitig.
+   Diese Fotos ändern weder PDF noch Prüfcode noch Unterschriften. */
+function wireExtraPhotos(card) {
+  const box = $("#wfImages");
+  if (!box) return;
+  const addExtra = async (files) => {
+    const ids = await processFiles(files);
+    if (!ids.length) return;
+    const { p: cp, d: cd } = ctx();
+    if (!cd) return;
+    cd.entries.push(newExtraEntry(ids.map((id) => ({ id }))));
+    touchDoc(cp, cd);
+    await saveNow();
+    renderNow();
+    toast(`${ids.length} ${ids.length === 1 ? "Foto" : "Fotos"} unter „Weitere Fotos“ abgelegt.`, "info", 1800);
+  };
+  $$("input.wfImg", card).forEach((inp) => inp.addEventListener("change", async (ev) => {
+    const files = Array.from(ev.target.files || []);
+    ev.target.value = "";
+    if (files.length) await addExtra(files);
+  }));
+  $$('[data-cam="wfImg"]', card).forEach((b) => { b.onclick = async () => { const files = await captureFromWebcam(); if (files.length) await addExtra(files); }; });
+  const findExtra = (imgId) => {
+    const { p: cp, d: cd } = ctx();
+    if (!cd) return null;
+    for (const ce of extraEntries(cd)) { const img = (ce.images || []).find((x) => x.id === imgId); if (img) return { cp, cd, ce, img }; }
+    return null;
+  };
+  const dropImg = (f) => {
+    f.ce.images = f.ce.images.filter((x) => x !== f.img);
+    if (!f.ce.images.length) deleteEntry(f.cp, f.cd, f.ce.id);
+    else touchEntry(f.cp, f.cd, f.ce);
+  };
+  $$("[data-del-img]", box).forEach((b) => {
+    b.onclick = async (e) => {
+      e.stopPropagation();
+      if (!confirm("Foto löschen?")) return;
+      const f = findExtra(b.dataset.delImg);
+      if (!f) return;
+      if (f.img.rid) f.cp.pendingDeletes.push({ id: f.img.rid, parent: (f.cd.remote || {}).bilderId || null });
+      try { await db.imgDelete(f.img.id); } catch {}
+      dropImg(f);
+      renderNow();
+    };
+  });
+  $$("[data-edit-img]", box).forEach((b) => {
+    b.onclick = async (e) => {
+      e.stopPropagation();
+      const f0 = findExtra(b.dataset.editImg);
+      if (!f0) return;
+      const nid = await markImage(f0.img);
+      if (!nid) return;
+      const f = findExtra(f0.img.id);
+      if (!f) return;
+      const i = f.ce.images.indexOf(f.img);
+      f.ce.images[i] = { id: nid };
+      if (f.img.rid) f.cp.pendingDeletes.push({ id: f.img.rid, parent: (f.cd.remote || {}).bilderId || null });
+      try { await db.imgDelete(f.img.id); } catch {}
+      touchEntry(f.cp, f.cd, f.ce);
+      renderNow();
+    };
+  });
+  $$("[data-move-img]", box).forEach((b) => {
+    b.onclick = async (e) => {
+      e.stopPropagation();
+      const { d: cd0 } = ctx();
+      if (!cd0) return;
+      const target = await chooseEntry(cd0);
+      if (!target) return;
+      if (guardContentEdit() === false) return;
+      const f = findExtra(b.dataset.moveImg);
+      if (!f) return;
+      const moved = { ...f.img };
+      dropImg(f);
+      let no;
+      if (target === "new") {
+        f.cd.entries.push({ id: newId(), description: "", images: [moved], updatedAt: Date.now() });
+        no = pdfEntries(f.cd).length;
+      } else {
+        const te = f.cd.entries.find((x) => x.id === target);
+        if (!te) return;
+        te.images.push(moved);
+        touchEntry(f.cp, f.cd, te);
+        no = pdfEntries(f.cd).indexOf(te) + 1;
+      }
+      touchDoc(f.cp, f.cd);
+      renderNow();
+      toast(`Foto ins PDF übernommen (Eintrag ${no}).`, "info", 2500);
+    };
+  });
+}
+// Auswahl: in welchen Eintrag (im PDF) soll das Foto? -> Eintrags-ID, "new" oder null
+function chooseEntry(d) {
+  return new Promise((resolve) => {
+    const ents = pdfEntries(d);
+    const body = el(`<div class="mon-form"><p class="muted">In welchen Eintrag soll das Foto? Es erscheint dann im PDF.</p>
+      <div class="choose-list">${ents.map((e, i) => `<button type="button" class="secondary choose-item" data-t="${h(e.id)}"><b>${i + 1}.</b> ${h((e.description || "").trim().replace(/\s+/g, " ").slice(0, 60) || "(ohne Text)")}${(e.images || []).length ? ` <span class="muted">· ${(e.images || []).length} Foto${(e.images || []).length > 1 ? "s" : ""}</span>` : ""}</button>`).join("")}
+      <button type="button" class="secondary choose-item" data-t="new">+ Neuer Eintrag</button></div></div>`);
+    let done = false;
+    const fin = (v) => { if (!done) { done = true; resolve(v); } };
+    const dlg = monModal("Ins PDF übernehmen", body, [{ label: "Abbrechen", fn: () => fin(null) }]);
+    $$("[data-t]", body).forEach((b) => { b.onclick = () => { fin(b.dataset.t); dlg.close(); }; });
+    const obs = new MutationObserver(() => { if (!document.body.contains(dlg.wrap)) { obs.disconnect(); fin(null); } });
+    obs.observe(document.body, { childList: true });
+  });
+}
+
+/* ---------- Bilder einer Doku speichern (PC und Handy) ----------
+   Eine ZIP-Datei „JJJJ-MM-TT BV-Nr Titel.zip“ mit ALLEN Fotos der Doku – die im PDF und die weiteren.
+   Dateiname = Aufnahmezeitpunkt (sortiert damit chronologisch), bei PDF-Fotos dazu die Bildnummer wie im PDF:
+   „2026-11-18 14-35-12 Bild 1.2.jpg“, weitere Fotos: „2026-11-18 14-36-40.jpg“. Die Fotos bleiben in OneDrive. */
 async function exportImages(pid, did) {
   const p = findProject(pid);
   const d = p && (p.docs || []).find((x) => x.id === did);
   if (!d) return;
-  const imgs = imagesOfDoc(d);
-  if (!imgs.length) { toast("Diese Doku hat keine Fotos.", "info"); return; }
-  const base = sanitizeName(`${p.number} ${d.title || "Dokumentation"} ${String(d.date || "").slice(0, 10)}`.trim());
-  const nameOf = (i) => `${base} - ${String(i + 1).padStart(2, "0")}.jpg`;
+  const list = [];
+  pdfEntries(d).forEach((e, i) => (e.images || []).forEach((img, k) => list.push({ img, label: `Bild ${i + 1}.${k + 1}` })));
+  for (const img of extraImagesOfDoc(d)) list.push({ img, label: "" });
+  if (!list.length) { toast("Diese Doku hat keine Fotos.", "info"); return; }
+  const docDay = new Date(d.date || Date.now());
+  for (const x of list) x.at = idDate(x.img.id) || docDay;
+  list.sort((a, b) => a.at - b.at || a.label.localeCompare(b.label, "de", { numeric: true }));
+  const two = (n) => String(n).padStart(2, "0");
+  const ymd = (t) => `${t.getFullYear()}-${two(t.getMonth() + 1)}-${two(t.getDate())}`;
+  const used = new Map();
+  const nameOf = (x) => {
+    const base = `${ymd(x.at)} ${two(x.at.getHours())}-${two(x.at.getMinutes())}-${two(x.at.getSeconds())}${x.label ? " " + x.label : ""}`;
+    const n = (used.get(base) || 0) + 1;
+    used.set(base, n);
+    return `${base}${n > 1 ? ` (${n})` : ""}.jpg`;
+  };
+  const zipName = sanitizeName(`${ymd(docDay)} ${p.number} ${d.title || "Dokumentation"}`.trim()) + ".zip";
   const files = [];
-  let missing = 0, done = 0;
+  let missing = 0;
+  let zip;
   try {
-    for (let i = 0; i < imgs.length; i++) {
-      setBusy(`Bild ${i + 1}/${imgs.length} wird geladen …`);
-      const blob = await sourceBlob(imgs[i]);
+    for (let i = 0; i < list.length; i++) {
+      setBusy(`Bild ${i + 1}/${list.length} wird geladen …`);
+      const blob = await sourceBlob(list[i].img);
       if (!blob) { missing++; continue; }
-      files.push(new File([blob], nameOf(i), { type: "image/jpeg" }));
+      files.push({ name: nameOf(list[i]), blob, date: list[i].at });
     }
-    if (files.length) {
-      // eine ZIP-Datei (alle Browser); Name beginnt mit dem Datum (JJJJ-MM-TT)
-      const zip = await makeZip(files.map((f) => ({ name: f.name, blob: f })), (i, n) => setBusy(`ZIP wird erstellt: ${i + 1}/${n} …`));
-      const url = URL.createObjectURL(zip);
-      const a = document.createElement("a"); a.href = url; a.download = sanitizeName(`${String(d.date || "").slice(0, 10)} ${p.number} ${d.title || "Dokumentation"} - Bilder`.trim()) + ".zip"; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-      done = files.length;
-    }
+    if (!files.length) { toast("Keine Fotos verfügbar (offline?).", "warn", 6000); return; }
+    zip = await makeZip(files, (i, n) => setBusy(`ZIP wird erstellt: ${i + 1}/${n} …`));
   } catch (e) {
     toast("Bilder speichern fehlgeschlagen: " + (e.message || e), "error", 8000);
     return;
   } finally { setBusy(null); }
-  toast(`${done} Bild(er) gespeichert (ZIP-Datei im Download-Ordner).${missing ? ` ${missing} nicht verfügbar (offline?).` : ""}`, missing ? "warn" : "info", 6000);
+  const hint = `${files.length} Bild(er)${missing ? `, ${missing} nicht verfügbar (offline?)` : ""}`;
+  const download = () => {
+    const url = URL.createObjectURL(zip);
+    const a = document.createElement("a"); a.href = url; a.download = zipName; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+  if (!isMobileDevice) {
+    download();
+    toast(`${hint} gespeichert (ZIP-Datei im Download-Ordner).`, missing ? "warn" : "info", 6000);
+    return;
+  }
+  // Handy: eigener Knopfdruck zum Teilen/Speichern (Teilen braucht einen frischen Tipp, die Vorbereitung dauert)
+  const file = new File([zip], zipName, { type: "application/zip" });
+  const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+  monModal("Bilder als ZIP", el(`<div class="mon-form"><p><b>${h(zipName)}</b></p><p class="muted">${h(hint)} · ${(zip.size / 1048576).toFixed(1)} MB</p>
+    <p class="muted small-note">${canShare ? "„Teilen“ öffnet das Teilen-Menü – dort z. B. „In Dateien sichern“ oder per Mail/Teams weitergeben." : "Die ZIP-Datei wird im Download-Ordner gespeichert."}</p></div>`), [
+    { label: "Abbrechen", fn: () => {} },
+    { label: canShare ? "Teilen / Speichern" : "Speichern", cls: "primary", fn: () => {
+      if (!canShare) { download(); return; }
+      navigator.share({ files: [file], title: zipName }).catch((err) => { if (!err || err.name !== "AbortError") download(); });
+    } },
+  ]);
 }
 
 async function exportPdf(pid, did) {

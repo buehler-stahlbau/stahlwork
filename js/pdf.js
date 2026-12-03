@@ -9,7 +9,7 @@ import * as od from "./onedrive.js";
 import { toPdfImage } from "./images.js";
 import { formatDateDE, formatDateTimeDE, sanitizeName, isoDay } from "./util.js";
 import { contentCode, sigValid, isSafeSig } from "./integrity.js";
-import { imagesOfDoc, creatorName } from "./store.js";
+import { pdfEntries, creatorName } from "./store.js";
 
 export const PDF_MAX_BYTES = 15 * 1024 * 1024;
 const IMG_BUDGET = 13.5 * 1024 * 1024;
@@ -89,7 +89,8 @@ export async function buildPdf(p, d, onProgress = () => {}) {
   const { jsPDF } = window.jspdf;
 
   // ---- Bilder sammeln ----
-  const all = imagesOfDoc(d);
+  const ents = pdfEntries(d); // „Weitere Fotos“ gehören nicht ins PDF
+  const all = ents.flatMap((e) => e.images || []);
   const sources = new Map();
   let missing = 0;
   for (let i = 0; i < all.length; i++) {
@@ -313,10 +314,10 @@ export async function buildPdf(p, d, onProgress = () => {}) {
   const fontSize = 10.5;
   const LHF = 1.38;
 
-  if (d.entries.length) section(proto ? "FESTSTELLUNGEN" : "EINTRÄGE");
+  if (ents.length) section(proto ? "FESTSTELLUNGEN" : "EINTRÄGE");
 
-  for (let idx = 0; idx < d.entries.length; idx++) {
-    const en = d.entries[idx];
+  for (let idx = 0; idx < ents.length; idx++) {
+    const en = ents[idx];
     font("normal", fontSize, DARK);
     pdf.setLineHeightFactor(LHF);
     const lineH = fontSize * LHF;
@@ -371,7 +372,7 @@ export async function buildPdf(p, d, onProgress = () => {}) {
     }
     pdf.setLineHeightFactor(1.15);
 
-    if (idx < d.entries.length - 1) {
+    if (idx < ents.length - 1) {
       y += 4;
       hair(ML + indent, y, pageWidth - ML, [236, 236, 233], 0.5);
       y += 16;

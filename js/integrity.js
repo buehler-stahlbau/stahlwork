@@ -75,7 +75,8 @@ export function contentCode(p, d) {
     id: String(d.id || ""),
     t: String(d.title || "").trim(),
     dt: day(d.date),
-    e: (d.entries || []).map((e) => [String(e.description || "").trim(), (e.images || []).map((i) => i.id)]),
+    // „Weitere Fotos“ (nicht im PDF) zählen nicht: sie ändern weder Prüfcode noch Unterschriften
+    e: (d.entries || []).filter((e) => !(e.pdf === false || String(e.id || "").endsWith("-wf"))).map((e) => [String(e.description || "").trim(), (e.images || []).map((i) => i.id)]),
   };
   const hex = sha256Hex(JSON.stringify(data)).slice(0, 8).toUpperCase();
   return hex.slice(0, 4) + "-" + hex.slice(4);

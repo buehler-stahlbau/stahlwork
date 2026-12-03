@@ -22,14 +22,16 @@ function dosTime(d) {
   return { time, date };
 }
 
-// files: [{ name, blob }] -> Blob (application/zip)
+// files: [{ name, blob, date? }] -> Blob (application/zip); date = Zeitstempel der Datei (z. B. Aufnahmezeit)
 export async function makeZip(files, onProgress = () => {}) {
   const enc = new TextEncoder();
   const parts = [], central = [];
   let offset = 0;
-  const { time, date } = dosTime(new Date());
+  const now = new Date();
   for (let i = 0; i < files.length; i++) {
     onProgress(i, files.length);
+    const fd = files[i].date instanceof Date && !isNaN(files[i].date) && files[i].date.getFullYear() >= 1980 ? files[i].date : now;
+    const { time, date } = dosTime(fd);
     const data = new Uint8Array(await files[i].blob.arrayBuffer());
     const name = enc.encode(files[i].name);
     const crc = crc32(data);

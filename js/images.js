@@ -52,6 +52,38 @@ function toBlob(canvas, q) {
 function freeCanvas(c) { c.width = 0; c.height = 0; }
 
 // Foto aus Kamera/Mediathek -> Archivbild (≤ 1 MB) + Vorschaubild
+// Aufnahmezeitpunkt (EXIF DateTimeOriginal, sonst DateTime) aus einem JPEG – oder null.
+// Muss VOR dem Verkleinern gelesen werden: das neu erzeugte JPEG enthält keine EXIF-Angaben mehr.
+export async function exifDate(file) {
+  try {
+    const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
+    if (v.byteLength < 4 || v.getUint16(0) !== 0xffd8) return null;
+    let o = 2;
+    while (o + 10 < v.byteLength) {
+      const marker = v.getUint16(o), len = v.getUint16(o + 2);
+      if ((marker & 0xff00) !== 0xff00) return null;
+      if (marker === 0xffe1 && v.getUint32(o + 4) === 0x45786966) { // "Exif"
+        const t = o + 10, le = v.getUint16(t) === 0x4949;
+        const u16 = (p) => v.getUint16(t + p, le), u32 = (p) => v.getUint32(t + p, le);
+        const find = (off, tag) => { const n = u16(off); for (let i = 0; i < n && i < 500; i++) { const e = off + 2 + i * 12; if (u16(e) === tag) return e; } return -1; };
+        const str = (off) => { let s = ""; for (let i = 0; i < 19; i++) s += String.fromCharCode(v.getUint8(t + off + i)); return s; };
+        const ifd0 = u32(4);
+        let raw = null;
+        const ex = find(ifd0, 0x8769);
+        if (ex >= 0) { const e = find(u32(ex + 8), 0x9003); if (e >= 0) raw = str(u32(e + 8)); }
+        if (!raw) { const e = find(ifd0, 0x0132); if (e >= 0) raw = str(u32(e + 8)); }
+        const m = raw && raw.match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/);
+        if (!m) return null;
+        const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+        if (isNaN(d) || d.getFullYear() < 2000 || d.getTime() > Date.now() + 86400000) return null;
+        return d;
+      }
+      o += 2 + len;
+    }
+  } catch {}
+  return null;
+}
+
 export async function processFile(file) {
   const { img, w, h, release } = await loadImage(file);
   try {

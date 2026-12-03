@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.28.5-beta" />
+  <meta name="app-version" content="3.29.0-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -811,6 +811,11 @@
       .entry-actions .file-btn, .entry-actions button { font-size: .93rem; padding: 0 6px; gap: 4px; }
       .entry-actions .short { display: inline; }
     }
+    @media (max-width: 600px){
+      /* Handy: Doku löschen | Bilder speichern, darunter PDF erstellen über die volle Breite */
+      .doc-footer:has(#imgDoc) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .doc-footer:has(#imgDoc) #pdfDoc { grid-column: 1 / -1; }
+    }
     @media (max-width: 360px){
       /* sehr schmale Handys: Speichern in eigene Zeile */
       .entry-actions { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
@@ -958,6 +963,13 @@
     .images { display:flex; gap:10px; flex-wrap:wrap; margin-top:8px; }
     .images:empty { display: none; }
     .image-wrapper { position:relative; }
+    /* „Weitere Fotos“ (nicht im PDF) */
+    .wf-box { margin: 18px 0 18px; padding-top: 12px; border-top: 1px solid var(--brand-gray-200); }
+    .wf-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .wf-head .section-title { margin: 0; }
+    .img-move { position: absolute; left: -6px; bottom: -6px; height: 24px; min-height: 0; padding: 0 8px; font-size: .72rem; font-weight: 700; line-height: 20px; border-radius: 12px; border: 2px solid #fff; background: var(--brand-primary); color: #fff; cursor: pointer; white-space: nowrap; }
+    .choose-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+    .choose-item { text-align: left; justify-content: flex-start; white-space: normal; }
     /* Markieren: dezenter Stift mitten im Vorschaubild */
     .img-edit { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 34px; height: 34px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.55); color: rgba(30,30,30,.8); display: flex; align-items: center; justify-content: center; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); box-shadow: 0 1px 3px rgba(0,0,0,.2); cursor: pointer; }
     .img-edit .ico { width: 17px; height: 17px; }

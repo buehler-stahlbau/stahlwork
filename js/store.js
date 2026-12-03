@@ -262,6 +262,15 @@ export function creatorName(account) {
   return String(p.name || (account && account.name) || "").trim();
 }
 
+/* „Weitere Fotos“ einer Doku (nicht im PDF): eigene Einträge ohne Text, an der ID erkennbar („…-wf“).
+   Die ID überträgt auch eine ältere App-Version unverändert – so bleibt die Zuordnung immer erhalten. */
+export const WF_SUFFIX = "-wf";
+export function isExtraEntry(e) { return !!e && (e.pdf === false || String(e.id || "").endsWith(WF_SUFFIX)); }
+export function pdfEntries(d) { return ((d && d.entries) || []).filter((e) => !isExtraEntry(e)); }
+export function extraEntries(d) { return ((d && d.entries) || []).filter(isExtraEntry); }
+export function extraImagesOfDoc(d) { const out = []; for (const e of extraEntries(d)) for (const i of e.images || []) out.push(i); return out; }
+export function newExtraEntry(images) { return { id: newId() + WF_SUFFIX, description: "", images, updatedAt: Date.now(), pdf: false }; }
+
 export function imagesOfDoc(d) {
   const out = [];
   for (const e of d.entries || []) for (const i of e.images || []) out.push(i);

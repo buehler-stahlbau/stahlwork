@@ -36,13 +36,22 @@ export function isoDay(d = new Date()) {
 // Alphabetisch sortiert = Reihenfolge der Entstehung, auch bei mehreren IDs in derselben Sekunde
 // (wichtig: Einträge werden auf allen Geräten nach der ID sortiert).
 let idMs = 0, idSeq = 0;
-export function newId() {
-  const d = new Date();
-  const ms = d.getTime();
+// at (optional): Zeitpunkt für den Anfang der ID (z. B. Aufnahmezeit eines Fotos) – eindeutig bleibt sie über ms/Zähler/Zufall
+export function newId(at) {
+  const now = new Date();
+  const d = at instanceof Date && !isNaN(at) ? at : now;
+  const ms = now.getTime();
   idSeq = ms <= idMs ? idSeq + 1 : 0;
   idMs = Math.max(ms, idMs);
   const rnd = Math.floor(Math.random() * 0x10000).toString(16).padStart(4, "0");
-  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}-${String(d.getMilliseconds()).padStart(3, "0")}${(idSeq & 0xff).toString(16).padStart(2, "0")}${rnd}`;
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}-${String(now.getMilliseconds()).padStart(3, "0")}${(idSeq & 0xff).toString(16).padStart(2, "0")}${rnd}`;
+}
+// Zeitpunkt aus einer ID (JJJJMMTT-hhmmss-…) – bei Fotos = Aufnahme- bzw. Hinzufüge-Zeitpunkt
+export function idDate(id) {
+  const m = String(id || "").match(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-/);
+  if (!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+  return isNaN(d) ? null : d;
 }
 
 // Gültiger Datei-/Ordnername für OneDrive
