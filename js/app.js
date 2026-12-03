@@ -2541,18 +2541,25 @@ async function storageRescue(err) {
 
 // Gerätespeicher hängt, App läuft mit der Sicherung: Hinweis + im Hintergrund erneut versuchen
 function storageDegradedNotice() {
-  setTimeout(() => toast("Gerätespeicher gerade nicht erreichbar – deine Daten sind sicher (Sicherung). Fotos ggf. erst nach Neustart der App.", "warn", 9000), 800);
-  let tries = 0;
-  const retry = async () => {
-    tries++;
-    try {
-      await Promise.race([db.openDb(true), new Promise((_, r) => setTimeout(() => r(new Error("keine Antwort")), 8000))]);
-      S.storageDegraded = null;
-      await saveNow(); // Stand wieder in den Gerätespeicher schreiben
-      toast("Gerätespeicher wieder verfügbar.", "info", 3000);
-    } catch { db.markDead(true); if (tries < 6) setTimeout(retry, 20000); }
-  };
-  setTimeout(retry, 15000);
+  setTimeout(() => toast("Gerätespeicher gerade nicht erreichbar – deine Daten sind sicher (Sicherung). Es wird im Hintergrund weiter versucht.", "warn", 9000), 800);
+  db.startRecovery();
+}
+// Gerätespeicher wieder erreichbar (nach Hänger, z. B. iPhone nach App-Wechsel): Stand sichern, Reserve-Fotos übernehmen
+let reserveHint = 0;
+function setupStorageRecovery() {
+  db.onRecover(async () => {
+    S.storageDegraded = null;
+    await saveNow(); // Stand wieder in den Gerätespeicher schreiben
+    let n = 0;
+    try { n = await db.flushReserve(); } catch (e) { console.warn(e); }
+    toast(n ? `Gerätespeicher wieder verfügbar – ${n} Foto${n > 1 ? "s" : ""} übernommen.` : "Gerätespeicher wieder verfügbar.", "info", 4000);
+    if (n) render();
+  });
+  db.onReserve(() => {
+    if (Date.now() - reserveHint < 60000) return;
+    reserveHint = Date.now();
+    toast("Gerätespeicher hängt gerade – Foto ist vorläufig gesichert und wird automatisch übernommen.", "warn", 7000);
+  });
 }
 
 async function offerNewDb(msg) {
@@ -2608,7 +2615,9 @@ function versionMismatch() {
     await storageRescue(e);
     return;
   }
+  setupStorageRecovery();
   if (S.storageDegraded) storageDegradedNotice();
+  else db.flushReserve().then((n) => { if (n) { toast(`${n} vorläufig gesicherte${n > 1 ? "" : "s"} Foto${n > 1 ? "s" : ""} übernommen.`, "info", 4000); render(); } }).catch(() => {});
   if (!S.state.drafts || typeof S.state.drafts !== "object") S.state.drafts = {};
   if (!S.state.draftImgs || typeof S.state.draftImgs !== "object") S.state.draftImgs = {};
   drafts = S.state.drafts;
@@ -2683,9 +2692,10 @@ function versionMismatch() {
   window.addEventListener("offline", () => { if (isLocked()) render(); sync.refreshStatus(); });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") saveNow();
-    else sync.schedule(500, { full: true });
+    else { db.resetDb(); sync.schedule(500, { full: true }); } // iPhone: nach App-Wechsel Verbindung zum Gerätespeicher neu aufbauen
   });
   window.addEventListener("pagehide", () => { saveNow(); });
+  window.addEventListener("pageshow", (e) => { if (e.persisted) db.resetDb(); });
   setInterval(() => { if (document.visibilityState === "visible") sync.schedule(0, { full: true }); }, 5 * 60 * 1000);
 
 })();
