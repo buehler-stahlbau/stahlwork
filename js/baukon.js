@@ -512,7 +512,9 @@ export async function syncKon({ full = false } = {}) {
   const dd = await od.ensureFolder(dir.id, CONFIG.dataFolder);
   const before = JSON.stringify(m.data);
   for (let attempt = 0; attempt < 3; attempt++) {
-    const remote = await od.getJson(dd.id, FILE);
+    // keine lokale Änderung und Datei unverändert (gleiches Änderungskennzeichen): nicht herunterladen
+    const remote = await od.getJson(dd.id, FILE, { ifChanged: !m.dirty && m.etag ? m.etag : null });
+    if (remote && remote.unchanged) break;
     const rev = m.rev;
     let upload = m.dirty || !remote;
     if (remote && remote.eTag !== m.etag) upload = mergeRemote(m, remote.data) || upload;

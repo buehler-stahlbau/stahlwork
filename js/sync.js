@@ -163,6 +163,7 @@ export async function run({ full = false } = {}) {
 
   running = true;
   const before = snapshot();
+  od.unprime();
   setStatus("syncing");
   try {
     outboxCount = (await outboxSafe()).length;
@@ -171,10 +172,12 @@ export async function run({ full = false } = {}) {
     setStatus(countPending() ? "pending" : "idle");
   } catch (e) {
     console.warn("Sync-Fehler", e);
+    od.clearPrimed(); // gemerkte Ordner können veraltet sein -> beim nächsten Mal neu suchen
     if (e && e.authRequired) setStatus("signedout", "Anmeldung abgelaufen – bitte neu anmelden");
     else setStatus(navigator.onLine ? "error" : "offline", (e && e.message) || String(e));
   } finally {
     running = false;
+    od.unprime();
     await saveNow();
     if (snapshot() !== before) dataListeners.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
     if (rerun) {
@@ -261,7 +264,7 @@ async function syncRights() {
   const me = String((od.getAccount() || {}).username || "").toLowerCase();
   const owner = !od.getAblage();
   let app;
-  try { app = await od.getAppFolder(); }
+  try { app = await od.getAppFolder({ fresh: true }); }
   catch (e) {
     if (e && (e.status === 403 || e.status === 404) && !owner) { st.rights = { doc: false, mon: false, kon: false, admin: false, owner: false, noShare: true, at: Date.now() }; return; }
     throw e;
@@ -381,6 +384,7 @@ async function syncBauDoc(full, withContent = true) {
     st.remote.pendingFolderDeletes = st.remote.pendingFolderDeletes.filter((x) => x !== id);
   }
 
+  if (full && withContent) await od.primeChildren(dataDir.id);
   if (full) await refreshListing(root, dataDir);
   // persönliche Einstellungen (Signatur, Microsoft-Profil, Favoriten) für jedes Modul
   if (full || S.state.prefs.dirty) await syncPrefs(root, dataDir);
@@ -413,7 +417,9 @@ async function syncBauDoc(full, withContent = true) {
 /* Kartenpositionen aller BV in einer kleinen Datei, damit auch nicht geladene
    BV auf der Karte erscheinen */
 async function syncMapIndex(dataDir) {
-  const remote = await od.getJson(dataDir.id, MAP_INDEX);
+  const cache = S.state.mapIdx && S.state.mapIdx.eTag && S.state.mapIdx.bv ? S.state.mapIdx : null;
+  let remote = await od.getJson(dataDir.id, MAP_INDEX, { ifChanged: cache ? cache.eTag : null });
+  if (remote && remote.unchanged) remote = { data: { bv: cache.bv }, eTag: cache.eTag };
   const idx = (remote && remote.data && typeof remote.data === "object" && remote.data.bv) ? { ...remote.data.bv } : {};
   let changed = !remote;
   // ausgelagerte BV aus der Karte entfernen
@@ -437,7 +443,9 @@ async function syncMapIndex(dataDir) {
     else if (Number.isInteger(raw.docs)) p.summary = { docs: raw.docs, last: typeof raw.last === "string" ? raw.last : null };
     if (JSON.stringify(next) !== JSON.stringify(raw)) { idx[fid] = next; changed = true; }
   }
-  if (changed) await od.putJson(dataDir.id, MAP_INDEX, { format: "baudoc-map", version: 1, bv: idx }, null);
+  let eTag = remote && remote.eTag;
+  if (changed) { const r = await od.putJson(dataDir.id, MAP_INDEX, { format: "baudoc-map", version: 1, bv: idx }, null); eTag = r && r.eTag; }
+  S.state.mapIdx = eTag ? { eTag, bv: idx } : null;
   S.state.mapDirty = false;
 }
 
@@ -445,7 +453,9 @@ async function syncMapIndex(dataDir) {
    Bleibt erhalten, wenn der BV-Ordner aus OneDrive (z. B. auf den Server) verschoben wird. */
 async function syncCodeIndex(dataDir) {
   const st = S.state;
-  const remote = await od.getJson(dataDir.id, CODE_INDEX);
+  const noPending = !Object.keys(st.codeIndexPending || {}).length;
+  const remote = await od.getJson(dataDir.id, CODE_INDEX, { ifChanged: noPending && st.codeIndex && st.codeIndexETag ? st.codeIndexETag : null });
+  if (remote && remote.unchanged) return;
   const idx = (remote && remote.data && typeof remote.data.bv === "object" && remote.data.bv) ? { ...remote.data.bv } : {};
   const pending = st.codeIndexPending || {};
   let changed = false;
@@ -453,7 +463,9 @@ async function syncCodeIndex(dataDir) {
     if (e === null) { if (idx[fid]) { delete idx[fid]; changed = true; } }
     else if (JSON.stringify(idx[fid]) !== JSON.stringify(e)) { idx[fid] = e; changed = true; }
   }
-  if (changed) await od.putJson(dataDir.id, CODE_INDEX, { format: "stahlwork-codes", version: 1, bv: idx }, null);
+  let eTag = remote && remote.eTag;
+  if (changed) { const r = await od.putJson(dataDir.id, CODE_INDEX, { format: "stahlwork-codes", version: 1, bv: idx }, null); eTag = r && r.eTag; }
+  st.codeIndexETag = eTag || null;
   st.codeIndex = idx;
   st.codeIndexPending = {};
 }
@@ -474,7 +486,9 @@ async function syncPrefs(root, dataDir) {
   }
   const folder = await od.ensureFolder(dataDir.id, CONFIG.usersFolder);
   const name = sanitizeName(String(acc.username || acc.homeAccountId || "nutzer").toLowerCase()) + ".json";
-  let remote = await od.getJson(folder.id, name);
+  let remote = await od.getJson(folder.id, name, { ifChanged: !pr.dirty ? pr.remoteETag : null });
+  if (remote && remote.unchanged) return; // seit dem letzten Abgleich unverändert, lokal nichts Neues
+  if (remote) pr.remoteETag = remote.eTag;
 
   // Umzug aus dem alten Ordner BauDoc/_Nutzer (bis Version 2.8)
   const legacyDir = await od.getChild(root.id, CONFIG.legacyUsersFolder);
@@ -509,7 +523,7 @@ async function syncPrefs(root, dataDir) {
   if (!remote || pr.dirty || sigNewer) {
     const rev = pr.rev;
     if (!pr.favUpdatedAt) pr.favUpdatedAt = Date.now();
-    await od.putJson(folder.id, name, {
+    const put = await od.putJson(folder.id, name, {
       format: "baudoc-user",
       user: acc.username || "",
       favorites: allProjects().filter((p) => p.fav).map((p) => p.number).sort(),
@@ -517,6 +531,7 @@ async function syncPrefs(root, dataDir) {
       mailSignature: pr.mailSignature || "",
       sigUpdatedAt: pr.sigUpdatedAt || 0,
     }, null);
+    if (put && put.eTag) pr.remoteETag = put.eTag;
     if (pr.rev === rev) pr.dirty = false;
   }
 }
@@ -533,6 +548,7 @@ function folderNameFor(p) {
 async function refreshListing(root, dataDir) {
   const st = S.state;
   const kids = await od.listChildren(root.id);
+  od.primeFrom(root.id, kids);
   const arch = kids.find((k) => k.folder && k.name === CONFIG.archiveFolder);
   const archKids = arch ? await od.listChildren(arch.id) : [];
 
@@ -673,7 +689,9 @@ async function syncProject(p, root, dataDir, outbox) {
 
   for (let attempt = 0; attempt < 3; attempt++) {
     // 3) Stand aus OneDrive holen und zusammenführen
-    let remote = await od.getJson(dataDir.id, dataFileName(p));
+    // unverändert seit dem letzten Abgleich (gleiches Änderungskennzeichen, keine lokale Änderung): nichts laden
+    let remote = await od.getJson(dataDir.id, dataFileName(p), { ifChanged: !p.dirty && p.docs !== null && p.remote.etag ? p.remote.etag : null });
+    const same = !!(remote && remote.unchanged);
     let legacy = null;
     if (!remote) {
       // bis Version 2.8 lag die Datei als baudoc.json im BV-Ordner -> umziehen
@@ -692,7 +710,7 @@ async function syncProject(p, root, dataDir, outbox) {
         if (p.docs !== null && !p.docs.length) p.docs = null; // leeren Stand durch die Archivdaten ersetzen
       }
     }
-    if (remote && (remote.restored || remote.eTag !== p.remote.etag)) {
+    if (!same && remote && (remote.restored || remote.eTag !== p.remote.etag)) {
       if (p.docs === null) adoptRemote(p, remote.data);
       else await mergeRemote(p, remote.data);
     }
@@ -719,7 +737,7 @@ async function syncProject(p, root, dataDir, outbox) {
     for (const o of outbox.filter((x) => x.projectId === p.id && !x.done)) {
       const d = p.docs.find((x) => x.id === o.docId);
       if (d) {
-        await syncDoc(p, d);
+        await syncDoc(p, d, true, true);
         await od.uploadFile(d.remote.folderId, o.name, o.blob, "application/pdf");
       }
       await db.outboxDelete(o.id);
@@ -730,7 +748,9 @@ async function syncProject(p, root, dataDir, outbox) {
     // 8) Datendatei in _daten schreiben (nur wenn sich etwas geändert hat oder umgezogen wird)
     const rev = p.rev;
     const json = serialize(p);
-    if (!remote || legacy || remote.restored || JSON.stringify(remote.data) !== JSON.stringify(json)) {
+    if (same && !p.dirty) {
+      // nichts zu tun – Stand in OneDrive ist der zuletzt gesehene
+    } else if (!remote || legacy || remote.restored || JSON.stringify(remote.data) !== JSON.stringify(json)) {
       const res = await od.putJson(dataDir.id, dataFileName(p), json, remote && !legacy && !remote.restored ? remote.eTag : null);
       if (res.conflict) continue; // zwischenzeitlich von anderem Gerät geändert -> nochmal
       p.remote.etag = res.eTag;
@@ -784,10 +804,12 @@ async function verifyDocFolders(p, d) {
   }
 }
 
-async function syncDoc(p, d, retry = true) {
+async function syncDoc(p, d, retry = true, write = false) {
   if (!d.remote) d.remote = {};
-  await verifyDocFolders(p, d);
   const want = docFolderName(d);
+  // nichts zu schreiben (Ordner da, Name passt, keine neuen Fotos, kein PDF): keine Anfrage
+  if (!write && d.remote.folderId && d.remote.baseName === want && !imagesOfDoc(d).some((i) => !i.rid && !i.missing)) return;
+  await verifyDocFolders(p, d);
   try {
     if (!d.remote.folderId) {
       const f = await od.createFolder(p.remote.folderId, want, "rename");

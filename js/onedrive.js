@@ -20,6 +20,7 @@ try { ablage = JSON.parse(localStorage.getItem("stahlwork-ablage") || "null"); }
 if (ablage && !(ablage.driveId && ablage.itemId)) ablage = null;
 export function getAblage() { return ablage; }
 export function setAblage(a) {
+  clearPrimed();
   ablage = a && a.driveId && a.itemId ? { driveId: String(a.driveId), itemId: String(a.itemId), owner: String(a.owner || "").slice(0, 120) } : null;
   try { ablage ? localStorage.setItem("stahlwork-ablage", JSON.stringify(ablage)) : localStorage.removeItem("stahlwork-ablage"); } catch {}
 }
@@ -170,7 +171,26 @@ export async function getByPath(path) {
   throw await toError(res);
 }
 
+/* ---------- Weniger Anfragen beim Abgleich ----------
+   - primed: Inhalt eines Ordners EINMAL auflisten (Name, ID, Änderungskennzeichen) statt jede Datei einzeln
+     abzufragen – gilt nur für den laufenden Abgleich und wird bei jedem Schreiben in den Ordner verworfen
+   - folderMemo: feste App-Ordner (Stahlwork, BauDoc, _daten, BauMon …) in dieser Sitzung merken;
+     bei einem Fehler im Abgleich wird alles verworfen und neu gesucht */
+const primed = new Map(); // Ordner-ID -> Map(name klein -> Element)
+const folderMemo = new Map(); // Schlüssel -> Ordner
+export async function primeChildren(folderId) {
+  const list = await listChildren(folderId);
+  primed.set(folderId, new Map(list.map((k) => [String(k.name).toLowerCase(), k])));
+  return list;
+}
+export function primeFrom(folderId, list) { primed.set(folderId, new Map(list.map((k) => [String(k.name).toLowerCase(), k]))); }
+export function unprime() { primed.clear(); }
+export function clearPrimed() { primed.clear(); folderMemo.clear(); }
+const touched = (parentId) => { if (parentId) primed.delete(parentId); else primed.clear(); };
+
 export async function getChild(parentId, name) {
+  const pm = primed.get(parentId);
+  if (pm) return pm.get(String(name).toLowerCase()) || null;
   const res = await gfetch(`${D()}/items/${iid(parentId)}:/${enc(name)}`);
   if (res.ok) return res.json();
   if (res.status === 404) return null;
@@ -178,6 +198,7 @@ export async function getChild(parentId, name) {
 }
 
 export async function createFolder(parentId, name, conflict = "fail") {
+  touched(parentId);
   const url = parentId ? `${D()}/items/${iid(parentId)}/children` : `${D()}/root/children`;
   const res = await gfetch(url, {
     method: "POST",
@@ -193,18 +214,26 @@ export async function createFolder(parentId, name, conflict = "fail") {
 }
 
 export async function ensureFolder(parentId, name) {
-  return (await getChild(parentId, name)) || createFolder(parentId, name, "fail");
+  const k = `${parentId}|${String(name).toLowerCase()}`;
+  if (folderMemo.has(k)) return folderMemo.get(k);
+  const f = (await getChild(parentId, name)) || (await createFolder(parentId, name, "fail"));
+  if (f) folderMemo.set(k, f);
+  return f;
 }
 
 // Hauptordner der App (darin je Sparte ein Ordner)
-export async function getAppFolder() {
+// fresh: wirklich bei Microsoft nachfragen (Zugriffsprüfung der gemeinsamen Ablage) – sonst gemerkt
+export async function getAppFolder({ fresh = false } = {}) {
+  if (!fresh && folderMemo.has("app")) return folderMemo.get("app");
   if (ablage) {
     const res = await gfetch(`${D()}/items/${iid(ablage.itemId)}`);
-    if (res.ok) return res.json();
+    if (res.ok) { const j = await res.json(); folderMemo.set("app", j); return j; }
     if (res.status === 403 || res.status === 404) throw new GraphError(res.status, "Kein Zugriff auf die gemeinsame Ablage – Freigabe fehlt oder wurde entfernt");
     throw await toError(res);
   }
-  return (await getByPath(CONFIG.appFolder)) || createFolder(null, CONFIG.appFolder, "fail");
+  const a = (await getByPath(CONFIG.appFolder)) || (await createFolder(null, CONFIG.appFolder, "fail"));
+  folderMemo.set("app", a);
+  return a;
 }
 
 /* ---------- Merkzettel im EIGENEN OneDrive: welche gemeinsame Ablage nutze ich? ----------
@@ -265,11 +294,12 @@ export async function unshareAppFolder(email) {
 // Ältere Ablage (BauDoc direkt in OneDrive oder unter einem früheren Hauptordner)
 // wird als Ganzes verschoben – alle Verknüpfungen (IDs) bleiben dabei gültig.
 export async function getRootFolder() {
-  if (ablage) { const a = await getAppFolder(); return ensureFolder(a.id, CONFIG.rootFolder); }
+  if (folderMemo.has("root")) return folderMemo.get("root");
+  if (ablage) { const a = await getAppFolder(); const r = await ensureFolder(a.id, CONFIG.rootFolder); folderMemo.set("root", r); return r; }
   const app = CONFIG.appFolder;
   const path = `${app}/${CONFIG.rootFolder}`;
   const cur = await getByPath(path);
-  if (cur) return cur;
+  if (cur) { folderMemo.set("root", cur); return cur; }
   const appDir = (await getByPath(app)) || (await createFolder(null, app, "fail"));
   const olds = [CONFIG.rootFolder, ...(CONFIG.legacyAppFolders || []).map((a) => `${a}/${CONFIG.rootFolder}`)];
   for (const old of olds) {
@@ -295,6 +325,7 @@ export async function listChildren(itemId) {
 }
 
 export async function renameItem(itemId, name) {
+  touched(null);
   for (let i = 0; i < 5; i++) {
     const n = i ? `${name} (${i + 1})` : name;
     const res = await gfetch(`${D()}/items/${iid(itemId)}`, { method: "PATCH", headers: JSON_HDR, body: JSON.stringify({ name: n }) });
@@ -305,6 +336,7 @@ export async function renameItem(itemId, name) {
 }
 
 export async function moveItem(itemId, parentId) {
+  touched(null);
   let res = await gfetch(`${D()}/items/${iid(itemId)}`, {
     method: "PATCH", headers: JSON_HDR, body: JSON.stringify({ parentReference: { id: parentId } }),
   });
@@ -347,6 +379,7 @@ export async function deleteItemIn(itemId, parentId) {
 
 // Gelöschtes landet im OneDrive-Papierkorb
 export async function deleteItem(itemId) {
+  touched(null);
   const res = await gfetch(`${D()}/items/${iid(itemId)}`, { method: "DELETE" });
   if (res.ok || res.status === 404) return;
   throw await toError(res);
@@ -354,6 +387,7 @@ export async function deleteItem(itemId) {
 
 /* ---------- Dateien ---------- */
 export async function uploadFile(parentId, name, blob, contentType = "application/octet-stream") {
+  touched(parentId);
   if (blob.size <= SMALL_UPLOAD_MAX) {
     const res = await gfetch(`${D()}/items/${iid(parentId)}:/${enc(name)}:/content`, {
       method: "PUT", headers: { "Content-Type": contentType }, body: blob,
@@ -402,9 +436,11 @@ async function fetchContent(item) {
   return res;
 }
 
-export async function getJson(parentId, name) {
+// ifChanged: Änderungskennzeichen des zuletzt gesehenen Stands – ist es gleich, wird der Inhalt NICHT geladen
+export async function getJson(parentId, name, { ifChanged = null } = {}) {
   const item = await getChild(parentId, name);
   if (!item) return null;
+  if (ifChanged && item.eTag === ifChanged) return { unchanged: true, eTag: item.eTag, id: item.id };
   const res = await fetchContent(item);
   return { data: await res.json(), eTag: item.eTag, id: item.id, modBy: userMail(item.lastModifiedBy) };
 }
@@ -426,6 +462,7 @@ export async function getVersionJson(itemId, versionId) {
 
 // eTag = nur überschreiben, wenn sich die Datei seitdem nicht geändert hat
 export async function putJson(parentId, name, obj, eTag) {
+  touched(parentId);
   const headers = { "Content-Type": "application/json" };
   if (eTag) headers["If-Match"] = eTag;
   const res = await gfetch(`${D()}/items/${iid(parentId)}:/${enc(name)}:/content`, {
