@@ -260,7 +260,8 @@ export function reflow(kId, snap) {
 }
 
 /* ---------- BV verschieben (gleiche Person) ----------
-   - direkt aneinandergrenzende BV bilden eine Kette und werden gemeinsam verschoben
+   - das gezogene BV bildet mit den direkt NACHFOLGENDEN BV eine Kette und wird mit ihnen gemeinsam verschoben;
+     direkt davor angrenzende BV gehören nicht dazu und bleiben stehen (beim Verschieben nach rechts entsteht dort eine Lücke)
    - später: trifft die Kette auf weitere BV, werden diese mitgeschoben (Lücken dazwischen werden aufgebraucht)
    - früher: davor liegende BV werden in ihre Lücken zurückgeschoben; vergangene Planung bleibt unverändert
      (kein BV beginnt vor heute; ein BV, das schon begonnen hat, wird nie verschoben)
@@ -275,8 +276,8 @@ export function planMove(zid, delta) {
   const n = (x) => Math.max(1, workDays(k, x.von, x.bis).length);
   const adj = (a, b) => nextWork(k, addDays(a.bis, 1)) >= b.von;
   const i = zs.findIndex((x) => x.id === z.id);
-  let i0 = i, i1 = i;
-  while (i0 > 0 && zs[i0 - 1].von >= t && adj(zs[i0 - 1], zs[i0])) i0--;
+  const i0 = i;
+  let i1 = i;
   while (i1 < zs.length - 1 && adj(zs[i1], zs[i1 + 1])) i1++;
   const chain = zs.slice(i0, i1 + 1);
   const out = new Map();
