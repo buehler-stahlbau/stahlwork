@@ -263,7 +263,7 @@ async function syncRights() {
   let app;
   try { app = await od.getAppFolder(); }
   catch (e) {
-    if (e && (e.status === 403 || e.status === 404) && !owner) { st.rights = { doc: false, mon: false, kon: false, admin: false, owner: false, noShare: true }; return; }
+    if (e && (e.status === 403 || e.status === 404) && !owner) { st.rights = { doc: false, mon: false, kon: false, admin: false, owner: false, noShare: true, at: Date.now() }; return; }
     throw e;
   }
   for (let attempt = 0; attempt < 3; attempt++) {

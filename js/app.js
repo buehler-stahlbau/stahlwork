@@ -282,9 +282,46 @@ function renderAccessPage(app, kind) {
     <div class="row wrap">${consent ? `<button class="primary" type="button" id="accRelogin">Erneut anmelden</button>` : `<button class="primary" type="button" id="accRetry">Erneut prüfen</button>`}
     <button class="secondary" type="button" id="accLeave">Gemeinsame Ablage verlassen</button></div></div>`);
   app.appendChild(card);
-  const rr = $("#accRetry", card); if (rr) rr.onclick = () => sync.run({ full: true });
+  const rr = $("#accRetry", card);
+  if (rr) rr.onclick = () => recheckAccess(rr);
+  if (!consent) startAccessAutoRetry();
   const rl = $("#accRelogin", card); if (rl) rl.onclick = () => od.relogin();
   $("#accLeave", card).onclick = () => leaveAblage({ block: false }); // ohne Zugriff kann nicht abgeglichen werden: nur deutlich warnen
+}
+// Zugriff neu prüfen: laufenden Abgleich abwarten, frische Anmeldedaten holen, dann neu abgleichen.
+// (Neue Freigaben/Berechtigungen übernimmt Microsoft manchmal erst nach einigen Minuten.)
+let accessChecking = false;
+async function recheckAccess(btn) {
+  if (accessChecking) return;
+  accessChecking = true;
+  if (btn) { btn.disabled = true; btn.textContent = "Wird geprüft …"; }
+  try {
+    await sync.whenIdle();
+    await od.refreshToken();
+    await sync.run({ full: true });
+  } catch (e) { console.warn("Zugriff prüfen", e); }
+  finally { accessChecking = false; }
+  const r = S.state.rights;
+  if (r && (r.doc || r.mon || r.kon)) { render(); return; }
+  if (btn) {
+    btn.disabled = false; btn.textContent = "Erneut prüfen";
+    const why = sync.status.kind === "error" && sync.status.message ? ` (${sync.status.message})` : "";
+    toast(`Noch kein Zugriff${why}. Stahlwork prüft weiter von selbst – nach einer neuen Freigabe kann das einige Minuten dauern.`, "warn", 8000);
+  }
+  render();
+}
+// Solange „Kein Zugriff“ / „Zugriff wird geprüft …“ angezeigt wird: alle 30 s von selbst erneut prüfen (höchstens 10 Minuten)
+let accessRetryTimer = null, accessRetryUntil = 0;
+function startAccessAutoRetry() {
+  if (accessRetryTimer) return;
+  if (!accessRetryUntil || Date.now() > accessRetryUntil + 60000) accessRetryUntil = Date.now() + 10 * 60000;
+  const tick = async () => {
+    accessRetryTimer = null;
+    if (!document.querySelector(".boot-fail #accRetry") || Date.now() > accessRetryUntil) return;
+    if (navigator.onLine) await recheckAccess(null);
+    if (!accessRetryTimer && document.querySelector(".boot-fail #accRetry") && Date.now() <= accessRetryUntil) accessRetryTimer = setTimeout(tick, 30000);
+  };
+  accessRetryTimer = setTimeout(tick, 30000);
 }
 // Vor dem Wechsel der Ablage (Verlassen / Beitreten): Die lokale Kopie wird dabei gelöscht.
 // Erst abgleichen; bleibt etwas offen, abbrechen (block) bzw. deutlich nachfragen.
@@ -330,7 +367,8 @@ async function joinAblage(v, { fromLink = false } = {}) {
   od.setAblage(ab);
   await resetLocal();
   if (od.isSignedIn()) { await od.relogin(); return true; } // Zustimmung zur zusätzlichen Berechtigung einholen
-  if (!fromLink) location.replace(location.pathname);
+  // noch nicht angemeldet (z. B. Link auf einem frisch eingerichteten Handy geöffnet): neu laden -> Anmeldung
+  location.replace(location.pathname);
   return true;
 }
 async function checkAblageLink() {

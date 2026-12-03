@@ -102,6 +102,9 @@ async function getToken(forceRefresh = false) {
   }
 }
 
+// Frische Anmeldedaten holen (z. B. nach einer neuen Freigabe, die Microsoft erst verzögert übernimmt)
+export async function refreshToken() { try { await getToken(true); return true; } catch { return false; } }
+
 /* ---------- Grundfunktion mit Wiederholung bei Drosselung ---------- */
 async function gfetch(path, { method = "GET", body, headers = {} } = {}) {
   const url = path.startsWith("https://") ? path : GRAPH + path;
