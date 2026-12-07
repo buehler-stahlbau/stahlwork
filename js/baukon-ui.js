@@ -274,7 +274,7 @@ export function renderKonPlan(app) {
 
   // Klicks
   // wie BauMon: Linksklick auf ein freies Feld = neue Zuteilung, Rechtsklick (Handy: lange halten) = Krank/Urlaub …
-  U.$$(".k-bg", g).forEach((c) => { c.onclick = () => { if (dragJustEnded || menuJustClosed()) return; if (editable()) openZut(null, { kId: c.dataset.kid, von: c.dataset.day }); }; });
+  U.$$(".k-bg", g).forEach((c) => { c.onclick = () => { if (dragJustEnded || menuJustClosed()) return; if (editable()) openZut(null, { kId: c.dataset.kid, von: c.dataset.day, bis: c.dataset.day }); }; }); // nur der angeklickte Tag
   if (editable()) g.addEventListener("contextmenu", (ev) => {
     if (rselJust || rselActive()) { ev.preventDefault(); return; } // Maus: Menü öffnet beim Loslassen (siehe enableRightSelect)
     const el = ev.target.closest(".k-bg, .k-bar, .k-code, .k-st");
@@ -556,8 +556,8 @@ function enableDrag(g, days) {
     if (s0.kind === "new") {
       U.$$(".k-bg.sel", g).forEach((c) => c.classList.remove("sel"));
       const [a, b] = s0.a <= s0.b ? [s0.a, s0.b] : [s0.b, s0.a];
-      if (a === b) dayMenu(ev.clientX, ev.clientY, s0.kid, days[a]); // Finger: lange halten ohne Ziehen = Krank/Urlaub-Menü (wie Rechtsklick)
-      else openZut(null, { kId: s0.kid, von: days[a], bis: days[b] });
+      if (a === b && s0.touch) dayMenu(ev.clientX, ev.clientY, s0.kid, days[a]); // Finger: lange halten ohne Ziehen = Krank/Urlaub-Menü (wie Rechtsklick)
+      else openZut(null, { kId: s0.kid, von: days[a], bis: days[b] }); // Maus: Linksklick (auch lang/leicht verwackelt) = neue Zuteilung
       return;
     }
     if (s0.abw) {
