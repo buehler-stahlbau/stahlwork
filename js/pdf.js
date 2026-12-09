@@ -3,13 +3,15 @@
    - Anschrift links + Logo rechts, Seitenzahlen unten rechts
    - Bilder 3 Spalten, proportional
    - Bilder werden so komprimiert, dass das PDF ≤ 15 MB bleibt
+   - PDF-Anlagen der Einträge werden hinten angehängt (eine Datei), im Eintrag steht der Verweis
 ========================================================= */
 import * as db from "./db.js";
 import * as od from "./onedrive.js";
 import { toPdfImage } from "./images.js";
 import { formatDateDE, formatDateTimeDE, sanitizeName, isoDay } from "./util.js";
 import { contentCode, sigValid, isSafeSig } from "./integrity.js";
-import { pdfEntries, creatorName } from "./store.js";
+import { pdfEntries, creatorName, anlageNumbers } from "./store.js";
+import { appendAnlagen } from "./anlage.js";
 
 export const PDF_MAX_BYTES = 15 * 1024 * 1024;
 const IMG_BUDGET = 13.5 * 1024 * 1024;
@@ -57,6 +59,17 @@ export async function sourceBlob(img) {
   return (rec && rec.thumb) || null; // Notlösung: Vorschaubild
 }
 
+// PDF-Anlage: auf dem Gerät (noch nicht hochgeladen) oder aus OneDrive
+export async function anlageBlob(a) {
+  let rec = null;
+  try { rec = await db.imgGet(a.id); } catch {}
+  if (rec && rec.archive) return rec.archive;
+  if (a.rid && od.isSignedIn() && navigator.onLine) {
+    try { return await od.downloadBlob(a.rid); } catch (e) { console.warn("Anlage-Download", e); }
+  }
+  return null;
+}
+
 /* Die PDF-Standardschrift kann nur den westeuropäischen Zeichensatz (Windows-1252).
    Emojis und Sonderzeichen außerhalb davon würden als Zeichensalat erscheinen. */
 const CP1252_EXTRA = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
@@ -90,6 +103,23 @@ export async function buildPdf(p, d, onProgress = () => {}) {
 
   // ---- Bilder sammeln ----
   const ents = pdfEntries(d); // „Weitere Fotos“ gehören nicht ins PDF
+  const anlNo = anlageNumbers(d);
+
+  // ---- PDF-Anlagen laden (ihre Größe bestimmt, wie viel Platz die Fotos bekommen) ----
+  const anl = [];
+  const anlMissing = [];
+  for (const e of ents) {
+    if (!anlNo.has(e.id)) continue;
+    const no = anlNo.get(e.id);
+    onProgress(`Anlage ${no} laden …`);
+    const blob = await anlageBlob(e.anlage);
+    if (blob) anl.push({ no, name: e.anlage.name, blob });
+    else anlMissing.push(no);
+  }
+  const anlBytes = anl.reduce((s2, a) => s2 + a.blob.size, 0);
+  // Fotos: üblicherweise bis 13,5 MB; mit großen Anlagen weniger (mind. 4 MB, Rest verkleinert die Anlagen)
+  const imgBudget = Math.max(4 * 1048576, Math.min(IMG_BUDGET, PDF_MAX_BYTES * 0.95 - anlBytes - 600 * 1024));
+
   const all = ents.flatMap((e) => e.images || []);
   const sources = new Map();
   let missing = 0;
@@ -116,7 +146,7 @@ export async function buildPdf(p, d, onProgress = () => {}) {
         console.warn("Bild nicht lesbar", e);
       }
     }
-    if (total <= IMG_BUDGET) break;
+    if (total <= imgBudget) break;
   }
 
   onProgress("PDF wird erstellt …");
@@ -346,7 +376,21 @@ export async function buildPdf(p, d, onProgress = () => {}) {
         pdf.text(line, ML + indent, y, { baseline: "top" });
         y += lineH;
       }
-    } else {
+    } else if (!anlNo.has(en.id)) {
+      y += lineH;
+    }
+    if (anlNo.has(en.id)) {
+      // Verweis auf die angehängte PDF (ohne Text direkt neben der Nummer)
+      const a = en.anlage;
+      ensureSpace(lineH + 4);
+      if (lines.length) y += 2;
+      font("bold", 9.5, RED);
+      const ref = `Siehe Anlage ${anlNo.get(en.id)}`;
+      pdf.text(ref, ML + indent, y, { baseline: "top" });
+      const rw = pdf.getTextWidth(ref);
+      font("normal", 9.5, GRAY);
+      const tail = ` – ${a.name || "PDF"}${a.pages ? ` (${a.pages} ${a.pages === 1 ? "Seite" : "Seiten"})` : ""}`;
+      pdf.text(pdf.splitTextToSize(tail, maxW - indent - rw)[0], ML + indent + rw, y, { baseline: "top" });
       y += lineH;
     }
     y += 6;
@@ -379,6 +423,24 @@ export async function buildPdf(p, d, onProgress = () => {}) {
     }
   }
 
+  /* ---------- Verzeichnis der Anlagen ---------- */
+  if (anlNo.size) {
+    y += 22;
+    section("ANLAGEN");
+    for (const e of ents) {
+      if (!anlNo.has(e.id)) continue;
+      const no = anlNo.get(e.id);
+      ensureSpace(16);
+      font("bold", 10, DARK);
+      pdf.text(`Anlage ${no}`, ML, y, { baseline: "top" });
+      font("normal", 10, GRAY);
+      const a = e.anlage;
+      const info = `${a.name || "PDF"}${a.pages ? ` · ${a.pages} ${a.pages === 1 ? "Seite" : "Seiten"}` : ""} · zu Eintrag ${ents.indexOf(e) + 1}${anlMissing.includes(no) ? " · NICHT ANGEHÄNGT (nicht verfügbar)" : ""}`;
+      pdf.text(pdf.splitTextToSize(info, maxW - 70)[0], ML + 70, y, { baseline: "top" });
+      y += 16;
+    }
+  }
+
   /* ---------- Fußzeile + Prüfcode auf jeder Seite ---------- */
   const total = pdf.getNumberOfPages();
   const created = formatDateTimeDE(new Date());
@@ -395,6 +457,16 @@ export async function buildPdf(p, d, onProgress = () => {}) {
   }
   color(DARK);
 
-  const blob = pdf.output("blob");
-  return { blob, filename: pdfFilename(p, d), missing, code };
+  let blob = pdf.output("blob");
+  let shrunk = [], tooBig = false;
+  if (anl.length) {
+    try { ({ blob, shrunk, tooBig } = await appendAnlagen(blob, anl, { maxBytes: PDF_MAX_BYTES, onProgress })); }
+    catch (e) {
+      // Anhängen gescheitert (z. B. beschädigte Datei): Doku-PDF trotzdem liefern, fehlende Anlagen melden
+      console.warn("Anlagen anhängen", e);
+      anlMissing.push(...anl.map((a) => a.no));
+      anlMissing.sort((a, b) => a - b);
+    }
+  }
+  return { blob, filename: pdfFilename(p, d), missing, code, anlMissing, shrunk, tooBig };
 }

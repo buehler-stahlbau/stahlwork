@@ -13,13 +13,15 @@ import {
   touchEntry, touchMeta, touchAttendee, deleteEntry, deleteAttendee,
   newProtocol, CONTRACTOR_COMPANY, renumberProject,
   pdfEntries, extraEntries, extraImagesOfDoc, newExtraEntry,
+  anlagenOfDoc, anlageNumbers, filesOfProject,
 } from "./store.js";
+import { loadPdfJs, inspectPdf, isPdfFile } from "./anlage.js";
 import { captureSignature } from "./signature.js";
 import { captureFromWebcam, hasWebcam, isMobileDevice } from "./camera.js";
 import { contentCode, sigValid, validSignatures, normalizeCode, isSafeSig } from "./integrity.js";
 import { searchPlaces, geoValid, loadLeaflet, TILE_URL, TILE_ATTRIBUTION } from "./geo.js";
 import { processFile, makeThumb, exifDate } from "./images.js";
-import { buildPdf, PDF_MAX_BYTES, sourceBlob } from "./pdf.js";
+import { buildPdf, PDF_MAX_BYTES, sourceBlob, anlageBlob } from "./pdf.js";
 import { makeZip } from "./zip.js";
 import { editImage } from "./draw.js";
 import { escapeHtml as h, formatDateDE, formatDateTimeDE, newId, idDate, toast, sanitizeName } from "./util.js";
@@ -47,6 +49,7 @@ const isStandalone = () => window.matchMedia("(display-mode: standalone)").match
 // damit Text und Fotos auch beim Schließen der App nicht verloren gehen
 let drafts = {};      // docId -> Text
 let draftImgs = {};   // docId -> [imageId]
+let draftAnl = {};    // docId -> { id, name, pages, size } (PDF-Anlage des neuen Eintrags)
 let filterText = "";
 let addOpen = false;
 let justAdded = null; // frisch angelegtes BV kurz hervorheben
@@ -199,14 +202,73 @@ function cameraButton(cls, small) {
   return "";
 }
 
-function photoButtons(cls, small = false) {
+// files = true: „Dateien hinzufügen“ – Fotos oder eine PDF-Anlage (Einträge); sonst nur Fotos („Weitere Fotos“)
+function photoButtons(cls, small = false, files = false) {
+  const label = files ? (isTouch ? "Dateien" : "Dateien hinzufügen") : (isTouch ? "Fotos" : "Fotos hinzufügen");
   return `
     <div class="photo-btns">
       ${cameraButton(cls, small)}
-      <label class="file-btn ${small ? "small" : ""}"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg> ${isTouch ? "Fotos" : "Fotos hinzufügen"}
-        <input class="${cls}" type="file" accept="image/*" multiple />
+      <label class="file-btn ${small ? "small" : ""}"${files ? ` title="Fotos (eines oder mehrere) oder eine PDF-Datei"` : ""}><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg> ${label}
+        <input class="${cls}" type="file" accept="${files ? "image/*,application/pdf,.pdf" : "image/*"}" multiple />
       </label>
     </div>`;
+}
+
+/* ---------- PDF-Anlagen ---------- */
+const CLIP_SVG = `<svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l8-8"/></svg>`;
+function anlageHtml(a, no, deletable) {
+  const meta = [a.pages ? `${a.pages} ${a.pages === 1 ? "Seite" : "Seiten"}` : "", a.size ? (a.size < 1048576 ? `${Math.max(1, Math.round(a.size / 1024))} KB` : `${(a.size / 1048576).toFixed(1).replace(".", ",")} MB`) : ""].filter(Boolean).join(" · ");
+  return `
+    <div class="anl-ref">
+      <button class="anl-open" type="button" data-anl-open="${h(a.id)}" title="Anlage ansehen">${CLIP_SVG}<span class="anl-t"><b>${no ? `Anlage ${no}` : "PDF-Anlage"}</b> – ${h(a.name || "PDF")}</span>${meta ? `<span class="muted anl-m">${meta}</span>` : ""}</button>
+      ${a.rid || !od.isConfigured() ? "" : `<span class="img-pending" title="Noch nicht hochgeladen">⏳</span>`}
+      ${deletable ? `<button class="anl-del" type="button" data-anl-del="${h(a.id)}" aria-label="Anlage entfernen" title="Anlage entfernen">×</button>` : ""}
+    </div>`;
+}
+
+// Ausgewählte Dateien aufteilen: Fotos oder genau eine PDF (nicht gemischt).
+// has: was der Eintrag schon hat ({ images, anlage }). Ergebnis: { ids } oder { anl } oder null (Hinweis wurde gezeigt)
+async function pickFiles(files, has = {}) {
+  const pdfs = files.filter(isPdfFile);
+  const imgs = files.filter((f) => !isPdfFile(f));
+  if (!pdfs.length) {
+    if (has.anlage) { toast("Dieser Eintrag hat schon eine PDF-Anlage. Ein Eintrag hat entweder Fotos oder eine PDF – für Fotos bitte einen eigenen Eintrag anlegen.", "warn", 7000); return null; }
+    const ids = await processFiles(imgs);
+    return ids.length ? { ids } : null;
+  }
+  if (pdfs.length > 1) { toast("Bitte nur eine PDF je Eintrag auswählen.", "warn", 6000); return null; }
+  if (imgs.length) { toast("Bitte entweder Fotos oder eine PDF auswählen – ein Eintrag hat nicht beides.", "warn", 6000); return null; }
+  if (has.anlage) { toast("Dieser Eintrag hat schon eine PDF-Anlage. Zum Tauschen zuerst die bisherige entfernen.", "warn", 6000); return null; }
+  if (has.images) { toast("Dieser Eintrag hat schon Fotos. Für eine PDF bitte einen eigenen Eintrag anlegen.", "warn", 7000); return null; }
+  const f = pdfs[0];
+  setBusy("PDF wird geprüft …");
+  try {
+    const { pages } = await inspectPdf(f);
+    const id = newId() + "-a";
+    const blob = new Blob([await f.arrayBuffer()], { type: "application/pdf" });
+    await db.imgPut({ id, archive: blob });
+    const name = String(f.name || "Anlage.pdf").replace(/[\u0000-\u001f]/g, "").slice(0, 120) || "Anlage.pdf";
+    return { anl: { id, name: /\.pdf$/i.test(name) ? name : name + ".pdf", pages, size: blob.size } };
+  } catch (e) {
+    console.warn(e);
+    toast(`„${f.name}“: ${e.message || e}`, "error", 9000);
+    return null;
+  } finally { setBusy(null); }
+}
+
+// Anlage ansehen (vom Gerät oder aus OneDrive)
+async function openAnlage(a) {
+  let rec = null;
+  try { rec = await db.imgGet(a.id); } catch {}
+  if (!(rec && rec.archive) && !(a.rid && od.isSignedIn() && navigator.onLine)) {
+    toast("Die Anlage liegt in OneDrive – zum Ansehen wird Netz gebraucht.", "warn", 6000);
+    return;
+  }
+  setBusy("Anlage wird geladen …");
+  let blob = null;
+  try { blob = await anlageBlob(a); } finally { setBusy(null); }
+  if (!blob) { toast("Anlage konnte nicht geladen werden.", "error", 6000); return; }
+  openPdfPreview(blob, a.name || "Anlage.pdf", "", false);
 }
 
 /* ---------- Großansicht ---------- */
@@ -1555,11 +1617,12 @@ function renderProjectDetail(app, p, d) {
   }
   p.docs.slice().sort((a, b) => new Date(b.date) - new Date(a.date)).forEach((doc) => {
     const n = imagesOfDoc(doc).length;
+    const na = anlageNumbers(doc).size;
     const r = el(`
       <div class="doc-item ${d && d.id === doc.id ? "selected" : ""}" data-doc-id="${h(doc.id)}">
         <div class="grow">
           <div class="doc-title">${h(doc.title)}${doc.protocol && doc.protocol.enabled ? ` <span class="badge-abn">Abnahme</span>` : ""}</div>
-          <div class="muted doc-meta">${formatDateDE(doc.date)} · ${pdfEntries(doc).length} ${pdfEntries(doc).length === 1 ? "Eintrag" : "Einträge"} · ${n} ${n === 1 ? "Foto" : "Fotos"}</div>
+          <div class="muted doc-meta">${formatDateDE(doc.date)} · ${pdfEntries(doc).length} ${pdfEntries(doc).length === 1 ? "Eintrag" : "Einträge"} · ${n} ${n === 1 ? "Foto" : "Fotos"}${na ? ` · ${na} ${na === 1 ? "Anlage" : "Anlagen"}` : ""}</div>
         </div>
         ${isMobileDevice ? "" : `<button class="doc-img-btn" data-a="img" type="button" ${n ? `title="Bilder speichern (${n})"` : 'title="Keine Fotos in dieser Doku" disabled'} aria-label="Bilder speichern"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><span class="lbl">Bilder</span></button>`}
         <button class="secondary small" data-a="pdf" type="button">PDF</button>
@@ -1595,7 +1658,10 @@ async function deleteDoc(pid, did) {
   for (const img of imagesOfDoc(d)) { try { await db.imgDelete(img.id); } catch {} }
   try { await db.outboxDelete(`pdf:${pid}:${did}`); } catch {}
   for (const id of draftImgs[did] || []) { try { await db.imgDelete(id); } catch {} }
+  for (const a of anlagenOfDoc(d)) { try { await db.imgDelete(a.id); } catch {} }
+  if (draftAnl[did]) { try { await db.imgDelete(draftAnl[did].id); } catch {} }
   delete draftImgs[did];
+  delete draftAnl[did];
   delete drafts[did];
   touchProject(p);
   go({ selectedDocId: null }, { replace: true, scroll: false });
@@ -1613,6 +1679,7 @@ function toDateInput(iso) {
 
 function renderDocEditor(container, p, d) {
   const pend = draftImgs[d.id] || [];
+  const dAnl = draftAnl[d.id] || null;
   const extras = extraImagesOfDoc(d);
   const card = el(`
     <div class="card" id="docEditor">
@@ -1642,8 +1709,9 @@ function renderDocEditor(container, p, d) {
         <label class="field-label" for="eText">Neuer Eintrag</label>
         <textarea id="eText" placeholder="Was wurde gemacht / festgestellt?">${h(drafts[d.id] || "")}</textarea>
         <div class="images" id="draftImages">${pend.map((id) => thumbHtml({ id }, true)).join("")}</div>
-        <div class="row wrap entry-actions">
-          ${photoButtons("newImg")}
+        ${dAnl ? `<div id="draftAnl">${anlageHtml(dAnl, 0, true)}</div>` : ""}
+        <div class="row wrap entry-actions${dAnl ? " has-anl" : ""}">
+          ${dAnl ? "" : photoButtons("newImg", false, true)}
           <button type="button" class="primary" id="addE"><span class="long">Eintrag speichern</span><span class="short">Speichern</span></button>
         </div>
       </div>
@@ -1704,11 +1772,24 @@ function renderDocEditor(container, p, d) {
     const files = Array.from(ev.target.files || []);
     ev.target.value = "";
     if (!files.length) return;
-    const ids = await processFiles(files);
-    draftImgs[d.id] = (draftImgs[d.id] || []).concat(ids);
+    const r = await pickFiles(files, { images: (draftImgs[d.id] || []).length > 0, anlage: !!draftAnl[d.id] });
+    if (!r) return;
+    if (r.anl) draftAnl[d.id] = r.anl;
+    else draftImgs[d.id] = (draftImgs[d.id] || []).concat(r.ids);
     saveNow();
     renderNow();
   }));
+  const dA = $("#draftAnl");
+  if (dA) {
+    $("[data-anl-open]", dA).onclick = () => openAnlage(draftAnl[d.id]);
+    $("[data-anl-del]", dA).onclick = async () => {
+      const a = draftAnl[d.id];
+      delete draftAnl[d.id];
+      saveSoon();
+      if (a) { try { await db.imgDelete(a.id); } catch {} }
+      renderNow();
+    };
+  }
 
   $$('[data-cam="newImg"]', card).forEach((b) => {
     b.onclick = async () => {
@@ -1956,14 +2037,18 @@ async function addEntry() {
   if (!d) return;
   const text = (drafts[d.id] || "").trim();
   const imgs = draftImgs[d.id] || [];
-  if (!text && !imgs.length) {
-    toast("Bitte Beschreibung eingeben oder Fotos hinzufügen.", "warn");
+  const anl = draftAnl[d.id] || null;
+  if (!text && !imgs.length && !anl) {
+    toast("Bitte Beschreibung eingeben oder Dateien hinzufügen.", "warn");
     return;
   }
   if (guardContentEdit() === false) return;
-  d.entries.push({ id: newId(), description: text, images: imgs.map((id) => ({ id })), updatedAt: Date.now() });
+  const ne = { id: newId(), description: text, images: anl ? [] : imgs.map((id) => ({ id })), updatedAt: Date.now() };
+  if (anl) ne.anlage = { ...anl };
+  d.entries.push(ne);
   drafts[d.id] = "";
   draftImgs[d.id] = [];
+  delete draftAnl[d.id];
   touchDoc(p, d);
   await saveNow();
   renderNow();
@@ -1976,6 +2061,7 @@ function renderEntries(container, p, d) {
     container.appendChild(el(`<p class="muted">Noch keine Einträge.</p>`));
     return;
   }
+  const anlNo = anlageNumbers(d);
   ents.forEach((en, i) => {
     const c = el(`
       <div class="entry" data-entry-id="${h(en.id)}">
@@ -1985,7 +2071,7 @@ function renderEntries(container, p, d) {
         </div>
         <textarea class="entryText" placeholder="Beschreibung">${h(en.description)}</textarea>
         <div class="images">${en.images.map((img) => thumbHtml(img, true, "out")).join("")}</div>
-        ${photoButtons("entryImg", true)}
+        ${en.anlage ? anlageHtml(en.anlage, anlNo.get(en.id), true) : photoButtons("entryImg", true, true)}
       </div>`);
 
     const findEntry = () => {
@@ -2018,6 +2104,7 @@ function renderEntries(container, p, d) {
         if (img.rid) f.cp.pendingDeletes.push({ id: img.rid, parent: (f.cd.remote || {}).bilderId || null });
         try { await db.imgDelete(img.id); } catch {}
       }
+      if (f.ce.anlage) dropAnlage(f.cp, f.cd, f.ce.anlage);
       deleteEntry(f.cp, f.cd, en.id);
       renderNow();
     };
@@ -2085,13 +2172,34 @@ function renderEntries(container, p, d) {
       const files = Array.from(ev.target.files || []);
       ev.target.value = "";
       if (!files.length) return;
-      const ids = await processFiles(files);
+      const f0 = findEntry();
+      const r = await pickFiles(files, { images: !!(f0 && f0.ce.images.length), anlage: !!(f0 && f0.ce.anlage) });
+      if (!r) return;
       const f = findEntry();
-      if (!f) return;
-      f.ce.images.push(...ids.map((id) => ({ id })));
+      if (!f) { if (r.anl) { try { await db.imgDelete(r.anl.id); } catch {} } return; }
+      if (r.anl) {
+        if (f.ce.anlage || f.ce.images.length) { try { await db.imgDelete(r.anl.id); } catch {} return; }
+        f.ce.anlage = r.anl;
+      } else f.ce.images.push(...r.ids.map((id) => ({ id })));
       touchEntry(f.cp, f.cd, f.ce);
       renderNow();
     }));
+
+    const ao = $("[data-anl-open]", c);
+    if (ao) ao.onclick = () => { const f = findEntry(); if (f && f.ce.anlage) openAnlage(f.ce.anlage); };
+    const ad = $("[data-anl-del]", c);
+    if (ad) ad.onclick = async () => {
+      const g = guardContentEdit();
+      if (g === false) return;
+      if (g === "ok" && !confirm(`Anlage ${anlNo.get(en.id) || ""} aus diesem Eintrag entfernen?`)) return;
+      const f = findEntry();
+      if (!f || !f.ce.anlage) return;
+      dropAnlage(f.cp, f.cd, f.ce.anlage);
+      delete f.ce.anlage;
+      if (!(f.ce.description || "").trim() && !f.ce.images.length) deleteEntry(f.cp, f.cd, f.ce.id);
+      else touchEntry(f.cp, f.cd, f.ce);
+      renderNow();
+    };
 
     $$('[data-cam="entryImg"]', c).forEach((b) => {
       b.onclick = async () => {
@@ -2108,6 +2216,12 @@ function renderEntries(container, p, d) {
 
     container.appendChild(c);
   });
+}
+
+// Anlage eines Eintrags entfernen: Datei auf dem Gerät löschen, in OneDrive in den Papierkorb
+function dropAnlage(p, d, a) {
+  if (a.rid) p.pendingDeletes.push({ id: a.rid, parent: (d.remote || {}).anlagenId || null });
+  db.imgDelete(a.id).catch(() => {});
 }
 
 // Tippen auf ein Vorschaubild -> Großansicht
@@ -2307,17 +2421,31 @@ async function originalsOffline(imgs) {
   }
   return n;
 }
+// PDF-Anlagen, die ohne Netz nicht verfügbar sind (nur in OneDrive)
+async function anlagenOffline(d) {
+  if (navigator.onLine && od.isSignedIn()) return 0;
+  let n = 0;
+  for (const e of pdfEntries(d)) {
+    if (!e.anlage) continue;
+    let rec = null;
+    try { rec = await db.imgGet(e.anlage.id); } catch {}
+    if (!(rec && rec.archive)) n++;
+  }
+  return n;
+}
 async function exportPdf(pid, did) {
   const p = findProject(pid);
   const d = p && p.docs && p.docs.find((x) => x.id === did);
   if (!d) return;
   const off = await originalsOffline(pdfEntries(d).flatMap((e) => e.images || []));
   if (off && !confirm(`Ohne Netz ${off === 1 ? "ist 1 Foto" : `sind ${off} Fotos`} nur als Vorschau auf dem Gerät – im PDF ${off === 1 ? "wäre es" : "wären sie"} unscharf.\n\nBesser mit Netz erstellen. Trotzdem jetzt erstellen?`)) return;
+  const anlOff = await anlagenOffline(d);
+  if (anlOff && !confirm(`Ohne Netz ${anlOff === 1 ? "fehlt 1 PDF-Anlage" : `fehlen ${anlOff} PDF-Anlagen`} (${anlOff === 1 ? "liegt" : "liegen"} nur in OneDrive) – im PDF stünde nur der Verweis.\n\nBesser mit Netz erstellen. Trotzdem jetzt erstellen?`)) return;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   await saveNow();
   setBusy("PDF wird erstellt …");
   try {
-    const { blob, filename, missing, code } = await buildPdf(p, d, (m) => setBusy(m));
+    const { blob, filename, missing, code, anlMissing, shrunk, tooBig } = await buildPdf(p, d, (m) => setBusy(m));
     // erzeugte Prüfcodes merken (für "Prüfcode prüfen")
     if (!Array.isArray(d.pdfCodes)) d.pdfCodes = [];
     const last = d.pdfCodes[d.pdfCodes.length - 1];
@@ -2330,7 +2458,9 @@ async function exportPdf(pid, did) {
     }
     openPdfPreview(blob, filename);
     if (missing) toast(`${missing} Foto(s) konnten nicht geladen werden (offline?).`, "warn", 7000);
-    if (blob.size > PDF_MAX_BYTES) toast(`PDF ist ${(blob.size / 1048576).toFixed(1)} MB groß (über 15 MB).`, "warn", 7000);
+    if (anlMissing && anlMissing.length) toast(`${anlMissing.length === 1 ? "Anlage" : "Anlagen"} ${anlMissing.join(", ")} nicht verfügbar (offline?) – im PDF steht nur der Verweis.`, "warn", 8000);
+    if (shrunk && shrunk.length) toast(`${shrunk.length === 1 ? "Anlage" : "Anlagen"} ${shrunk.join(", ")} wurde${shrunk.length === 1 ? "" : "n"} verkleinert (Seiten als Bild), damit das PDF unter 15 MB bleibt.`, "info", 8000);
+    if (blob.size > PDF_MAX_BYTES) toast(`PDF ist ${(blob.size / 1048576).toFixed(1)} MB groß (über 15 MB)${tooBig ? " – die Anlagen ließen sich nicht weiter verkleinern" : ""}.`, "warn", 8000);
     if (od.isConfigured()) {
       await db.outboxPut({ id: `pdf:${p.id}:${d.id}`, projectId: p.id, docId: d.id, name: filename, blob });
       await sync.updateOutboxCount();
@@ -2407,25 +2537,6 @@ function openPdfPreview(blob, filename, shareText = "", stored = od.isConfigured
       if (!e || e.name !== "AbortError") toast("Teilen nicht möglich – bitte „Öffnen“ oder „Speichern“ verwenden.", "warn");
     }
   };
-}
-
-// pdf.js erst bei Bedarf laden (spart Ladezeit beim Start)
-let pdfjsPromise = null;
-function loadPdfJs() {
-  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
-  if (!pdfjsPromise) {
-    pdfjsPromise = new Promise((resolve, reject) => {
-      const s = document.createElement("script");
-      s.src = "vendor/pdf.min.js";
-      s.onload = () => {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
-        resolve(window.pdfjsLib);
-      };
-      s.onerror = () => { pdfjsPromise = null; reject(new Error("PDF-Anzeige konnte nicht geladen werden")); };
-      document.head.appendChild(s);
-    });
-  }
-  return pdfjsPromise;
 }
 
 async function renderPdfPages(blob, container) {
@@ -2689,8 +2800,9 @@ function renderSettings(app) {
 async function cleanupOrphanImages() {
   try {
     const used = new Set();
-    for (const p of allProjects()) for (const img of imagesOfProject(p)) used.add(img.id);
+    for (const p of allProjects()) for (const img of filesOfProject(p)) used.add(img.id);
     for (const ids of Object.values(draftImgs)) ids.forEach((id) => used.add(id));
+    for (const a of Object.values(draftAnl)) if (a && a.id) used.add(a.id);
     const keys = await db.imgKeys();
     for (const k of keys) if (!used.has(k)) await db.imgDelete(k);
   } catch (e) { console.warn("Aufräumen", e); }
@@ -2866,8 +2978,10 @@ function versionMismatch() {
   else db.flushPdfReserve().catch(() => 0).then(() => db.flushReserve()).then((n) => { if (n) { toast(`${n} vorläufig gesicherte${n > 1 ? "" : "s"} Foto${n > 1 ? "s" : ""} übernommen.`, "info", 4000); render(); } }).catch(() => {});
   if (!S.state.drafts || typeof S.state.drafts !== "object") S.state.drafts = {};
   if (!S.state.draftImgs || typeof S.state.draftImgs !== "object") S.state.draftImgs = {};
+  if (!S.state.draftAnl || typeof S.state.draftAnl !== "object") S.state.draftAnl = {};
   drafts = S.state.drafts;
   draftImgs = S.state.draftImgs;
+  draftAnl = S.state.draftAnl;
 
   // Browser schließen, während noch hochgeladen wird -> nachfragen (PC)
   window.addEventListener("beforeunload", (e) => {

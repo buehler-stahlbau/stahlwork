@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.30.3-beta" />
+  <meta name="app-version" content="3.31.0-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -1019,6 +1019,16 @@
     .images img.missing { opacity:.4; }
     .img-delete { position:absolute; top:-8px; right:-8px; width:26px; height:26px; min-height: 0; padding:0; background: var(--brand-red); color:#fff; border: 2px solid #fff; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:15px; line-height:1; }
     .img-pending { position:absolute; bottom:3px; left:3px; font-size:11px; background:rgba(255,255,255,.9); border-radius:4px; padding:0 3px; }
+    /* PDF-Anlage eines Eintrags */
+    .anl-ref { position:relative; display:flex; align-items:center; gap:6px; margin-top:8px; }
+    .anl-open { flex:1 1 auto; min-width:0; display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:8px; row-gap:1px; align-items:center; text-align:left; min-height:40px; padding:6px 12px; border-radius:8px; border:1px solid var(--brand-gray-200); border-left:3px solid var(--brand-red); background:#fff; color: var(--brand-gray-900); font-weight:400; cursor:pointer; }
+    .anl-open .ico { color: var(--brand-red); flex:0 0 auto; }
+    .anl-t { min-width:0; overflow-wrap:anywhere; }
+    .anl-t b { color: var(--brand-red-dark); }
+    .anl-m { font-size:.82rem; grid-column:2; }
+    .anl-ref .img-pending { position:static; }
+    .anl-del { flex:0 0 auto; width:30px; height:30px; min-height:0; padding:0; background: var(--brand-red); color:#fff; border:none; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:16px; line-height:1; }
+    #draftAnl .anl-ref { margin: 0 0 8px; }
 
     /* ---------- Abnahmeprotokoll ---------- */
     .badge-abn { display: inline-block; font-size: .7rem; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--brand-red-dark); background: var(--brand-red-soft); border-radius: 4px; padding: 1px 6px; vertical-align: 2px; }

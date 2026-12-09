@@ -34,6 +34,7 @@ BauDoc/
     2026-11-18 Rohbau EG/
       12345 2026-11-18 Rohbau EG.pdf
       Bilder/                        Fotos, je max. 1 MB
+      Anlagen/                       PDF-Anlagen zu Einträgen („<Kennung> <Name>.pdf“)
 ```
 
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
@@ -44,6 +45,7 @@ BauDoc/
   Ortssuche und Kartenbilder kommen von OpenStreetMap (nur Ortsnamen werden gesendet).
   `_daten/karte.json` hält die Positionen aller BV.
 - Fotos: 1 MB in OneDrive, im PDF stärker komprimiert (PDF max. 15 MB).
+- PDF-Anlagen (eine je Eintrag): werden hinten an das Doku-PDF angehängt (Stempel „Anlage N · Seite x/y“), bei Bedarf als Bild verkleinert, damit das PDF ≤ 15 MB bleibt.
 
 ## OneDrive einrichten (einmalig, M365-Admin)
 

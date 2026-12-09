@@ -28,7 +28,7 @@ import * as db from "./db.js";
 import { CONFIG } from "./config.js";
 import {
   S, saveNow, allProjects, findByNumber, isActive, moveLocal, uniqueProjectId,
-  removeProjectLocal, normalizeProject, imagesOfDoc, imagesOfProject,
+  removeProjectLocal, normalizeProject, imagesOfDoc, imagesOfProject, anlagenOfDoc, filesOfDoc, filesOfProject,
 } from "./store.js";
 import { sanitizeName, projectLabel, sleep, isoDay } from "./util.js";
 import { makeThumb } from "./images.js";
@@ -89,7 +89,7 @@ export const onData = (fn) => dataListeners.add(fn);
 let outboxCount = 0;
 
 function hasUnuploaded(p) {
-  return imagesOfProject(p).some((i) => !i.rid && !i.missing);
+  return filesOfProject(p).some((i) => !i.rid && !i.missing);
 }
 
 // noch nicht hochgeladene Änderungen auf diesem Gerät (frisch gezählt, auch vor dem ersten Abgleich)
@@ -102,7 +102,7 @@ function countPending() {
   for (const p of allProjects()) {
     if (p.dirty || p.moveTo) n++;
     n += (p.pendingDeletes || []).length;
-    n += imagesOfProject(p).filter((i) => !i.rid && !i.missing).length;
+    n += filesOfProject(p).filter((i) => !i.rid && !i.missing).length;
   }
   return n;
 }
@@ -615,7 +615,7 @@ async function refreshListing(root, dataDir) {
       p.remote = {};
       for (const d of p.docs || []) {
         d.remote = {};
-        for (const img of imagesOfDoc(d)) delete img.rid;
+        for (const img of filesOfDoc(d)) delete img.rid;
       }
       p.dirty = true;
     } else {
@@ -640,6 +640,13 @@ async function relinkArchive(folderId, proj) {
     const byName = new Map(files.filter((x) => x.file).map((x) => [x.name, x.id]));
     for (const e of d.entries || []) {
       for (const i of e.images || []) i.rid = byName.get(`${i.id}.jpg`) || null;
+    }
+    if (anlagenOfDoc(d).length) {
+      const af = (await od.listChildren(f.id)).find((k) => k.folder && k.name === ANL_FOLDER);
+      if (af) d.remote.anlagenId = af.id;
+      const aFiles = af ? await od.listChildren(af.id) : [];
+      const aByName = new Map(aFiles.filter((x) => x.file).map((x) => [x.name, x.id]));
+      for (const a of anlagenOfDoc(d)) a.rid = aByName.get(anlageFileName(a)) || null;
     }
   }
   return data;
@@ -786,6 +793,13 @@ async function syncProject(p, root, dataDir, outbox) {
   throw new Error(`Bauvorhaben ${p.number}: gleichzeitige Änderung – wird erneut versucht`);
 }
 
+// PDF-Anlagen liegen im Doku-Ordner unter „Anlagen“, Dateiname „<Kennung> <Originalname>.pdf“ (eindeutig, lesbar)
+export const ANL_FOLDER = "Anlagen";
+export function anlageFileName(a) {
+  const stem = sanitizeName(String(a.name || "Anlage").replace(/\.pdf$/i, "")).slice(0, 80) || "Anlage";
+  return `${a.id} ${stem}.pdf`;
+}
+
 export function docFolderName(d) {
   const dt = new Date(d.date);
   return sanitizeName(`${isNaN(dt) ? "" : isoDay(dt) + " "}${d.title || "Dokumentation"}`);
@@ -803,22 +817,41 @@ async function verifyDocFolders(p, d) {
     if (await od.isChildOf(r.bilderId, r.folderId)) verifiedIds.add(r.bilderId);
     else d.remote.bilderId = null;
   }
+  if (r.anlagenId && !verifiedIds.has(r.anlagenId)) {
+    if (await od.isChildOf(r.anlagenId, r.folderId)) verifiedIds.add(r.anlagenId);
+    else d.remote.anlagenId = null;
+  }
 }
 
 async function syncDoc(p, d, retry = true, write = false) {
   if (!d.remote) d.remote = {};
   const want = docFolderName(d);
   // nichts zu schreiben (Ordner da, Name passt, keine neuen Fotos, kein PDF): keine Anfrage
-  if (!write && d.remote.folderId && d.remote.baseName === want && !imagesOfDoc(d).some((i) => !i.rid && !i.missing)) return;
+  if (!write && d.remote.folderId && d.remote.baseName === want && !filesOfDoc(d).some((i) => !i.rid && !i.missing)) return;
   await verifyDocFolders(p, d);
   try {
     if (!d.remote.folderId) {
       const f = await od.createFolder(p.remote.folderId, want, "rename");
-      d.remote = { folderId: f.id, baseName: want, bilderId: null };
+      d.remote = { folderId: f.id, baseName: want, bilderId: null, anlagenId: null };
       verifiedIds.add(f.id);
     } else if (d.remote.baseName !== want) {
       await od.renameItem(d.remote.folderId, want);
       d.remote.baseName = want;
+    }
+
+    // PDF-Anlagen: Unterordner „Anlagen“ im Doku-Ordner
+    const aTodo = anlagenOfDoc(d).filter((a) => !a.rid && !a.missing);
+    if (aTodo.length && !d.remote.anlagenId) {
+      const af = await od.ensureFolder(d.remote.folderId, ANL_FOLDER);
+      d.remote.anlagenId = af.id;
+      verifiedIds.add(af.id);
+    }
+    for (const a of aTodo) {
+      const rec = await db.imgGet(a.id);
+      if (!rec || !rec.archive) { a.missing = true; continue; }
+      const item = await od.uploadFile(d.remote.anlagenId, anlageFileName(a), rec.archive, "application/pdf");
+      a.rid = item.id;
+      setStatus("syncing");
     }
 
     const todo = imagesOfDoc(d).filter((i) => !i.rid && !i.missing);
@@ -849,7 +882,8 @@ async function syncDoc(p, d, retry = true, write = false) {
 // sonst würde ein noch nicht neu geladenes Gerät beim Abgleich neue Angaben (z. B. „nicht im PDF“) entfernen.
 const EXTRA_KEY = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
 const DOC_KNOWN = new Set(["id", "title", "date", "updatedAt", "metaAt", "protocol", "pdfCodes", "deletedEntries", "deletedAtt", "remote", "entries"]);
-const ENTRY_KNOWN = new Set(["id", "description", "updatedAt", "images"]);
+const ENTRY_KNOWN = new Set(["id", "description", "updatedAt", "images", "anlage"]);
+const ANL_KNOWN = new Set(["id", "rid", "name", "pages", "size"]);
 const IMG_KNOWN = new Set(["id", "rid"]);
 function extraFields(o, known) {
   const out = {};
@@ -890,6 +924,7 @@ function serialize(p) {
         folderId: d.remote?.folderId || null,
         baseName: d.remote?.baseName || null,
         bilderId: d.remote?.bilderId || null,
+        ...(d.remote?.anlagenId ? { anlagenId: d.remote.anlagenId } : {}),
       },
       entries: (d.entries || []).map((e) => ({
         ...extraFields(e, ENTRY_KNOWN),
@@ -897,6 +932,10 @@ function serialize(p) {
         description: e.description || "",
         updatedAt: e.updatedAt || 0,
         images: (e.images || []).map((i) => ({ ...extraFields(i, IMG_KNOWN), id: i.id, rid: i.rid || null })),
+        ...(e.anlage && e.anlage.id ? { anlage: {
+          ...extraFields(e.anlage, ANL_KNOWN), id: e.anlage.id, rid: e.anlage.rid || null,
+          name: String(e.anlage.name || "Anlage.pdf"), pages: e.anlage.pages || 0, size: e.anlage.size || 0,
+        } } : {}),
       })),
     })),
   };
@@ -907,6 +946,7 @@ function cleanDoc(d) {
   c.remote = c.remote || {};
   for (const e of c.entries || []) {
     for (const i of e.images || []) if (!i.rid) delete i.rid;
+    if (e.anlage && !e.anlage.rid) delete e.anlage.rid;
   }
   return c;
 }
@@ -985,6 +1025,7 @@ function mergeDoc(ld, rd) {
   ld.entries = mergeList(ld.entries, rd.entries, ld.deletedEntries, lAt, rAt, (win, other) => {
     const rids = new Map((other.images || []).map((i) => [i.id, i.rid]));
     for (const i of win.images || []) if (!i.rid && rids.get(i.id)) i.rid = rids.get(i.id);
+    if (win.anlage && other.anlage && win.anlage.id === other.anlage.id && !win.anlage.rid && other.anlage.rid) win.anlage.rid = other.anlage.rid;
   });
   // Protokoll
   if (ld.protocol || rd.protocol) {
@@ -1004,7 +1045,7 @@ function mergeDoc(ld, rd) {
   ld.pdfCodes = [...codes.values()].sort((a, b) => a.at - b.at).slice(-30);
   // OneDrive-Ordner der Doku
   ld.remote = ld.remote || {};
-  for (const k of ["folderId", "baseName", "bilderId"]) if (!ld.remote[k] && rd.remote && rd.remote[k]) ld.remote[k] = rd.remote[k];
+  for (const k of ["folderId", "baseName", "bilderId", "anlagenId"]) if (!ld.remote[k] && rd.remote && rd.remote[k]) ld.remote[k] = rd.remote[k];
   ld.updatedAt = Math.max(lAt, rAt);
 }
 
@@ -1029,14 +1070,14 @@ async function mergeRemote(p, r) {
     const rd = rById.get(ld.id);
     if (isDeleted(ld)) {
       p.docs.splice(i, 1);
-      for (const img of imagesOfDoc(ld)) { try { await db.imgDelete(img.id); } catch {} }
+      for (const img of filesOfDoc(ld)) { try { await db.imgDelete(img.id); } catch {} }
       continue;
     }
     if (!rd) continue;
     if (MERGE_ENTRIES) {
-      const before = new Set(imagesOfDoc(ld).map((x) => x.id));
+      const before = new Set(filesOfDoc(ld).map((x) => x.id));
       mergeDoc(ld, cleanDoc(rd));
-      for (const img of imagesOfDoc(ld)) before.delete(img.id);
+      for (const img of filesOfDoc(ld)) before.delete(img.id);
       for (const id of before) { try { await db.imgDelete(id); } catch {} } // Fotos, die nicht mehr vorkommen
     } else if ((rd.updatedAt || 0) > (ld.updatedAt || 0)) {
       // Remote ist neuer -> lokal ersetzen (Objekt bleibt dasselbe)
@@ -1077,6 +1118,11 @@ async function mergeRemote(p, r) {
 const THUMB_BATCH = 40;
 let thumbBudget = THUMB_BATCH;
 async function applyCachePolicy(p) {
+  // PDF-Anlagen: nach dem Hochladen nur noch in OneDrive (kommen bei Bedarf wieder)
+  for (const d of p.docs || []) for (const a of anlagenOfDoc(d)) {
+    if (!a.rid) continue;
+    try { const rec = await db.imgGet(a.id); if (rec) await db.imgDelete(a.id); } catch (e) { console.warn("Anlage-Cache", a.id, e); }
+  }
   for (const img of imagesOfProject(p)) {
     if (!img.rid) continue; // noch nicht in OneDrive: Original bleibt auf dem Gerät
     try {

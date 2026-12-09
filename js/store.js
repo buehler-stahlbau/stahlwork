@@ -307,6 +307,25 @@ export function imagesOfProject(p) {
   for (const d of p.docs || []) out.push(...imagesOfDoc(d));
   return out;
 }
+// PDF-Anlagen (je Eintrag höchstens eine; Eintrag hat entweder Fotos oder eine Anlage)
+export function anlagenOfDoc(d) {
+  const out = [];
+  for (const e of (d && d.entries) || []) if (e.anlage && e.anlage.id) out.push(e.anlage);
+  return out;
+}
+// Nummer der Anlage im PDF (Reihenfolge der Einträge): Map entryId -> 1, 2, …
+export function anlageNumbers(d) {
+  const m = new Map();
+  for (const e of pdfEntries(d)) if (e.anlage && e.anlage.id) m.set(e.id, m.size + 1);
+  return m;
+}
+// Fotos + Anlagen (alles, was als Datei auf dem Gerät liegen und hochgeladen werden kann)
+export function filesOfDoc(d) { return [...imagesOfDoc(d), ...anlagenOfDoc(d)]; }
+export function filesOfProject(p) {
+  const out = [];
+  for (const d of p.docs || []) out.push(...filesOfDoc(d));
+  return out;
+}
 
 export async function removeProjectLocal(p) {
   const st = S.state;
@@ -316,7 +335,7 @@ export async function removeProjectLocal(p) {
     st.selectedProjectId = null;
     st.selectedDocId = null;
   }
-  for (const img of imagesOfProject(p)) {
+  for (const img of filesOfProject(p)) {
     try { await db.imgDelete(img.id); } catch {}
   }
 }

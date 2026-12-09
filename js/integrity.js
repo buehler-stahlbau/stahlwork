@@ -2,7 +2,7 @@
    Prüfcode
    - Aus dem Inhalt einer Dokumentation wird ein kurzer Code berechnet
      (SHA-256, die ersten 8 Stellen), z. B. "7F3A-91C2".
-   - In den Code fließen ein: Titel, Datum, alle Einträge (Text + Fotos)
+   - In den Code fließen ein: Titel, Datum, alle Einträge (Text + Fotos + PDF-Anlagen)
      und die interne Kennung der Dokumentation.
      Nicht enthalten: Anwesende und Unterschriften sowie die Stammdaten
      des BV (Nummer, Bauherr, Bauort) – diese dürfen korrigiert werden.
@@ -76,7 +76,12 @@ export function contentCode(p, d) {
     t: String(d.title || "").trim(),
     dt: day(d.date),
     // „Weitere Fotos“ (nicht im PDF) zählen nicht: sie ändern weder Prüfcode noch Unterschriften
-    e: (d.entries || []).filter((e) => !(e.pdf === false || String(e.id || "").endsWith("-wf"))).map((e) => [String(e.description || "").trim(), (e.images || []).map((i) => i.id)]),
+    // PDF-Anlage zählt zum Inhalt (nur bei Einträgen mit Anlage angehängt – bisherige Prüfcodes bleiben gleich)
+    e: (d.entries || []).filter((e) => !(e.pdf === false || String(e.id || "").endsWith("-wf"))).map((e) => {
+      const x = [String(e.description || "").trim(), (e.images || []).map((i) => i.id)];
+      if (e.anlage && e.anlage.id) x.push(String(e.anlage.id));
+      return x;
+    }),
   };
   const hex = sha256Hex(JSON.stringify(data)).slice(0, 8).toUpperCase();
   return hex.slice(0, 4) + "-" + hex.slice(4);
