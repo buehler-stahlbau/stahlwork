@@ -2774,7 +2774,9 @@ async function storageRescue(err) {
 }
 
 // Gerätespeicher hängt, App läuft mit der Sicherung: Hinweis + im Hintergrund erneut versuchen
+let degradedShown = false;
 function storageDegradedNotice() {
+  degradedShown = true;
   setTimeout(() => toast("Gerätespeicher gerade nicht erreichbar – deine Daten sind sicher (Sicherung). Es wird im Hintergrund weiter versucht.", "warn", 9000), 800);
   db.startRecovery();
 }
@@ -2786,7 +2788,10 @@ function setupStorageRecovery() {
     await saveNow(); // Stand wieder in den Gerätespeicher schreiben
     let n = 0;
     try { n = await db.flushReserve(); } catch (e) { console.warn(e); }
-    toast(n ? `Gerätespeicher wieder verfügbar – ${n} Foto${n > 1 ? "s" : ""} übernommen.` : "Gerätespeicher wieder verfügbar.", "info", 4000);
+    try { await db.flushPdfReserve(); } catch (e) { console.warn(e); }
+    // Meldung nur, wenn vorher ein Hinweis kam oder Fotos übernommen wurden (sonst still im Hintergrund)
+    if (n || degradedShown) toast(n ? `Gerätespeicher wieder verfügbar – ${n} Foto${n > 1 ? "s" : ""} übernommen.` : "Gerätespeicher wieder verfügbar.", "info", 4000);
+    degradedShown = false;
     if (n) render();
   });
   db.onReserve(() => {
@@ -2851,7 +2856,7 @@ function versionMismatch() {
   }
   setupStorageRecovery();
   if (S.storageDegraded) storageDegradedNotice();
-  else db.flushReserve().then((n) => { if (n) { toast(`${n} vorläufig gesicherte${n > 1 ? "" : "s"} Foto${n > 1 ? "s" : ""} übernommen.`, "info", 4000); render(); } }).catch(() => {});
+  else db.flushPdfReserve().catch(() => 0).then(() => db.flushReserve()).then((n) => { if (n) { toast(`${n} vorläufig gesicherte${n > 1 ? "" : "s"} Foto${n > 1 ? "s" : ""} übernommen.`, "info", 4000); render(); } }).catch(() => {});
   if (!S.state.drafts || typeof S.state.drafts !== "object") S.state.drafts = {};
   if (!S.state.draftImgs || typeof S.state.draftImgs !== "object") S.state.draftImgs = {};
   drafts = S.state.drafts;

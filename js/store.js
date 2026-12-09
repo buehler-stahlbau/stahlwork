@@ -86,7 +86,14 @@ export async function load() {
       throw new Error("Zurücksetzen nicht möglich: " + e.message);
     }
   }
-  try {
+  // Schnellstart: Die Sicherung wird bei JEDEM Speichern zuerst geschrieben (und bei Fehlschlag entfernt) –
+  // ist sie da, ist sie der neueste Stand. Dann nicht auf den Gerätespeicher warten (iPhone: hängt nach
+  // der Anmeldung manchmal sekundenlang), sondern ihn im Hintergrund prüfen.
+  let keepOld = false; try { keepOld = localStorage.getItem("stahlwork-idb-keep") === "1"; } catch {}
+  if (backup && !reset && !keepOld) { // (alter Stand als Rettungskopie offen: erst lesen, bevor neu gespeichert wird)
+    saved = backup;
+    checkIdbLater(backup);
+  } else try {
     saved = await Promise.race([db.kvGet("state"), new Promise((_, rej) => setTimeout(() => rej(new Error("Gerätespeicher antwortet nicht")), 10000))]);
     // seit 3.10.9 als Text gespeichert (robuster in Safari); ältere Stände sind Objekte
     if (typeof saved === "string") saved = JSON.parse(saved);
@@ -147,6 +154,25 @@ export async function load() {
   }
   // ohne Gerätespeicher gestartet: Sicherung sofort anlegen (übersteht Neustart/Anmeldung)
   if (S.storageDegraded) await saveNow();
+}
+
+// Gerätespeicher im Hintergrund prüfen: Rettungskopie wie bisher; hängt er, still im Hintergrund weiter versuchen
+// (Fotos/PDFs landen solange in der Reserve, der App-Stand in der Sicherung)
+function checkIdbLater(backup) {
+  setTimeout(async () => {
+    try {
+      let saved = await Promise.race([db.kvGet("state"), new Promise((_, rej) => setTimeout(() => rej(new Error("Gerätespeicher antwortet nicht")), 10000))]);
+      if (typeof saved === "string") saved = JSON.parse(saved);
+      // eigentlich nie: Gerätespeicher neuer als die Sicherung -> diesen Stand als Rettungskopie behalten
+      if (saved && (saved.savedAt || 0) > (backup.savedAt || 0)) {
+        await db.kvSet("state_rescue_" + Date.now(), JSON.stringify(saved));
+        console.warn("Gerätespeicher neuer als Sicherung – Rettungskopie angelegt");
+      }
+    } catch (e) {
+      console.warn("Gerätespeicher beim Start nicht erreichbar", e);
+      if (!db.isDead()) db.markDead(true); // Hintergrund-Versuche laufen
+    }
+  }, 50);
 }
 
 let saveTimer = null;

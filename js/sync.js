@@ -79,7 +79,7 @@ const TOMBSTONE_MAX_AGE = 180 * 24 * 3600 * 1000;
 
 /* ---------- Status ---------- */
 // Gerätespeicher hängt (Safari): Warteschlange überspringen, Daten trotzdem abgleichen
-const outboxSafe = () => (db.isDead() ? Promise.resolve([]) : db.outboxAll());
+const outboxSafe = () => db.outboxAll(); // hängt der Gerätespeicher: nur die PDFs aus der Reserve
 export const status = { kind: "off", message: "", pending: 0, lastSync: null };
 const statusListeners = new Set();
 const dataListeners = new Set();

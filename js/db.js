@@ -220,6 +220,68 @@ export async function imgKeys() {
   return [...new Set([...keys, ...(await resKeys().catch(() => []))])];
 }
 
-export const outboxAll = () => tx("outbox", "readonly", (s) => s.getAll());
-export const outboxPut = (rec) => tx("outbox", "readwrite", (s) => s.put(rec));
-export const outboxDelete = (id) => tx("outbox", "readwrite", (s) => s.delete(id));
+/* ---------- Postausgang (PDFs zum Hochladen) ----------
+   Wie bei den Fotos: hängt der Gerätespeicher, liegt das PDF vorläufig im Zwischenspeicher des Browsers
+   und wird trotzdem hochgeladen bzw. später in den Gerätespeicher übernommen. */
+const PDF_RES = "pdf-reserve";
+const pdfUrl = (id, part) => `/__pdf-reserve/${encodeURIComponent(id)}/${part}`;
+async function pdfResPut(rec) {
+  const c = await caches.open(PDF_RES);
+  const { blob, ...meta } = rec;
+  await c.put(pdfUrl(rec.id, "blob"), new Response(blob, { headers: { "content-type": (blob && blob.type) || "application/pdf" } }));
+  await c.put(pdfUrl(rec.id, "meta"), new Response(JSON.stringify(meta), { headers: { "content-type": "application/json" } }));
+}
+async function pdfResAll() {
+  if (!hasCaches()) return [];
+  const c = await caches.open(PDF_RES);
+  const out = [];
+  for (const req of await c.keys()) {
+    const m = new URL(req.url).pathname.match(/^\/__pdf-reserve\/([^/]+)\/meta$/);
+    if (!m) continue;
+    const id = decodeURIComponent(m[1]);
+    const meta = await (await c.match(req)).json().catch(() => null);
+    const b = await c.match(pdfUrl(id, "blob"));
+    if (meta && b) out.push({ ...meta, id, blob: await b.blob() });
+  }
+  return out;
+}
+async function pdfResDelete(id) {
+  if (!hasCaches()) return false;
+  const c = await caches.open(PDF_RES);
+  const a = await c.delete(pdfUrl(id, "meta"));
+  await c.delete(pdfUrl(id, "blob"));
+  return a;
+}
+export async function outboxAll() {
+  let list = [], err = null;
+  if (!dead) { try { list = await tx("outbox", "readonly", (s) => s.getAll()); } catch (e) { err = e; } }
+  let res = [];
+  try { res = await pdfResAll(); } catch {}
+  if (err && !hasCaches()) throw err;
+  const ids = new Set(res.map((x) => x.id));
+  return [...list.filter((x) => !ids.has(x.id)), ...res];
+}
+export async function outboxPut(rec) {
+  try { return await tx("outbox", "readwrite", (s) => s.put(rec)); }
+  catch (e) {
+    if (!hasCaches() || (e && e.name === "QuotaExceededError")) throw e;
+    try { await pdfResPut(rec); } catch { throw e; }
+    return rec.id;
+  }
+}
+export async function outboxDelete(id) {
+  let gone = false;
+  try { gone = await pdfResDelete(id); } catch {}
+  try { await tx("outbox", "readwrite", (s) => s.delete(id)); }
+  catch (e) { if (!gone) throw e; }
+}
+// PDFs aus dem Zwischenspeicher in den Gerätespeicher übernehmen (sobald er wieder erreichbar ist)
+export async function flushPdfReserve() {
+  let n = 0;
+  for (const rec of await pdfResAll()) {
+    await tx1("outbox", "readwrite", (st) => st.put(rec));
+    await pdfResDelete(rec.id);
+    n++;
+  }
+  return n;
+}
