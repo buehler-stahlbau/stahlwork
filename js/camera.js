@@ -1,7 +1,7 @@
 /* =========================================================
-   Live-Kamera im Browser (Laptop-/PC-Kamera)
-   Am Handy wird weiterhin die eingebaute Kamera-App genutzt
-   (bessere Bildqualität); dieses Fenster ist für PC/Laptop.
+   Live-Kamera in Stahlwork (PC-Kamera und Handy)
+   Mehrere Fotos hintereinander, am Ende einmal „Übernehmen“ – ohne Bestätigen je Foto.
+   Am Handy bleibt daneben die eingebaute Kamera-App (beste Qualität, Blitz).
    captureFromWebcam() liefert ein Array von Fotos (File),
    leer wenn abgebrochen.
 ========================================================= */
@@ -25,7 +25,7 @@ export function captureFromWebcam() {
     const wrap = document.createElement("div");
     wrap.className = "cam-modal";
     wrap.innerHTML = `
-      <div class="cam-inner" role="dialog" aria-label="Kamera">
+      <div class="cam-inner ${isMobileDevice ? "cam-mobile" : ""}" role="dialog" aria-label="Kamera">
         <div class="cam-view">
           <video playsinline muted autoplay></video>
           <div class="cam-flash"></div>
@@ -34,7 +34,7 @@ export function captureFromWebcam() {
         <div class="cam-shots"></div>
         <div class="cam-actions">
           <button class="secondary" data-a="cancel" type="button">Abbrechen</button>
-          <button class="secondary" data-a="switch" type="button" hidden>Kamera wechseln</button>
+          <button class="secondary" data-a="switch" type="button" hidden>${isMobileDevice ? "Wechseln" : "Kamera wechseln"}</button>
           <button class="cam-shutter" data-a="shot" type="button" aria-label="Foto aufnehmen" disabled></button>
           <button class="primary" data-a="done" type="button" disabled>Übernehmen</button>
         </div>
@@ -61,7 +61,8 @@ export function captureFromWebcam() {
       btnShot.disabled = true;
       msg.style.display = "";
       msg.textContent = "Kamera wird gestartet …";
-      const video0 = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+      // Handy: möglichst hohe Auflösung (Foto-Format 4:3); wird beim Speichern ohnehin verkleinert
+      const video0 = isMobileDevice ? { width: { ideal: 4032 }, height: { ideal: 3024 } } : { width: { ideal: 1920 }, height: { ideal: 1080 } };
       const constraints = devices[deviceIdx]
         ? { video: { ...video0, deviceId: { exact: devices[deviceIdx].deviceId } }, audio: false }
         : { video: { ...video0, facingMode: "environment" }, audio: false };
@@ -81,7 +82,7 @@ export function captureFromWebcam() {
       } catch (e) {
         console.warn("Kamera", e);
         const text = e && e.name === "NotAllowedError"
-          ? "Kein Zugriff auf die Kamera. Bitte im Browser erlauben (Schloss-Symbol links neben der Adresse)."
+          ? (isMobileDevice ? "Kein Zugriff auf die Kamera. Bitte Zugriff erlauben – oder „Kamera-App“ nutzen." : "Kein Zugriff auf die Kamera. Bitte im Browser erlauben (Schloss-Symbol links neben der Adresse).")
           : e && e.name === "NotFoundError"
             ? "Keine Kamera gefunden."
             : e && e.name === "NotReadableError"
@@ -129,8 +130,17 @@ export function captureFromWebcam() {
       btnDone.textContent = shots.length ? `Übernehmen (${shots.length})` : "Übernehmen";
     }
 
+    // Handy: App verlassen (z. B. Anruf, App-Wechsel) -> bisherige Fotos sofort übernehmen, damit nichts verloren geht;
+    // ohne Fotos: Kamera beim Zurückkommen neu starten (iOS beendet sie im Hintergrund)
+    const onVis = () => {
+      if (document.visibilityState === "hidden") { if (shots.length) close(shots.slice()); }
+      else if (!stream || !stream.active || stream.getVideoTracks().some((t) => t.readyState === "ended")) start();
+    };
+    document.addEventListener("visibilitychange", onVis);
+
     function close(result) {
       stop();
+      document.removeEventListener("visibilitychange", onVis);
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prevOverflow;
       strip.querySelectorAll("img").forEach((im) => URL.revokeObjectURL(im.src));

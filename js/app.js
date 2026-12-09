@@ -180,7 +180,14 @@ function thumbHtml(img, deletable = true, move = null) {
 }
 
 // Foto-Knöpfe: Kamera (direkt) + Mediathek/Dateien
+// Handy: „Kamera“ = Kamera in Stahlwork (Fotoserie ohne Bestätigen je Foto), „Kamera-App“ = eingebaute Kamera (beste Qualität, Blitz)
 function cameraButton(cls, small) {
+  if (isMobileDevice && hasWebcam()) {
+    return `<button class="file-btn ${small ? "small" : ""}" data-cam="${cls}" type="button"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> Kamera</button>
+      <label class="file-btn cam-app ${small ? "small" : ""}" title="Eingebaute Kamera-App (beste Qualität, Blitz)" aria-label="Kamera-App"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> <span class="cam-app-t">App</span>
+        <input class="${cls}" type="file" accept="image/*" capture="environment" />
+      </label>`;
+  }
   if (isMobileDevice) {
     return `<label class="file-btn ${small ? "small" : ""}"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> Kamera
         <input class="${cls}" type="file" accept="image/*" capture="environment" />

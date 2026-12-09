@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.30.2-beta" />
+  <meta name="app-version" content="3.30.3-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -733,6 +733,13 @@
     .entry .photo-btns { margin-top: 8px; }
     .entry-actions { display: grid !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
     .entry-actions .photo-btns { display: contents; }
+    /* Handy: „Kamera-App“ als schmaler Knopf neben „Kamera“ */
+    .photo-btns:has(.cam-app), .entry-actions:has(.cam-app) { display: flex !important; flex-wrap: wrap; gap: 8px; }
+    .entry-actions:has(.cam-app) .photo-btns { display: contents !important; }
+    .photo-btns:has(.cam-app) > *, .entry-actions:has(.cam-app) .file-btn { flex: 1 1 0; min-width: 0; width: auto; }
+    .entry-actions:has(.cam-app) > button { flex: 1 1 100%; } /* Speichern in eigener Zeile darunter */
+    .photo-btns .cam-app, .entry-actions .cam-app { flex: 0 0 auto !important; padding: 0 10px; gap: 3px; }
+    .cam-app-t { font-size: .8rem; }
     .entry-actions .file-btn, .entry-actions button { width: 100%; padding: 0 8px; white-space: nowrap; }
     .short { display: none; }
 
@@ -860,6 +867,12 @@
     .cam-shutter { width: 64px; height: 64px; min-height: 0; padding: 0; border-radius: 50%; background: #fff; border: 5px solid #888; box-shadow: 0 0 0 2px #fff inset; }
     .cam-shutter:disabled { opacity: .4; }
     .cam-shutter:not(:disabled):active { transform: scale(.94); }
+    /* Handy: Kamera bildschirmfüllend */
+    .cam-modal:has(.cam-mobile) { padding: 0; background: #000; }
+    .cam-inner.cam-mobile { width: 100%; height: 100%; max-height: none; border-radius: 0; padding: max(8px, env(safe-area-inset-top)) 10px max(12px, env(safe-area-inset-bottom)); }
+    .cam-mobile .cam-view { flex: 1 1 auto; aspect-ratio: auto; max-height: none; min-height: 0; border-radius: 8px; }
+    .cam-mobile .cam-shots img { height: 56px; }
+    .cam-mobile .cam-shutter { width: 72px; height: 72px; }
 
     /* ---------- Anmeldepflicht ---------- */
     body.locked .tabs, body.locked .search-wrap, body.locked #searchBtn, body.locked #syncChip { display: none !important; }
