@@ -183,13 +183,10 @@ function thumbHtml(img, deletable = true, move = null) {
 }
 
 // Foto-Knöpfe: Kamera (direkt) + Mediathek/Dateien
-// Handy: „Kamera“ = Kamera in Stahlwork (Fotoserie ohne Bestätigen je Foto), „Kamera-App“ = eingebaute Kamera (beste Qualität, Blitz)
+// Handy: „Kamera“ = Kamera in Stahlwork (Fotoserie ohne Bestätigen je Foto); dort oben links Umschalten auf die eingebaute Kamera-App
 function cameraButton(cls, small) {
   if (isMobileDevice && hasWebcam()) {
-    return `<button class="file-btn ${small ? "small" : ""}" data-cam="${cls}" type="button"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> Kamera</button>
-      <label class="file-btn cam-app ${small ? "small" : ""}" title="Eingebaute Kamera-App (beste Qualität, Blitz)" aria-label="Kamera-App"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> <span class="cam-app-t">App</span>
-        <input class="${cls}" type="file" accept="image/*" capture="environment" />
-      </label>`;
+    return `<button class="file-btn ${small ? "small" : ""}" data-cam="${cls}" type="button"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> Kamera</button>`;
   }
   if (isMobileDevice) {
     return `<label class="file-btn ${small ? "small" : ""}"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> Kamera
@@ -1624,7 +1621,7 @@ function renderProjectDetail(app, p, d) {
           <div class="doc-title">${h(doc.title)}${doc.protocol && doc.protocol.enabled ? ` <span class="badge-abn">Abnahme</span>` : ""}</div>
           <div class="muted doc-meta">${formatDateDE(doc.date)} · ${pdfEntries(doc).length} ${pdfEntries(doc).length === 1 ? "Eintrag" : "Einträge"} · ${n} ${n === 1 ? "Foto" : "Fotos"}${na ? ` · ${na} ${na === 1 ? "Anlage" : "Anlagen"}` : ""}</div>
         </div>
-        ${isMobileDevice ? "" : `<button class="doc-img-btn" data-a="img" type="button" ${n ? `title="Bilder speichern (${n})"` : 'title="Keine Fotos in dieser Doku" disabled'} aria-label="Bilder speichern"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><span class="lbl">Bilder</span></button>`}
+        <button class="doc-img-btn" data-a="img" type="button" ${n ? `title="Bilder speichern (${n})"` : 'title="Keine Fotos in dieser Doku" disabled'} aria-label="Bilder speichern"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><span class="lbl">Bilder</span></button>
         <button class="secondary small" data-a="pdf" type="button">PDF</button>
       </div>`);
     r.onclick = (e) => {
@@ -1727,15 +1724,11 @@ function renderDocEditor(container, p, d) {
 
       <div class="row wrap doc-footer">
         <button class="danger-outline" id="delDoc" type="button">Doku löschen</button>
-        ${imagesOfDoc(d).length ? `<button class="secondary" id="imgDoc" type="button" title="Alle Fotos dieser Doku als ZIP-Datei (Fotos im PDF und weitere Fotos)">Bilder speichern</button>` : ""}
-        <button class="primary" id="pdfDoc" type="button">PDF erstellen</button>
       </div>
     </div>`);
   container.appendChild(card);
 
   $("#closeDoc").onclick = () => go({ selectedDocId: null }, { scroll: false });
-  $("#pdfDoc").onclick = () => exportPdf(p.id, d.id);
-  const imgBtn = $("#imgDoc"); if (imgBtn) imgBtn.onclick = () => exportImages(p.id, d.id);
   $("#delDoc").onclick = () => deleteDoc(p.id, d.id);
 
   const titleEl = $("#docTitle");
@@ -2494,13 +2487,18 @@ function openPdfPreview(blob, filename, shareText = "", stored = od.isConfigured
       pages.innerHTML = `<p class="muted center">Vorschau nicht möglich – bitte „Teilen“ verwenden.</p>`;
     });
   } else {
-    frame.src = lastPdf.url;
+    // jedes Mal ein frischer Rahmen: Laden einer Adresse in einen vorhandenen Rahmen legt einen eigenen
+    // Verlaufseintrag an – dann bräuchte „Schließen“ zwei Klicks
+    const nf = frame.cloneNode(false);
+    nf.src = lastPdf.url;
+    frame.replaceWith(nf);
   }
   try { history.pushState({ ...navState(), pdf: true }, ""); } catch {}
 
   const close = () => {
     modal.style.display = "none";
-    frame.src = "about:blank";
+    const cur = $("#pdfFrame");
+    if (cur && cur.getAttribute("src")) { const nf = cur.cloneNode(false); nf.removeAttribute("src"); cur.replaceWith(nf); }
     pages.innerHTML = "";
     document.body.style.overflow = "";
     document.removeEventListener("keydown", onPdfEsc, true);

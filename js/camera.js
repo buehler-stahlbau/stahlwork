@@ -1,7 +1,8 @@
 /* =========================================================
    Live-Kamera in Stahlwork (PC-Kamera und Handy)
    Mehrere Fotos hintereinander, am Ende einmal „Übernehmen“ – ohne Bestätigen je Foto.
-   Am Handy bleibt daneben die eingebaute Kamera-App (beste Qualität, Blitz).
+   Am Handy lässt sich in der Ansicht auf die eingebaute Kamera-App umschalten (beste Qualität, Blitz) –
+   deren Foto kommt mit in die Serie.
    captureFromWebcam() liefert ein Array von Fotos (File),
    leer wenn abgebrochen.
 ========================================================= */
@@ -30,6 +31,8 @@ export function captureFromWebcam() {
           <video playsinline muted autoplay></video>
           <div class="cam-flash"></div>
           <div class="cam-msg">Kamera wird gestartet …</div>
+          ${isMobileDevice ? `<button class="cam-appbtn" data-a="app" type="button" title="Eingebaute Kamera-App öffnen (beste Qualität, Blitz)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> Kamera-App</button>
+          <input class="cam-appinput" type="file" accept="image/*" capture="environment" hidden />` : ""}
           ${isMobileDevice ? `<button class="cam-switch" data-a="switch" type="button" hidden aria-label="Kamera wechseln" title="Kamera wechseln"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><path d="M9 12.5a3 3 0 0 1 5.2-1.6M15 14.5a3 3 0 0 1-5.2 1.6"/><path d="M14.5 9.5v1.6h-1.6M9.5 17.5v-1.6h1.6"/></svg></button>` : ""}
         </div>
         <div class="cam-shots"></div>
@@ -83,7 +86,7 @@ export function captureFromWebcam() {
       } catch (e) {
         console.warn("Kamera", e);
         const text = e && e.name === "NotAllowedError"
-          ? (isMobileDevice ? "Kein Zugriff auf die Kamera. Bitte Zugriff erlauben – oder „Kamera-App“ nutzen." : "Kein Zugriff auf die Kamera. Bitte im Browser erlauben (Schloss-Symbol links neben der Adresse).")
+          ? (isMobileDevice ? "Kein Zugriff auf die Kamera. Bitte Zugriff erlauben – oder oben links „Kamera-App“ nutzen." : "Kein Zugriff auf die Kamera. Bitte im Browser erlauben (Schloss-Symbol links neben der Adresse).")
           : e && e.name === "NotFoundError"
             ? "Keine Kamera gefunden."
             : e && e.name === "NotReadableError"
@@ -107,9 +110,13 @@ export function captureFromWebcam() {
       flash.classList.add("on");
       c.toBlob((blob) => {
         if (!blob) return;
-        const file = new File([blob], `kamera-${Date.now()}.jpg`, { type: "image/jpeg" });
+        addShot(new File([blob], `kamera-${Date.now()}.jpg`, { type: "image/jpeg" }));
+      }, "image/jpeg", 0.92);
+    }
+
+    function addShot(file) {
         shots.push(file);
-        const url = URL.createObjectURL(blob);
+        const url = URL.createObjectURL(file);
         const item = document.createElement("div");
         item.className = "cam-shot";
         item.innerHTML = `<img src="${url}" alt="Foto" /><button type="button" aria-label="Foto verwerfen">×</button>`;
@@ -123,8 +130,32 @@ export function captureFromWebcam() {
         strip.appendChild(item);
         strip.scrollLeft = strip.scrollWidth;
         updateDone();
-      }, "image/jpeg", 0.92);
     }
+
+    // Handy: eingebaute Kamera-App (Foto kommt in die Serie, danach läuft die Kamera in Stahlwork weiter)
+    let picking = false;
+    const appInput = wrap.querySelector(".cam-appinput");
+    function openApp() {
+      if (!appInput) return;
+      picking = true;
+      stop();
+      msg.textContent = "Kamera-App ist geöffnet …";
+      msg.style.display = "";
+      btnShot.disabled = true;
+      appInput.value = "";
+      appInput.click();
+    }
+    const backFromApp = () => { if (!picking) return; picking = false; if (wrap.isConnected) start(); };
+    if (appInput) {
+      appInput.addEventListener("change", () => {
+        for (const f of Array.from(appInput.files || [])) addShot(f);
+        backFromApp();
+      });
+      appInput.addEventListener("cancel", backFromApp);
+      // ältere Browser melden „Abbrechen“ nicht: beim Zurückkommen kurz warten, dann weiter
+      window.addEventListener("focus", onFocus);
+    }
+    function onFocus() { setTimeout(() => { if (picking && !(appInput.files && appInput.files.length)) backFromApp(); }, 1200); }
 
     function updateDone() {
       btnDone.disabled = !shots.length;
@@ -134,6 +165,7 @@ export function captureFromWebcam() {
     // Handy: App verlassen (z. B. Anruf, App-Wechsel) -> bisherige Fotos sofort übernehmen, damit nichts verloren geht;
     // ohne Fotos: Kamera beim Zurückkommen neu starten (iOS beendet sie im Hintergrund)
     const onVis = () => {
+      if (picking) return; // Kamera-App ist offen – kein App-Wechsel
       if (document.visibilityState === "hidden") { if (shots.length) close(shots.slice()); }
       else if (!stream || !stream.active || stream.getVideoTracks().some((t) => t.readyState === "ended")) start();
     };
@@ -142,6 +174,7 @@ export function captureFromWebcam() {
     function close(result) {
       stop();
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("focus", onFocus);
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prevOverflow;
       strip.querySelectorAll("img").forEach((im) => URL.revokeObjectURL(im.src));
@@ -166,6 +199,7 @@ export function captureFromWebcam() {
         close([]);
       }
       if (a.dataset.a === "shot") shoot();
+      if (a.dataset.a === "app") openApp();
       if (a.dataset.a === "done") close(shots.slice());
       if (a.dataset.a === "switch" && devices.length > 1) {
         deviceIdx = (deviceIdx + 1) % devices.length;
