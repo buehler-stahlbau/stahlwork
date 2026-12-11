@@ -2362,11 +2362,15 @@ function dropAnlage(p, d, a) {
   if (a.mkf) dropAnlFile(p, d, a.mkf);
 }
 
-// Schnellmenüs (Rechtsklick in der Planung): Windows meldet den Rechtsklick erst nach dem Loslassen der Taste.
-// Liegt das gerade geöffnete Menü dann unter dem Mauszeiger (am rechten Rand verschoben), träfe der Rechtsklick
-// das Menü – und der Browser zeigte zusätzlich sein eigenes Menü. Auf unseren Menüs daher nie das Browser-Menü.
+// Browser-Rechtsklickmenü: in der App nicht gebraucht (Zurück, Neu laden, Drucken …) – nur in Eingabefeldern
+// (Einfügen, Rechtschreibung) und auf markiertem Text (Kopieren). Auch nötig für die Schnellmenüs der Planung:
+// Windows meldet den Rechtsklick erst nach dem Loslassen – dann kann er schon das gerade geöffnete Menü treffen.
 document.addEventListener("contextmenu", (e) => {
-  if (e.target && e.target.closest && e.target.closest(".quick-menu")) e.preventDefault();
+  const t = e.target;
+  if (t && t.closest && t.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return;
+  const sel = window.getSelection && window.getSelection();
+  if (sel && !sel.isCollapsed && String(sel).trim()) return;
+  e.preventDefault();
 }, true);
 
 // Tippen auf ein Vorschaubild -> Großansicht
