@@ -669,7 +669,7 @@ function updateHeader() {
   document.body.classList.toggle("view-settings", inSettings); // Einstellungen gehören zu keiner Sparte
   // oben rechts: Logo der aktuellen Sparte, in den Einstellungen das Stahlwork-Logo
   const sp = SPARTEN.find((x) => x.id === st.sparte) || SPARTEN[0];
-  const logo = inSettings || st.sparte === "bv" ? { icon: "app-logo.svg", name: inSettings ? "Stahlwork" : "Bauvorhaben" } : sp;
+  const logo = inSettings ? { icon: "app-logo.svg", name: "Stahlwork" } : st.sparte === "bv" ? { icon: "sparte-bauvorhaben.svg", name: "Bauvorhaben" } : sp;
   const li = $("#sparteLogoImg");
   if (li.getAttribute("src") !== logo.icon) li.setAttribute("src", logo.icon);
   li.alt = logo.name;
@@ -699,7 +699,6 @@ const SPARTE_ICONS = {
   mon: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3.6 17.4a2 2 0 0 0 2.8 2.8l5.7-5.7a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.3-.5-.5-2.3z"/></svg>`,
 };
 
-const BV_ICON = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M10 21v-5h4v5"/><path d="M9 10h1M14 10h1M9 13h1M14 13h1"/></svg>`;
 const CHECK_ICO = '<svg class="ico d-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
 function openDrawer() {
@@ -717,7 +716,7 @@ function openDrawer() {
   // ganz oben: Bauvorhaben (Grundlage aller Module, für jeden)
   const bvOn = st.sparte === "bv" && st.view !== "settings";
   $("#drawerBv").innerHTML = `<button type="button" class="drawer-item ${bvOn ? "active" : ""}" data-sparte="bv" aria-current="${bvOn ? "true" : "false"}">
-      <span class="d-ico">${BV_ICON}</span><span class="d-text"><b>Bauvorhaben</b><small>Liste, Karte, Archiv</small></span>${bvOn ? CHECK_ICO : ""}</button><div class="drawer-sep"></div>`;
+      <span class="d-ico img"><img src="sparte-bauvorhaben.svg" alt=""></span><span class="d-text"><b>Bauvorhaben</b><small>Liste, Karte, Archiv</small></span>${bvOn ? CHECK_ICO : ""}</button><div class="drawer-sep"></div>`;
   $("#drawerSparten").innerHTML = SPARTEN.filter((sp) => rr[sp.id]).map(item).join("");
   const off = SPARTEN.filter((sp) => !rr[sp.id]);
   $("#drawerInactive").innerHTML = off.length ? `<div class="drawer-sep"></div><div class="drawer-title">Nicht freigeschaltet</div>${off.map(item).join("")}` : "";
