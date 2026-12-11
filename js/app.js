@@ -82,7 +82,7 @@ window.addEventListener("unhandledrejection", (e) => {
 ========================================================= */
 function navState() {
   const st = S.state;
-  return { view: st.view, pid: st.selectedProjectId, did: st.selectedDocId, sp: st.sparte };
+  return { view: st.view, pid: st.selectedProjectId, did: st.selectedDocId, sp: st.sparte, pop: !!st.bvPop };
 }
 
 // BauDoc-Listen (Bauvorhaben, Favoriten): Scrollposition merken, damit „Zurück“ aus dem BV dorthin führt, wo man war
@@ -120,6 +120,7 @@ function go(changes, { replace = false, scroll = true } = {}) {
   const opening = changes.selectedProjectId && changes.selectedProjectId !== S.state.selectedProjectId;
   rememberList();
   const fromProject = !!S.state.selectedProjectId;
+  if (!("bvPop" in changes)) S.state.bvPop = false; // jede andere Navigation schließt das BV-Fenster in BauDoc
   Object.assign(S.state, changes);
   if (opening) sync.schedule(100); // beim Öffnen neuesten Stand holen
   saveSoon();
@@ -142,6 +143,7 @@ window.addEventListener("popstate", (e) => {
   S.state.view = s.view || START_VIEW[S.state.sparte];
   S.state.selectedProjectId = s.pid || null;
   S.state.selectedDocId = s.did || null;
+  S.state.bvPop = !!s.pop;
   saveSoon();
   render();
   backToList(fromProject);
@@ -637,7 +639,7 @@ function renderInner() {
   }
   else {
     const { p, d } = ctx();
-    if (p) renderProjectDetail(app, p, d);
+    if (p) { renderProjectDetail(app, p, d); if (st.bvPop) renderBvDetail(app, p); } // „BV-Daten“: Fenster über den Dokus
     else renderDocHome(app);
   }
   hydrateThumbs(app);
@@ -1543,7 +1545,7 @@ function renderMap(app) {
         const kon = rr.kon && p.number ? konInfo(p.number) : null;
         return `<div class="mp-row"><div class="mp-name">${p.fav && !arch ? '<span class="star">★</span>' : ""}<span class="bv-num">${h(p.number)}</span> ${h(p.client || p.title)}${arch ? ' <span class="arch-tag">Archiv</span>' : ""}</div>
           ${mon ? `<div class="mp-sub">${h(mon.text)}</div>` : ""}${kon ? `<div class="mp-sub">${h(kon.text)}</div>` : ""}
-          <div class="mp-acts">${arch ? "" : `<button type="button" data-pid="${h(p.id)}" data-bvp="1">BV</button>`}${rr.doc ? `<button type="button" data-pid="${h(p.id)}" data-arch="${arch ? 1 : ""}">BauDoc</button>` : ""}${monBtn ? `<button type="button" data-monbv="${h(p.number)}" data-montitle="${h(p.title)}">BauMon</button>` : ""}${rr.kon && p.number ? `<button type="button" data-konbv="${h(p.number)}" data-kontitle="${h(p.title)}">BauKon</button>` : ""}</div></div>`;
+          <div class="mp-acts">${rr.doc ? `<button type="button" data-pid="${h(p.id)}" data-arch="${arch ? 1 : ""}">BauDoc</button>` : ""}${monBtn ? `<button type="button" data-monbv="${h(p.number)}" data-montitle="${h(p.title)}">BauMon</button>` : ""}${rr.kon && p.number ? `<button type="button" data-konbv="${h(p.number)}" data-kontitle="${h(p.title)}">BauKon</button>` : ""}</div></div>`;
       }).join("")}</div>`);
     }
     map.addLayer(clusters);
@@ -1558,8 +1560,6 @@ function renderMap(app) {
             go({ sparte: "bv", view: "archive", selectedProjectId: null, selectedDocId: null });
             filterText = ap ? ap.number : "";
             render();
-          } else if (b.dataset.bvp) {
-            go({ sparte: "bv", view: "bvlist", selectedProjectId: b.dataset.pid, selectedDocId: null });
           } else {
             go({ sparte: "doc", view: "projects", selectedProjectId: b.dataset.pid, selectedDocId: null });
           }
@@ -1642,7 +1642,7 @@ function renderBvDetail(app, p) {
   app.appendChild(wrap);
   const main = $(".bv-page", wrap);
   // Esc: gemeinsame Regel für Fenster (erst Ortsvorschläge, dann Fenster) über den Knopf [data-x]
-  const closeBv = () => go({ selectedProjectId: null, selectedDocId: null }, { scroll: false });
+  const closeBv = () => go(S.state.sparte === "doc" ? { bvPop: false } : { selectedProjectId: null, selectedDocId: null }, { scroll: false });
   wrap.addEventListener("click", (e) => { if (e.target === wrap) closeBv(); });
   const head = el(`
     <div class="card">
@@ -1652,8 +1652,8 @@ function renderBvDetail(app, p) {
           <input id="projNum" class="bv-num big" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" value="${h(p.number)}" aria-label="BV-Nummer" enterkeyhint="done" />
           <svg class="ico ico-sm edit-hint" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4.5l3 3L8 17l-4 1 1-4z"/></svg>
         </label>
-        ${rr.doc ? `<button class="fav-btn ${p.fav ? "is-fav" : ""}" id="favD" type="button" aria-label="Favorit umschalten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.9 6.2.7-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.2-.7z"/></svg></button>` : ""}
-        <button id="back" class="icon-btn" type="button" data-x aria-label="Schließen" title="Schließen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        ${rr.doc ? `<button class="fav-btn ${p.fav ? "is-fav" : ""}" id="bvFav" type="button" aria-label="Favorit umschalten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.9 6.2.7-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.2-.7z"/></svg></button>` : ""}
+        <button id="bvClose" class="icon-btn" type="button" data-x aria-label="Schließen" title="Schließen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="bv-fields">
         <div>
@@ -1675,8 +1675,8 @@ function renderBvDetail(app, p) {
     </div>`);
   main.appendChild(head);
 
-  $("#back").onclick = closeBv;
-  if ($("#favD")) $("#favD").onclick = () => toggleFav(p);
+  $("#bvClose").onclick = closeBv;
+  if ($("#bvFav")) $("#bvFav").onclick = () => toggleFav(p);
   $("#archP").onclick = () => {
     const noPdf = (rr.doc ? p.docs || [] : []).filter((d) => { const last = (d.pdfCodes || []).slice(-1)[0]; return !last || last.code !== contentCode(p, d); });
     const warnPdf = noPdf.length
@@ -1792,7 +1792,7 @@ function renderProjectDetail(app, p, d) {
   main.appendChild(head);
   $("#back").onclick = () => go({ selectedProjectId: null, selectedDocId: null });
   $("#favD").onclick = () => toggleFav(p);
-  $("#bvData").onclick = () => go({ sparte: "bv", view: "bvlist", selectedProjectId: p.id, selectedDocId: null });
+  $("#bvData").onclick = () => go({ bvPop: true }, { scroll: false });
 
   // Inhalt liegt nur online
   if (p.docs === null) {
