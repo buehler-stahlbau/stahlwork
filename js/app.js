@@ -52,6 +52,8 @@ let draftImgs = {};   // docId -> [imageId]
 let draftAnl = {};    // docId -> { id, name, pages, size } (PDF-Anlage des neuen Eintrags)
 let draftMk = {};     // imageId -> { orig: { id }, mk } (markierte Fotos im neuen Eintrag)
 let filterText = "";
+let listFilter = ""; // Suchfeld der BV-Liste / BauDoc-Startseite
+let lastSparte = null;
 let addOpen = false;
 let justAdded = null; // frisch angelegtes BV kurz hervorheben
 let pendingRender = false;
@@ -86,16 +88,17 @@ function navState() {
 // BauDoc-Listen (Bauvorhaben, Favoriten): Scrollposition merken, damit „Zurück“ aus dem BV dorthin führt, wo man war
 // Die Position wird mit dem Zustand gespeichert: iOS lädt die App beim Wechsel (Kamera-App, andere App) oft neu.
 let listScroll = {};
-const isList = (st) => st.sparte === "doc" && !st.selectedProjectId && ["projects", "favorites", "archive"].includes(st.view);
+const isList = (st) => !st.selectedProjectId && ((st.sparte === "doc" && st.view === "projects") || (st.sparte === "bv" && ["bvlist", "archive"].includes(st.view)));
 function rememberList() {
   if (!isList(S.state)) return;
-  listScroll[S.state.view] = Math.round(window.scrollY);
+  listScroll[S.state.sparte + ":" + S.state.view] = Math.round(window.scrollY);
   S.state.listScroll = listScroll;
 }
 let scrollFix = 0;
 function backToList(fromProject) {
-  if (!fromProject || !isList(S.state) || listScroll[S.state.view] == null) return false;
-  const y = listScroll[S.state.view];
+  const key = S.state.sparte + ":" + S.state.view;
+  if (!fromProject || !isList(S.state) || listScroll[key] == null) return false;
+  const y = listScroll[key];
   // mehrfach setzen, bis die Liste fertig aufgebaut ist (Handy: Liste kann kurz nachgeladen werden);
   // sobald man selbst scrollt, nicht mehr eingreifen
   const run = ++scrollFix;
@@ -135,7 +138,7 @@ window.addEventListener("popstate", (e) => {
   closeDrawer();
   rememberList();
   const fromProject = !!S.state.selectedProjectId;
-  S.state.sparte = ["mon", "kon"].includes(s.sp) ? s.sp : "doc";
+  S.state.sparte = ["bv", "mon", "kon"].includes(s.sp) ? s.sp : "doc";
   S.state.view = s.view || START_VIEW[S.state.sparte];
   S.state.selectedProjectId = s.pid || null;
   S.state.selectedDocId = s.did || null;
@@ -579,11 +582,13 @@ function render() {
 const MON_VIEWS_UI = ["mon", "monplan", "monbuehnen", "monpersonal"];
 const KON_VIEWS_UI = ["konplan", "kon", "konpersonal"];
 // Modul öffnet mit dem ersten Reiter (Planung)
-const START_VIEW = { doc: "projects", mon: "monplan", kon: "konplan" };
-const VIEWS_OF = { doc: ["projects", "favorites", "archive"], mon: MON_VIEWS_UI, kon: KON_VIEWS_UI };
+// „Bauvorhaben“ (bv) ist der gemeinsame Bereich aller Module: Liste, Karte, Archiv – jeder darf ihn nutzen
+const START_VIEW = { bv: "bvlist", doc: "projects", mon: "monplan", kon: "konplan" };
+const VIEWS_OF = { bv: ["bvlist", "map", "archive"], doc: ["projects"], mon: MON_VIEWS_UI, kon: KON_VIEWS_UI };
 function renderInner() {
   pendingRender = false;
   if (S.state.view !== "archive" || S.state.selectedProjectId) filterText = "";
+  if (S.state.sparte !== lastSparte) { listFilter = ""; lastSparte = S.state.sparte; }
   const prevView = currentRenderedView;
   currentRenderedView = S.state.view;
   lastRenderedView = prevView;
@@ -602,18 +607,24 @@ function renderInner() {
     return;
   }
   // Sparte ohne Recht -> auf die erste erlaubte wechseln
-  if (!rights[S.state.sparte]) {
+  if (S.state.sparte !== "bv" && !rights[S.state.sparte]) {
     const sp = ["doc", "mon", "kon"].find((x) => rights[x]);
     S.state.sparte = sp;
-    if (!["settings", "map"].includes(S.state.view)) S.state.view = START_VIEW[sp];
+    if (S.state.view !== "settings") S.state.view = START_VIEW[sp];
   }
   // Ansicht passt nicht zum Modul (z. B. nach dem Wechsel) -> Startansicht des Moduls
-  if (!["settings", "map"].includes(S.state.view) && !VIEWS_OF[S.state.sparte].includes(S.state.view)) S.state.view = START_VIEW[S.state.sparte];
+  if (S.state.view !== "settings" && !VIEWS_OF[S.state.sparte].includes(S.state.view)) S.state.view = START_VIEW[S.state.sparte];
   updateHeader();
   const st = S.state;
 
   if (st.view === "settings") renderSettings(app);
-  else if (st.view === "map") renderMap(app); // Karte gehört zu keiner Sparte (BauDoc + BauMon)
+  else if (st.sparte === "bv") {
+    const p = st.selectedProjectId ? findProject(st.selectedProjectId) : null;
+    if (st.view === "map") renderMap(app);
+    else if (st.view === "archive") renderArchive(app);
+    else if (p) renderBvDetail(app, p);
+    else renderBvList(app);
+  }
   else if (st.sparte === "mon") {
     if (st.view === "monplan") renderMonPlan(app);
     else if (st.view === "monbuehnen") renderMonBuehnen(app);
@@ -625,13 +636,10 @@ function renderInner() {
     else if (st.view === "kon") renderKonStart(app);
     else renderKonPlan(app);
   }
-  else if (st.view === "archive") renderArchive(app);
-  else if (st.view === "settings") renderSettings(app);
-  else if (st.view === "map") renderMap(app);
   else {
     const { p, d } = ctx();
     if (p) renderProjectDetail(app, p, d);
-    else renderProjectList(app, st.view === "favorites");
+    else renderDocHome(app);
   }
   hydrateThumbs(app);
 }
@@ -642,8 +650,8 @@ function renderInner() {
 function updateHeader() {
   const st = S.state;
   const tabs = {
-    tabProjects: "projects",
-    tabFav: "favorites",
+    tabProjects: "bvlist",
+    tabBvMap: "map",
     tabArchive: "archive",
     tabMon: "mon",
     tabMonPlan: "monplan",
@@ -653,13 +661,15 @@ function updateHeader() {
     tabKon: "kon",
     tabKonPersonal: "konpersonal",
   };
-  const inSettings = st.view === "settings" || st.view === "map"; // spartenübergreifend: Stahlwork-Logo
+  const inSettings = st.view === "settings"; // spartenübergreifend: Stahlwork-Logo, keine Reiter
+  document.body.classList.toggle("sparte-bv", st.sparte === "bv" && !inSettings);
+  document.body.classList.toggle("sparte-doc", st.sparte === "doc" && !inSettings);
   document.body.classList.toggle("sparte-mon", st.sparte === "mon");
   document.body.classList.toggle("sparte-kon", st.sparte === "kon");
   document.body.classList.toggle("view-settings", inSettings); // Einstellungen gehören zu keiner Sparte
   // oben rechts: Logo der aktuellen Sparte, in den Einstellungen das Stahlwork-Logo
   const sp = SPARTEN.find((x) => x.id === st.sparte) || SPARTEN[0];
-  const logo = inSettings ? { icon: "app-logo.svg", name: "Stahlwork" } : sp;
+  const logo = inSettings || st.sparte === "bv" ? { icon: "app-logo.svg", name: inSettings ? "Stahlwork" : "Bauvorhaben" } : sp;
   const li = $("#sparteLogoImg");
   if (li.getAttribute("src") !== logo.icon) li.setAttribute("src", logo.icon);
   li.alt = logo.name;
@@ -675,7 +685,6 @@ function updateHeader() {
   // Zähler an den Reitern: 0 nicht anzeigen, ab 3 Stellen kleinere Schrift, ab 1000 „999+“
   const setCnt = (id, n) => { const e = $("#" + id); const t = n ? (n > 999 ? "999+" : String(n)) : ""; e.textContent = t; e.classList.toggle("c3", t.length >= 3); };
   setCnt("cntProjects", st.projects.length);
-  setCnt("cntFav", st.projects.filter((p) => p.fav).length);
   setCnt("cntArchive", st.archivedProjects.length);
   setCnt("cntMonB", new Set([...dueBuehnen(), ...orderDueBuehnen()].map((b) => b.id)).size); // Bühnen zum Abmelden oder Bestellen
 
@@ -690,13 +699,14 @@ const SPARTE_ICONS = {
   mon: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3.6 17.4a2 2 0 0 0 2.8 2.8l5.7-5.7a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.3-.5-.5-2.3z"/></svg>`,
 };
 
+const BV_ICON = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M10 21v-5h4v5"/><path d="M9 10h1M14 10h1M9 13h1M14 13h1"/></svg>`;
 const CHECK_ICO = '<svg class="ico d-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
 function openDrawer() {
   const st = S.state;
   const rr = currentRights() || {};
   const item = (sp) => {
-    const on = st.sparte === sp.id && !["settings", "map"].includes(st.view);
+    const on = st.sparte === sp.id && st.view !== "settings";
     const allowed = !!rr[sp.id];
     return `<button type="button" class="drawer-item ${on ? "active" : ""} ${allowed ? "" : "disabled"}" data-sparte="${sp.id}" aria-current="${on ? "true" : "false"}" ${allowed ? "" : 'aria-disabled="true"'}>
       <span class="d-ico${sp.icon ? " img" : ""}">${sp.icon ? `<img src="${h(sp.icon)}" alt="">` : SPARTE_ICONS[sp.id] || ""}</span>
@@ -704,19 +714,22 @@ function openDrawer() {
       ${on ? CHECK_ICO : ""}
     </button>`;
   };
+  // ganz oben: Bauvorhaben (Grundlage aller Module, für jeden)
+  const bvOn = st.sparte === "bv" && st.view !== "settings";
+  $("#drawerBv").innerHTML = `<button type="button" class="drawer-item ${bvOn ? "active" : ""}" data-sparte="bv" aria-current="${bvOn ? "true" : "false"}">
+      <span class="d-ico">${BV_ICON}</span><span class="d-text"><b>Bauvorhaben</b><small>Liste, Karte, Archiv</small></span>${bvOn ? CHECK_ICO : ""}</button><div class="drawer-sep"></div>`;
   $("#drawerSparten").innerHTML = SPARTEN.filter((sp) => rr[sp.id]).map(item).join("");
   const off = SPARTEN.filter((sp) => !rr[sp.id]);
   $("#drawerInactive").innerHTML = off.length ? `<div class="drawer-sep"></div><div class="drawer-title">Nicht freigeschaltet</div>${off.map(item).join("")}` : "";
   $$("#drawer [data-sparte]").forEach((b) => {
     b.onclick = () => {
       const sp = b.dataset.sparte;
-      if (!(currentRights() || {})[sp]) { toast("Für dieses Modul hast du keine Berechtigung.", "warn", 3500); return; }
+      if (sp !== "bv" && !(currentRights() || {})[sp]) { toast("Für dieses Modul hast du keine Berechtigung.", "warn", 3500); return; }
       closeDrawer();
-      if (sp === st.sparte && !["settings", "map"].includes(st.view)) { window.scrollTo(0, 0); return; }
+      if (sp === st.sparte && st.view !== "settings" && !st.selectedProjectId) { window.scrollTo(0, 0); return; }
       go({ sparte: sp, view: START_VIEW[sp], selectedProjectId: null, selectedDocId: null });
     };
   });
-  $("#drawerMap").classList.toggle("active", st.view === "map");
   const ds = $("#drawerSettings");
   ds.classList.toggle("active", st.view === "settings");
   ds.querySelector(".d-check")?.remove();
@@ -740,11 +753,6 @@ function setupDrawer() {
   $("#menuBtn").onclick = () => ($("#drawer").hidden ? openDrawer() : closeDrawer());
   $("#sparteLogo").onclick = () => ($("#drawer").hidden ? openDrawer() : closeDrawer());
   $$("#drawer [data-close]").forEach((b) => (b.onclick = closeDrawer));
-  $("#drawerMap").onclick = () => {
-    closeDrawer();
-    if (S.state.view === "map") return;
-    go({ view: "map", selectedProjectId: null, selectedDocId: null });
-  };
   $("#drawerSettings").onclick = () => {
     closeDrawer();
     if (S.state.view === "settings") return;
@@ -766,12 +774,15 @@ function buildSearch(q) {
   const pLabel = (p) => `${p.number} ${p.client || p.title}`;
   const pSub = (p) => [p.place, p.client && p.title !== p.client ? p.title : ""].filter(Boolean).join(" · ");
   const sorted = (a) => a.slice().sort((x, y) => y.number.localeCompare(x.number));
-  if (rr.doc) groups.push({ title: "Bauvorhaben", items: sorted(st.projects.filter((p) => hit(pText(p)))).map((p) => ({ label: pLabel(p), sub: pSub(p), tag: p.fav ? "★" : "", act: () => go({ sparte: "doc", view: "projects", selectedProjectId: p.id, selectedDocId: null }) })) });
+  // Bauvorhaben: in BauDoc direkt zu den Dokus, sonst zur BV-Seite (von dort in jedes Modul)
+  const toDocs = st.sparte === "doc" && rr.doc;
+  groups.push({ title: "Bauvorhaben", items: sorted(st.projects.filter((p) => hit(pText(p)))).map((p) => ({ label: pLabel(p), sub: pSub(p), tag: p.fav ? "★" : "",
+    act: () => go(toDocs ? { sparte: "doc", view: "projects", selectedProjectId: p.id, selectedDocId: null } : { sparte: "bv", view: "bvlist", selectedProjectId: p.id, selectedDocId: null }) })) });
   const docs = [];
   for (const p of st.projects) for (const d of p.docs || []) if (hit(`${d.title} ${pText(p)}`) && !hit(pText(p))) docs.push({ p, d });
   docs.sort((a, b) => (b.d.date || "").localeCompare(a.d.date || ""));
   if (rr.doc) groups.push({ title: "Dokumentationen", items: docs.map(({ p, d }) => ({ label: d.title, sub: `${pLabel(p)} · ${formatDateDE(d.date)}`, act: () => go({ sparte: "doc", view: "projects", selectedProjectId: p.id, selectedDocId: d.id }) })) });
-  if (rr.doc) groups.push({ title: "Archiv", items: sorted(st.archivedProjects.filter((p) => hit(pText(p)))).map((p) => ({ label: pLabel(p), sub: pSub(p), tag: "Archiv", act: () => { go({ sparte: "doc", view: "archive", selectedProjectId: null, selectedDocId: null }); filterText = p.number; render(); } })) });
+  groups.push({ title: "Archiv", items: sorted(st.archivedProjects.filter((p) => hit(pText(p)))).map((p) => ({ label: pLabel(p), sub: pSub(p), tag: "Archiv", act: () => { go({ sparte: "bv", view: "archive", selectedProjectId: null, selectedDocId: null }); filterText = p.number; render(); } })) });
   if (rr.mon) for (const g of searchMon(words)) groups.push({ title: g.title, items: g.items.map((x) => ({ ...x, act: () => openSearchHit(x.kind, x.id) })) });
   if (rr.kon) for (const g of searchKon(words)) groups.push({ title: g.title, items: g.items.map((x) => ({ ...x, act: () => openKonHit(x.kind, x.id) })) });
   return groups.filter((g) => g.items.length);
@@ -925,7 +936,7 @@ function renderCodeCheck(app) {
   $$("[data-open-pid]", card).forEach((b) => {
     b.onclick = () => {
       filterText = "";
-      go({ view: "projects", selectedProjectId: b.dataset.openPid, selectedDocId: b.dataset.openDid });
+      go({ sparte: "doc", view: "projects", selectedProjectId: b.dataset.openPid, selectedDocId: b.dataset.openDid });
     };
   });
   app.appendChild(card);
@@ -980,22 +991,36 @@ function updateSyncChip() {
 }
 
 /* =========================================================
-   Listen: Bauvorhaben / Favoriten
+   Bauvorhaben (Modul für alle): Liste mit Suchfeld, „+ Neu“
 ========================================================= */
-function renderProjectList(app, onlyFav) {
+const FILTER_ICO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
+function listMatch(p, q) {
+  q = (q || "").trim().toLowerCase();
+  if (!q) return true;
+  const hay = (p.number + " " + p.title + " " + (p.client || "") + " " + (p.place || "")).toLowerCase();
+  return q.split(/\s+/).every((w) => hay.includes(w));
+}
+// Suchfeld über der Liste: tippt live, ohne die Seite neu aufzubauen (Fokus bleibt)
+function listFilterBox(app, placeholder, onInput) {
+  const box = el(`<label class="list-filter">${FILTER_ICO}<input id="listFilter" type="search" placeholder="${h(placeholder)}" autocomplete="off" enterkeyhint="search" aria-label="${h(placeholder)}" value="${h(listFilter)}" /></label>`);
+  app.appendChild(box);
+  const inp = $("input", box);
+  inp.addEventListener("input", () => { listFilter = inp.value; onInput(); });
+  return inp;
+}
+
+function renderBvList(app) {
   const st = S.state;
+  const rr = currentRights() || {};
   const sorted = st.projects.slice().sort((a, b) => a.number.localeCompare(b.number) || a.title.localeCompare(b.title));
-  const base = onlyFav ? sorted.filter((p) => p.fav) : sorted;
-  const shown = base.filter(matches);
 
-  const head = el(`
+  app.appendChild(el(`
     <div class="page-head">
-      <h1>${onlyFav ? "Favoriten" : "Bauvorhaben"}</h1>
-      ${onlyFav ? "" : `<button class="${addOpen ? "secondary" : "primary"}" id="toggleAdd" type="button">${addOpen ? "Abbrechen" : "+ Neu"}</button>`}
-    </div>`);
-  app.appendChild(head);
+      <h1>Bauvorhaben</h1>
+      <button class="${addOpen ? "secondary" : "primary"}" id="toggleAdd" type="button">${addOpen ? "Abbrechen" : "+ Neu"}</button>
+    </div>`));
 
-  if (!onlyFav && addOpen) {
+  if (addOpen) {
     const form = el(`
       <div class="card add-card">
         <label class="field-label" for="newNum">Neues Bauvorhaben</label>
@@ -1038,24 +1063,85 @@ function renderProjectList(app, onlyFav) {
   if (t) t.onclick = () => { addOpen = !addOpen; pickToAdd = false; newGeo = null; render(); };
 
   const isCode = renderCodeCheck(app);
-  if (isCode && !shown.length) return;
+  if (isCode && !sorted.some(matches)) return;
+  if (sorted.length) listFilterBox(app, "BV-Nr., Bauherr oder Ort", () => fill());
   const list = el(`<div class="card list-card"></div>`);
-  if (filterText.trim()) {
-    const info = el(`<div class="muted list-info">${shown.length} Treffer für „${h(filterText.trim())}“ <button type="button" class="link-btn" id="clearFilter">Alle zeigen</button></div>`);
-    info.querySelector("#clearFilter").onclick = () => { filterText = ""; render(); };
-    list.appendChild(info);
-  }
-  if (!base.length) {
-    list.appendChild(el(onlyFav
-      ? `<div class="empty"><div class="empty-icon">☆</div><p><strong>Noch keine Favoriten.</strong></p>
-         <p class="muted">Markiere deine eigenen Bauvorhaben mit dem Stern. Favoriten sind auch ohne Netz verfügbar – mit Texten und Vorschaubildern; das volle Foto kommt bei Bedarf aus OneDrive.</p></div>`
-      : `<div class="empty"><div class="empty-icon">▦</div><p><strong>Noch keine Bauvorhaben.</strong></p>
-         <p class="muted">Lege mit „+ Neu“ das erste Bauvorhaben an.</p></div>`));
-  } else if (!shown.length) {
-    list.appendChild(el(`<p class="muted">Keine Treffer.</p>`));
-  }
-  shown.forEach((p) => list.appendChild(projectRow(p)));
   app.appendChild(list);
+  const fill = () => {
+    list.innerHTML = "";
+    if (filterText.trim()) {
+      const info = el(`<div class="muted list-info">Prüfcode: „${h(filterText.trim())}“ <button type="button" class="link-btn" id="clearFilter">Alle zeigen</button></div>`);
+      info.querySelector("#clearFilter").onclick = () => { filterText = ""; render(); };
+      list.appendChild(info);
+    }
+    const shown = sorted.filter((p) => matches(p) && listMatch(p, listFilter));
+    if (!sorted.length) {
+      list.appendChild(el(`<div class="empty"><div class="empty-icon">▦</div><p><strong>Noch keine Bauvorhaben.</strong></p>
+         <p class="muted">Lege mit „+ Neu“ das erste Bauvorhaben an.</p></div>`));
+    } else if (!shown.length) list.appendChild(el(`<p class="muted">Keine Treffer.</p>`));
+    shown.forEach((p) => list.appendChild(projectRow(p, { star: !!rr.doc, meta: bvRowMeta(p, rr),
+      open: () => go({ sparte: "bv", view: "bvlist", selectedProjectId: p.id, selectedDocId: null }) })));
+  };
+  fill();
+}
+
+// Kurzinfo je BV in der Bauvorhaben-Liste: was in den Modulen los ist
+function bvRowMeta(p, rr) {
+  const parts = [];
+  const mon = rr.mon && p.number ? monInfo(p.number) : null;
+  const kon = rr.kon && p.number ? konInfo(p.number) : null;
+  if (mon) parts.push(`<span class="muted">${h(mon.text)}</span>`);
+  if (kon) parts.push(`<span class="muted">${h(kon.text)}</span>`);
+  if (rr.doc) parts.push(docsMeta(p));
+  return parts.join("");
+}
+
+/* =========================================================
+   BauDoc: Startseite = Favoriten (+ Suche in allen BV)
+========================================================= */
+function renderDocHome(app) {
+  const st = S.state;
+  const sorted = st.projects.slice().sort((a, b) => a.number.localeCompare(b.number) || a.title.localeCompare(b.title));
+  const favs = sorted.filter((p) => p.fav);
+  app.appendChild(el(`<div class="page-head"><h1>Meine Bauvorhaben</h1></div>`));
+  const isCode = renderCodeCheck(app);
+  if (isCode && !sorted.some(matches)) return;
+  if (!favs.length && !listFilter.trim() && !filterText.trim()) {
+    const box = el(`<div class="card"><div class="empty"><div class="empty-icon">☆</div><p><strong>Noch keine Favoriten.</strong></p>
+      <p class="muted">Markiere unter „Bauvorhaben“ deine Bauvorhaben mit dem Stern – sie erscheinen dann hier. Favoriten sind auch ohne Netz verfügbar.</p>
+      <p><button class="primary" type="button" id="toBv">Zu den Bauvorhaben</button></p>
+      <p class="muted">Oder ein anderes Bauvorhaben suchen:</p></div></div>`);
+    app.appendChild(box);
+    $("#toBv").onclick = () => go({ sparte: "bv", view: "bvlist", selectedProjectId: null, selectedDocId: null });
+  }
+  listFilterBox(app, "BV-Nr. oder Name – auch andere Bauvorhaben", () => fill());
+  const list = el(`<div class="card list-card"></div>`);
+  const more = el(`<div class="card list-card"></div>`);
+  app.appendChild(list);
+  app.appendChild(more);
+  const fill = () => {
+    list.innerHTML = ""; more.innerHTML = "";
+    if (filterText.trim()) {
+      const info = el(`<div class="muted list-info">Prüfcode: „${h(filterText.trim())}“ <button type="button" class="link-btn" id="clearFilter">Alle zeigen</button></div>`);
+      info.querySelector("#clearFilter").onclick = () => { filterText = ""; render(); };
+      list.appendChild(info);
+    }
+    const q = listFilter.trim();
+    const shown = favs.filter((p) => matches(p) && listMatch(p, q));
+    // andere BV erst ab einer Eingabe (sonst wäre es wieder die ganze Liste)
+    const others = q || filterText.trim() ? sorted.filter((p) => !p.fav && matches(p) && listMatch(p, q)) : [];
+    if (favs.length && !shown.length) list.appendChild(el(`<p class="muted">Keine Treffer in deinen Favoriten.</p>`));
+    shown.forEach((p) => list.appendChild(projectRow(p)));
+    list.hidden = !favs.length && !filterText.trim();
+    more.hidden = !q && !filterText.trim();
+    if (!more.hidden) {
+      more.appendChild(el(`<h3 class="section-title">Weitere Bauvorhaben</h3>`));
+      if (!others.length) more.appendChild(el(`<p class="muted">Keine weiteren Treffer.</p>`));
+      others.slice(0, 50).forEach((p) => more.appendChild(projectRow(p)));
+      if (others.length > 50) more.appendChild(el(`<p class="muted">… und ${others.length - 50} weitere – bitte genauer suchen.</p>`));
+    }
+  };
+  fill();
 }
 
 // "3 Dokumentationen · zuletzt 19.11.2026" – auch für BV, deren Inhalt noch nicht geladen ist
@@ -1073,14 +1159,15 @@ function docsMeta(p) {
   return `<span class="meta-line">${cloud}<span class="muted">${n} ${n === 1 ? "Doku" : "Dokus"}${last ? " · zuletzt " + formatDateDE(last) : ""}</span></span>`;
 }
 
-function projectRow(p) {
-  const meta = docsMeta(p);
+function projectRow(p, opt = {}) {
+  const meta = opt.meta != null ? opt.meta : docsMeta(p);
+  const star = opt.star !== false;
   // Noch nicht hochgeladen: Sanduhr rechts neben dem Pfeil (ändert die Zeilenhöhe nicht)
   const pending = p.dirty && od.isConfigured();
   const pend = pending ? `<span class="p-pend" title="Noch nicht hochgeladen" aria-label="Noch nicht hochgeladen">⏳</span>` : "";
   const row = el(`
     <div class="project-item ${pending ? "has-pend" : ""} ${justAdded === p.id ? "flash" : ""}" data-pid="${h(p.id)}">
-      <button class="fav-btn ${p.fav ? "is-fav" : ""}" type="button" data-a="fav" aria-label="Favorit umschalten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.9 6.2.7-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.2-.7z"/></svg></button>
+      ${star ? `<button class="fav-btn ${p.fav ? "is-fav" : ""}" type="button" data-a="fav" aria-label="Favorit umschalten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.9 6.2.7-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.2-.7z"/></svg></button>` : ""}
       <div class="p-info">
         <div class="p-title"><span class="bv-num">${h(p.number)}</span> ${h(p.client || p.title)}</div>
         ${p.place ? `<div class="p-place">${h(p.place)}</div>` : ""}
@@ -1091,7 +1178,8 @@ function projectRow(p) {
   row.onclick = (e) => {
     const a = e.target.closest("[data-a]");
     if (a) { e.stopPropagation(); toggleFav(p); return; }
-    go({ selectedProjectId: p.id, selectedDocId: null });
+    if (opt.open) opt.open();
+    else go({ sparte: "doc", view: "projects", selectedProjectId: p.id, selectedDocId: null });
   };
   return row;
 }
@@ -1448,7 +1536,7 @@ function renderMap(app) {
         const kon = rr.kon && p.number ? konInfo(p.number) : null;
         return `<div class="mp-row"><div class="mp-name">${p.fav && !arch ? '<span class="star">★</span>' : ""}<span class="bv-num">${h(p.number)}</span> ${h(p.client || p.title)}${arch ? ' <span class="arch-tag">Archiv</span>' : ""}</div>
           ${mon ? `<div class="mp-sub">${h(mon.text)}</div>` : ""}${kon ? `<div class="mp-sub">${h(kon.text)}</div>` : ""}
-          <div class="mp-acts">${rr.doc ? `<button type="button" data-pid="${h(p.id)}" data-arch="${arch ? 1 : ""}">BauDoc</button>` : ""}${monBtn ? `<button type="button" data-monbv="${h(p.number)}" data-montitle="${h(p.title)}">BauMon</button>` : ""}${rr.kon && p.number ? `<button type="button" data-konbv="${h(p.number)}" data-kontitle="${h(p.title)}">BauKon</button>` : ""}</div></div>`;
+          <div class="mp-acts">${arch ? "" : `<button type="button" data-pid="${h(p.id)}" data-bvp="1">BV</button>`}${rr.doc ? `<button type="button" data-pid="${h(p.id)}" data-arch="${arch ? 1 : ""}">BauDoc</button>` : ""}${monBtn ? `<button type="button" data-monbv="${h(p.number)}" data-montitle="${h(p.title)}">BauMon</button>` : ""}${rr.kon && p.number ? `<button type="button" data-konbv="${h(p.number)}" data-kontitle="${h(p.title)}">BauKon</button>` : ""}</div></div>`;
       }).join("")}</div>`);
     }
     map.addLayer(clusters);
@@ -1460,8 +1548,11 @@ function renderMap(app) {
           if (b.dataset.arch) {
             // archiviertes BV: im Archiv zeigen
             const ap = S.state.archivedProjects.find((x) => x.id === b.dataset.pid);
+            go({ sparte: "bv", view: "archive", selectedProjectId: null, selectedDocId: null });
             filterText = ap ? ap.number : "";
-            go({ sparte: "doc", view: "archive", selectedProjectId: null, selectedDocId: null });
+            render();
+          } else if (b.dataset.bvp) {
+            go({ sparte: "bv", view: "bvlist", selectedProjectId: b.dataset.pid, selectedDocId: null });
           } else {
             go({ sparte: "doc", view: "projects", selectedProjectId: b.dataset.pid, selectedDocId: null });
           }
@@ -1535,15 +1626,12 @@ function renderArchive(app) {
 }
 
 /* =========================================================
-   Bauvorhaben – Detail
-   Handy: untereinander · Breiter Bildschirm: Liste links, Bearbeiten rechts
+   Bauvorhaben – Seite (für alle): Stammdaten + was die Module dazu haben
 ========================================================= */
-function renderProjectDetail(app, p, d) {
-  const wrap = el(`<div class="detail ${d ? "has-doc" : ""}"><div class="detail-main"></div><div class="detail-side"></div></div>`);
-  app.appendChild(wrap);
-  const main = $(".detail-main", wrap);
-  const side = $(".detail-side", wrap);
-
+function renderBvDetail(app, p) {
+  const rr = currentRights() || {};
+  const main = el(`<div class="bv-page"></div>`);
+  app.appendChild(main);
   const head = el(`
     <div class="card">
       <div class="row">
@@ -1553,7 +1641,7 @@ function renderProjectDetail(app, p, d) {
           <input id="projNum" class="bv-num big" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" value="${h(p.number)}" aria-label="BV-Nummer" enterkeyhint="done" />
           <svg class="ico ico-sm edit-hint" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4.5l3 3L8 17l-4 1 1-4z"/></svg>
         </label>
-        <button class="fav-btn ${p.fav ? "is-fav" : ""}" id="favD" type="button" aria-label="Favorit umschalten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.9 6.2.7-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.2-.7z"/></svg></button>
+        ${rr.doc ? `<button class="fav-btn ${p.fav ? "is-fav" : ""}" id="favD" type="button" aria-label="Favorit umschalten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.9 6.2.7-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.2-.7z"/></svg></button>` : ""}
       </div>
       <div class="bv-fields">
         <div>
@@ -1571,15 +1659,14 @@ function renderProjectDetail(app, p, d) {
       </div>
       <div class="row wrap actions">
         <button class="secondary" id="archP" type="button">Archivieren</button>
-        <button class="primary" id="newD" type="button"><span class="long">+ Neue Dokumentation</span><span class="short">+ Neue Doku</span></button>
       </div>
     </div>`);
   main.appendChild(head);
 
   $("#back").onclick = () => go({ selectedProjectId: null, selectedDocId: null });
-  $("#favD").onclick = () => toggleFav(p);
+  if ($("#favD")) $("#favD").onclick = () => toggleFav(p);
   $("#archP").onclick = () => {
-    const noPdf = (p.docs || []).filter((d) => { const last = (d.pdfCodes || []).slice(-1)[0]; return !last || last.code !== contentCode(p, d); });
+    const noPdf = (rr.doc ? p.docs || [] : []).filter((d) => { const last = (d.pdfCodes || []).slice(-1)[0]; return !last || last.code !== contentCode(p, d); });
     const warnPdf = noPdf.length
       ? `\n\nAchtung: ${noPdf.length} Dokumentation(en) ohne aktuelles PDF:\n${noPdf.slice(0, 8).map((d) => "– " + (d.title || "Dokumentation")).join("\n")}${noPdf.length > 8 ? "\n– …" : ""}\nBitte vorher das PDF erstellen, wenn der Ordner auf den Server soll.`
       : "";
@@ -1644,6 +1731,56 @@ function renderProjectDetail(app, p, d) {
     showPlaceGeo(cur);
   });
   showPlaceGeo(p);
+
+  const mods = [];
+  if (rr.doc) mods.push({ id: "doc", name: "BauDoc", icon: "sparte-baudoc.svg", info: docsMeta(p), btn: "Dokus öffnen" });
+  if (rr.mon) { const m = p.number ? monInfo(p.number) : null; mods.push({ id: "mon", name: "BauMon", icon: "sparte-baumon.svg", info: `<span class="muted">${h(m ? m.text : "Keine Montage geplant")}</span>`, btn: "In BauMon" }); }
+  if (rr.kon) { const k = p.number ? konInfo(p.number) : null; mods.push({ id: "kon", name: "BauKon", icon: "sparte-baukon.svg", info: `<span class="muted">${h(k ? k.text : "Keine Konstruktion geplant")}</span>`, btn: "In BauKon" }); }
+  if (mods.length) {
+    const card = el(`<div class="card list-card bv-mods"><h3 class="section-title">Module</h3>${mods.map((m) => `
+      <div class="bv-mod" data-mod="${m.id}">
+        <img class="bv-mod-ico" src="${m.icon}" alt="" />
+        <div class="grow"><div class="p-title">${m.name}</div><div class="p-meta">${m.info}</div></div>
+        <button class="secondary small" type="button">${m.btn}</button>
+      </div>`).join("")}</div>`);
+    $$(".bv-mod", card).forEach((r) => {
+      r.onclick = () => {
+        const id = r.dataset.mod;
+        if (id === "doc") go({ sparte: "doc", view: "projects", selectedProjectId: p.id, selectedDocId: null });
+        else if (id === "mon") openBVinMon(p.number, p.title);
+        else openBVinKon(p.number, p.title);
+      };
+    });
+    main.appendChild(card);
+  }
+}
+
+/* =========================================================
+   Bauvorhaben – Detail
+   Handy: untereinander · Breiter Bildschirm: Liste links, Bearbeiten rechts
+========================================================= */
+function renderProjectDetail(app, p, d) {
+  const wrap = el(`<div class="detail ${d ? "has-doc" : ""}"><div class="detail-main"></div><div class="detail-side"></div></div>`);
+  app.appendChild(wrap);
+  const main = $(".detail-main", wrap);
+  const side = $(".detail-side", wrap);
+
+  const head = el(`
+    <div class="card doc-bvhead">
+      <div class="row">
+        <button id="back" class="icon-btn" type="button" aria-label="Zurück"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="grow doc-bvtitle"><div><span class="bv-num big">${h(p.number)}</span> <span class="doc-bvname">${h(p.client || p.title)}</span></div>${p.place ? `<div class="p-place">${h(p.place)}</div>` : ""}</div>
+        <button class="fav-btn ${p.fav ? "is-fav" : ""}" id="favD" type="button" aria-label="Favorit umschalten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.9 6.2.7-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.2-.7z"/></svg></button>
+      </div>
+      <div class="row wrap actions">
+        <button class="secondary" id="bvData" type="button">BV-Daten</button>
+        <button class="primary" id="newD" type="button"><span class="long">+ Neue Dokumentation</span><span class="short">+ Neue Doku</span></button>
+      </div>
+    </div>`);
+  main.appendChild(head);
+  $("#back").onclick = () => go({ selectedProjectId: null, selectedDocId: null });
+  $("#favD").onclick = () => toggleFav(p);
+  $("#bvData").onclick = () => go({ sparte: "bv", view: "bvlist", selectedProjectId: p.id, selectedDocId: null });
 
   // Inhalt liegt nur online
   if (p.docs === null) {

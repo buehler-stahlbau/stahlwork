@@ -37,6 +37,11 @@ BauDoc/
       Anlagen/                       PDF-Anlagen zu Einträgen („<Kennung> <Name>.pdf“)
 ```
 
+- **Bauvorhaben** (Menü ganz oben, für alle Nutzer): Reiter Liste, Karte, Archiv.
+  Klick auf ein BV öffnet die BV-Seite (Nummer, Bauherr, Ort, Stern, Archivieren)
+  mit je einer Zeile pro Modul (BauDoc/BauMon/BauKon – nur mit dem jeweiligen Recht).
+- **BauDoc** zeigt nur die eigenen Favoriten; über das Suchfeld sind auch andere
+  BV erreichbar („Weitere Bauvorhaben“).
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
   komplett auf dem Gerät gehalten, inkl. Fotos.
 - **Andere Bauvorhaben** erscheinen nur in der Liste. Der Inhalt wird beim Öffnen

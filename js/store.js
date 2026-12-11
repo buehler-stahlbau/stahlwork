@@ -31,7 +31,7 @@ function defaultState() {
     remote: { rootId: null, pendingFolderDeletes: [] },
     prefs: { favUpdatedAt: 0, rev: 0, dirty: false }, // Favoriten je Nutzer
     accountId: null,
-    sparte: "doc", // "doc" = BauDoc, "mon" = BauMon, "kon" = BauKon
+    sparte: "doc", // "bv" = Bauvorhaben (Liste, Karte, Archiv), "doc" = BauDoc, "mon" = BauMon, "kon" = BauKon
     rights: null,      // eigene Rechte in der gemeinsamen Ablage { doc, mon, admin }
     rightsData: null,  // Rechte-Datei (für Verwalter)
     rightsDirty: false,
@@ -136,7 +136,7 @@ export async function load() {
     S.state = Object.assign(def, saved);
     S.state.remote = Object.assign(defaultState().remote, saved.remote || {});
     S.state.prefs = Object.assign(defaultState().prefs, saved.prefs || {});
-    if (!["doc", "mon", "kon"].includes(S.state.sparte)) S.state.sparte = "doc";
+    if (!["bv", "doc", "mon", "kon"].includes(S.state.sparte)) S.state.sparte = "doc";
     for (const k of ["codeIndex", "codeIndexPending"]) {
       if (!S.state[k] || typeof S.state[k] !== "object" || Array.isArray(S.state[k])) S.state[k] = {};
     }
@@ -144,7 +144,12 @@ export async function load() {
     const MON_VIEWS = ["mon", "monplan", "monbuehnen", "monpersonal"];
     if (S.state.view === "monstamm") { S.state.sparte = "mon"; S.state.view = S.state.monStamm === "vermieter" ? "monbuehnen" : "monpersonal"; } // früher: Stammdaten in den Einstellungen
     const KON_VIEWS = ["konplan", "kon", "konpersonal"];
-    if (!["projects", "favorites", "map", "archive", "settings", ...MON_VIEWS, ...KON_VIEWS].includes(S.state.view)) S.state.view = "projects";
+    if (!["projects", "favorites", "bvlist", "map", "archive", "settings", ...MON_VIEWS, ...KON_VIEWS].includes(S.state.view)) S.state.view = "projects";
+    // seit 3.33: Karte und Archiv gehören zum Bereich „Bauvorhaben“; BauDoc zeigt nur noch die Favoriten
+    if (["map", "archive", "bvlist"].includes(S.state.view)) S.state.sparte = "bv";
+    if (S.state.view === "favorites") { S.state.sparte = "doc"; S.state.view = "projects"; }
+    if (S.state.sparte === "bv" && !["bvlist", "map", "archive", "settings"].includes(S.state.view)) S.state.view = "bvlist";
+    if (S.state.sparte === "doc" && !["projects", "settings"].includes(S.state.view)) S.state.view = "projects";
     if (S.state.sparte === "doc" && [...MON_VIEWS, ...KON_VIEWS].includes(S.state.view)) S.state.view = "projects";
     if (S.state.sparte === "kon" && !KON_VIEWS.includes(S.state.view) && !["settings", "map"].includes(S.state.view)) S.state.view = "konplan";
     if (S.state.sparte === "mon" && KON_VIEWS.includes(S.state.view)) S.state.view = "monplan";
