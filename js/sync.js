@@ -27,7 +27,7 @@ import * as od from "./onedrive.js";
 import * as db from "./db.js";
 import { CONFIG } from "./config.js";
 import {
-  S, saveNow, allProjects, findByNumber, isActive, moveLocal, uniqueProjectId, setTitleParts,
+  S, saveNow, allProjects, findByNumber, isActive, moveLocal, uniqueProjectId, setTitleParts, bvSnap,
   removeProjectLocal, normalizeProject, imagesOfDoc, imagesOfProject, anlagenOfDoc, origsOfDoc, filesOfDoc, filesOfProject,
 } from "./store.js";
 import { sanitizeName, projectLabel, sleep, isoDay } from "./util.js";
@@ -339,6 +339,7 @@ async function syncAll(full) {
     firstError = await syncBauDoc(full, !!rights.doc);
     // Grunddaten aller BV zusätzlich in <App-Ordner>/_BV/bauvorhaben.json (Grundlage für alle Module)
     try { await syncBvIndex(full); } catch (e) { if (e && e.authRequired) throw e; console.warn("_BV", e); if (!firstError) firstError = e; }
+    if (bvFollowUp) { bvFollowUp = false; schedule(1000); }
   }
   // geänderte BV-Bezeichnung (BauDoc) in BauMon und BauKon übernehmen – vor deren Abgleich, damit es gleich mit hochgeht
   try { syncBvNames(rights); } catch (e) { console.warn("BV-Bezeichnung", e); }
@@ -428,6 +429,7 @@ async function syncBauDoc(full, withContent = true) {
    Stand) – so gehen Änderungen anderer Geräte nicht verloren. Einträge ohne BV-Ordner werden entfernt. */
 const BV_FILE = "bauvorhaben.json";
 let bvListOk = false; // BV-Liste in dieser Sitzung vollständig aus OneDrive gelesen
+let bvFollowUp = false; // angepasste Bezeichnung muss noch in Ordnername/Datendatei
 function bvRecord(p) {
   return {
     number: p.number, client: p.client || "", place: p.place || "",
@@ -461,7 +463,6 @@ async function syncBvIndex(full) {
     const data = remote && remote.data && typeof remote.data === "object" ? remote.data : {};
     const bv = data.bv && typeof data.bv === "object" && !Array.isArray(data.bv) ? { ...data.bv } : {};
     let write = !remote;
-    let localTouched = false;
     const nb = {}; // neuer gemeinsamer Stand – erst nach erfolgreichem Schreiben übernehmen
     const ids = new Set();
     for (const p of local) {
@@ -470,21 +471,33 @@ async function syncBvIndex(full) {
       const L = bvRecord(p);
       const R = cleanBvRecord(bv[fid]);
       const B = base[fid] || null;
-      if (!R) { bv[fid] = { ...L, updatedAt: Date.now() }; nb[fid] = pick(L); write = true; continue; }
-      // je Feld: lokal geändert -> lokal, sonst OneDrive
+      if (!R) { const e0 = (st.bvEdits || {})[p.id]; bv[fid] = { ...L, changedAt: (e0 && e0.at) || Date.now(), updatedAt: Date.now() }; nb[fid] = pick(L); write = true; continue; }
+      // Bauherr, Ort und Kartenposition: haben beide Seiten seit dem letzten gemeinsamen Stand geändert,
+      // gilt die neueste Angabe (Zeitpunkt der Änderung); sonst die geänderte Seite
       const next = { ...R };
-      // Bauherr und Ort gehören zusammen (Bezeichnung des BV)
-      const lName = [L.client, L.place], rName = [R.client, R.place], bName = B ? [B.client, B.place] : null;
-      const nameLocal = bName ? !sameJ(lName, bName) : !!p.dirty || !R.client;
-      if (nameLocal) { next.client = L.client; next.place = L.place; }
-      else if (!sameJ(lName, rName) && R.client) { setTitleParts(p, R.client, R.place); localTouched = true; }
-      const geoLocal = B ? !sameJ(L.geo, B.geo) : !!L.geo;
-      if (geoLocal && L.geo) next.geo = L.geo;
-      else if (geoLocal && !L.geo && next.place !== R.place) next.geo = null; // Ort geändert, noch ohne Position
-      else if (R.geo && R.geo.place === p.place && !sameJ(L.geo, R.geo)) { p.geo = R.geo; st.mapDirty = true; localTouched = true; }
+      const info = (x) => x ? [x.client, x.place, x.geo] : null;
+      const edit = (st.bvEdits || {})[p.id];
+      const lAt = edit && edit.snap === bvSnap(p) ? edit.at : 0; // 0 = Änderung kam von außen (z. B. Ordner umbenannt)
+      const rAt = Number(R.changedAt) || 0;
+      const lChanged = B ? !sameJ(info(L), info(B)) : !!p.dirty || !R.client;
+      const rChanged = B ? !sameJ(info(R), info(B)) : !lChanged;
+      const takeLocal = lChanged && (!rChanged || lAt >= rAt);
+      if (sameJ(info(L), info(R))) { /* gleich */ }
+      else if (takeLocal) {
+        next.client = L.client; next.place = L.place; next.geo = L.geo || (L.place === R.place ? R.geo : null);
+        next.changedAt = lAt || Date.now();
+      } else if (R.client) {
+        if (L.client !== R.client || L.place !== R.place) {
+          setTitleParts(p, R.client, R.place);
+          // Ordnername/Datendatei hier ggf. noch mit der älteren Angabe -> beim nächsten Abgleich nachziehen
+          if (folderNameFor(p) !== p.remote.baseName) { p.dirty = true; p.rev = (p.rev || 0) + 1; bvFollowUp = true; }
+        }
+        if (R.geo && R.geo.place === p.place) { if (!sameJ(L.geo, R.geo)) { p.geo = R.geo; st.mapDirty = true; } }
+        if (edit) edit.snap = bvSnap(p); // übernommener Stand ist keine eigene Änderung
+      }
       // Nummer und Status folgen dem BV-Ordner (Übergang: ältere Versionen kennen nur die Ordner)
       next.number = L.number; next.status = L.status;
-      if (!sameJ(pick(next), pick(R))) { next.updatedAt = Date.now(); bv[fid] = next; write = true; }
+      if (!sameJ(pickAt(next), pickAt(R))) { next.updatedAt = Date.now(); bv[fid] = next; write = true; }
       nb[fid] = pick(next);
     }
     // Einträge ohne BV-Ordner (gelöscht/ausgelagert) entfernen – nur mit vollständiger BV-Liste
@@ -507,6 +520,8 @@ async function syncBvIndex(full) {
 }
 // nur die abgeglichenen Felder (ohne updatedAt und unbekannte Felder)
 function pick(r) { return r ? { number: r.number, client: r.client, place: r.place, geo: r.geo || null, status: r.status } : null; }
+// geänderte Felder inkl. Zeitpunkt (für den Vergleich, ob geschrieben werden muss)
+const pickAt = (r) => ({ ...pick(r), changedAt: r.changedAt || 0 });
 
 /* Kartenpositionen aller BV in einer kleinen Datei, damit auch nicht geladene
    BV auf der Karte erscheinen */

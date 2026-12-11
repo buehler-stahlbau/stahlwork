@@ -214,7 +214,13 @@ export function saveSoon() {
 export function hasPendingSave() { return saveTimer !== null; }
 
 /* ---------- Änderungen markieren ---------- */
+// Zeitpunkt der letzten eigenen Änderung an Bauherr/Ort/Kartenposition je BV (für „neueste Angabe gewinnt“)
+export function bvSnap(p) { const g = p.geo; return JSON.stringify([p.client || "", p.place || "", g ? [g.lat, g.lon, g.place] : null]); }
 export function touchProject(p) {
+  const st = S.state;
+  if (!st.bvEdits || typeof st.bvEdits !== "object") st.bvEdits = {};
+  const e = st.bvEdits[p.id], snap = bvSnap(p);
+  if (!e || e.snap !== snap) st.bvEdits[p.id] = { at: Date.now(), snap };
   p.updatedAt = Date.now();
   p.rev = (p.rev || 0) + 1;
   p.dirty = true;

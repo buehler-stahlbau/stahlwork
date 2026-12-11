@@ -46,7 +46,7 @@ BauDoc/
   BV erreichbar („Weitere Bauvorhaben“).
 - **_BV/bauvorhaben.json** (seit 3.34): Grundlage für alle Module, Schlüssel = ID des BV-Ordners
   in BauDoc. Übergang: Welche BV es gibt, bestimmen weiter die BV-Ordner in BauDoc (ältere
-  App-Versionen kennen nur diese); Bauherr/Ort/Position werden je Feld abgeglichen. Findet die App
+  App-Versionen kennen nur diese); bei Bauherr/Ort/Position gilt die neueste Angabe. Findet die App
   in BauDoc plötzlich keinen BV-Ordner mehr, bricht sie den Abgleich ab, statt BV zu entfernen.
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
   komplett auf dem Gerät gehalten, inkl. Fotos.
