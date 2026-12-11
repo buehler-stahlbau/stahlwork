@@ -155,6 +155,7 @@ export async function load() {
     if (S.state.sparte === "mon" && KON_VIEWS.includes(S.state.view)) S.state.view = "monplan";
     if (S.state.sparte === "mon" && !MON_VIEWS.includes(S.state.view) && !["settings", "map"].includes(S.state.view)) S.state.view = "monplan";
     allProjects().forEach(normalizeProject);
+    allOwnProjects().forEach((p) => { normalizeProject(p); p.own = true; p.id = OWN_ID; p.number = ""; });
     if (migrated) await saveNow();
   }
   // ohne Gerätespeicher gestartet: Sicherung sofort anlegen (übersteht Neustart/Anmeldung)
@@ -274,12 +275,34 @@ export function allProjects() {
   return [...S.state.projects, ...S.state.archivedProjects];
 }
 export function findProject(id) {
+  if (id === OWN_ID) return ownProject();
   return S.state.projects.find((p) => p.id === id) || null;
+}
+/* Eigene Dokus (je Nutzer, ohne BV): technisch ein BV ohne Nummer. Je Konto getrennt gehalten,
+   damit bei Kontowechsel auf einem Gerät nie Dokus eines anderen Nutzers gezeigt oder hochgeladen werden.
+   Nicht in allProjects() – erscheint also nicht in BV-Liste, Karte, Archiv, _BV, Favoriten. */
+export const OWN_ID = "_eigene";
+export function ownProject(create = false) {
+  const st = S.state;
+  if (!st.accountId) return null;
+  if (!st.own || typeof st.own !== "object" || Array.isArray(st.own)) st.own = {};
+  let p = st.own[st.accountId];
+  if (!p && create) {
+    p = st.own[st.accountId] = { id: OWN_ID, own: true, number: "", title: "Eigene Dokus", client: "", place: "", fav: true,
+      docs: null, deletedDocs: [], pendingDeletes: [], moveTo: null, remote: {}, updatedAt: 0, rev: 0, dirty: false };
+  }
+  return p || null;
+}
+// alle eigenen Dokus auf dem Gerät (aller Konten) – nur für das Aufräumen lokaler Dateien
+export function allOwnProjects() {
+  const o = S.state.own;
+  return o && typeof o === "object" ? Object.values(o).filter((p) => p && typeof p === "object") : [];
 }
 export function findByNumber(num) {
   return allProjects().find((p) => p.number === num) || null;
 }
 export function isActive(p) {
+  if (p && p.own) return true;
   return S.state.projects.includes(p);
 }
 export function moveLocal(p, loc) {

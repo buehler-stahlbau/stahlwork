@@ -32,6 +32,7 @@ BauDoc/
     bv-<Ordner-ID>.json              Texte + Struktur je BV
     nutzer/<anmeldename>.json        Favoriten je Nutzer
   _Archiv/                           archivierte Bauvorhaben
+  _Eigene/<Anmeldename>/             eigene Dokus je Nutzer (ohne BV)
   12345 Müller GmbH, Altensteig/
     2026-11-18 Rohbau EG/
       12345 2026-11-18 Rohbau EG.pdf
@@ -54,6 +55,10 @@ BauDoc/
 - **Lange nicht abgeglichene Geräte** (über 150 Tage, Löschvermerke halten 180 Tage): Einträge in
   BauMon/BauKon, die nur noch auf dem Gerät liegen und dort nicht geändert wurden, werden verworfen
   statt wieder hochgeladen (sonst kämen gelöschte/archivierte Einträge zurück).
+- **Eigene Dokus** (BauDoc, jeder mit BauDoc-Recht): Dokus ohne BV, technisch ein BV ohne Nummer.
+  Ordner `BauDoc/_Eigene/<Anmeldename>/` (erst bei der ersten eigenen Doku angelegt), Datendatei wie
+  bei BV in `_daten`. Die App zeigt und findet nur die eigenen (in OneDrive sieht sie, wer Zugriff
+  auf die Ablage hat). Nicht in BV-Liste, Karte, Archiv, `_BV`. Auf dem Gerät je Konto getrennt.
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
   komplett auf dem Gerät gehalten, inkl. Fotos.
 - **Andere Bauvorhaben** erscheinen nur in der Liste. Der Inhalt wird beim Öffnen

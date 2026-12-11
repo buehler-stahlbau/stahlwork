@@ -13,7 +13,7 @@ import {
   touchEntry, touchMeta, touchAttendee, deleteEntry, deleteAttendee,
   newProtocol, CONTRACTOR_COMPANY, renumberProject,
   pdfEntries, extraEntries, extraImagesOfDoc, newExtraEntry,
-  anlagenOfDoc, anlageNumbers, filesOfProject, origsOfDoc,
+  anlagenOfDoc, anlageNumbers, filesOfProject, origsOfDoc, ownProject, allOwnProjects, OWN_ID,
 } from "./store.js";
 import { loadPdfJs, inspectPdf, isPdfFile } from "./anlage.js";
 import { captureSignature } from "./signature.js";
@@ -624,7 +624,7 @@ function renderInner() {
     const p = st.selectedProjectId ? findProject(st.selectedProjectId) : null;
     if (st.view === "map") renderMap(app);
     else if (st.view === "archive") renderArchive(app);
-    else { renderBvList(app); if (p) renderBvDetail(app, p); } // BV als Fenster über der Liste
+    else { renderBvList(app); if (p && !p.own) renderBvDetail(app, p); } // BV als Fenster über der Liste
   }
   else if (st.sparte === "mon") {
     if (st.view === "monplan") renderMonPlan(app);
@@ -639,7 +639,7 @@ function renderInner() {
   }
   else {
     const { p, d } = ctx();
-    if (p) { renderProjectDetail(app, p, d); if (st.bvPop) renderBvDetail(app, p); } // „BV-Daten“: Fenster über den Dokus
+    if (p) { renderProjectDetail(app, p, d); if (st.bvPop && !p.own) renderBvDetail(app, p); } // „BV-Daten“: Fenster über den Dokus
     else renderDocHome(app);
   }
   hydrateThumbs(app);
@@ -782,6 +782,11 @@ function buildSearch(q) {
   const docs = [];
   for (const p of st.projects) for (const d of p.docs || []) if (hit(`${d.title} ${pText(p)}`) && !hit(pText(p))) docs.push({ p, d });
   docs.sort((a, b) => (b.d.date || "").localeCompare(a.d.date || ""));
+  const ownP = rr.doc ? ownProject() : null;
+  if (ownP) {
+    const od2 = (ownP.docs || []).filter((d) => hit(`${d.title} Eigene Dokus`)).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    if (od2.length) groups.push({ title: "Eigene Dokus", items: od2.map((d) => ({ label: d.title, sub: `Eigene Dokus · ${formatDateDE(d.date)}`, act: () => go({ sparte: "doc", view: "projects", selectedProjectId: OWN_ID, selectedDocId: d.id }) })) });
+  }
   if (rr.doc) groups.push({ title: "Dokumentationen", items: docs.map(({ p, d }) => ({ label: d.title, sub: `${pLabel(p)} · ${formatDateDE(d.date)}`, act: () => go({ sparte: "doc", view: "projects", selectedProjectId: p.id, selectedDocId: d.id }) })) });
   groups.push({ title: "Bauvorhaben im Archiv", items: sorted(st.archivedProjects.filter((p) => hit(pText(p)))).map((p) => ({ label: pLabel(p), sub: pSub(p), tag: "Archiv", act: () => { go({ sparte: "bv", view: "archive", selectedProjectId: null, selectedDocId: null }); filterText = p.number; render(); } })) });
   if (rr.mon) for (const g of searchMon(words)) groups.push({ title: g.title, items: g.items.map((x) => ({ ...x, act: () => openSearchHit(x.kind, x.id) })) });
@@ -891,7 +896,8 @@ function checkCode(code) {
     if (x.cur === code) current.push(x);
     else if ((x.pdf || []).some((v) => v.code === code)) older.push(x);
   };
-  for (const p of allProjects()) {
+  const ownP = ownProject();
+  for (const p of ownP ? [...allProjects(), ownP] : allProjects()) {
     const fid = p.remote && p.remote.folderId;
     if (!p.docs) { if (!(fid && st.codeIndex[fid])) notLoaded++; continue; }
     if (fid) seen.add(fid);
@@ -1148,6 +1154,24 @@ function renderDocHome(app) {
     }
   };
   fill();
+  // eigene Dokus ohne BV (nur für den angemeldeten Nutzer)
+  const own = ownProject(true);
+  if (own) {
+    const card = el(`<div class="card list-card own-card"><h3 class="section-title">Eigene Dokus</h3></div>`);
+    const known = (Array.isArray(own.docs) && own.docs.length) || (own.summary && own.summary.docs);
+    const row = el(`
+      <div class="project-item own-item" data-own="1">
+        <span class="own-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12" r="2.2"/><path d="M8.5 17c.6-1.7 2-2.6 3.5-2.6s2.9.9 3.5 2.6"/></svg></span>
+        <div class="p-info">
+          <div class="p-title">Eigene Dokus</div>
+          <div class="p-meta">${known ? docsMeta(own) : `<span class="muted">Dokus ohne Bauvorhaben – nur in deiner App sichtbar</span>`}</div>
+        </div>
+        <span class="chevron" aria-hidden="true">›</span>
+      </div>`);
+    row.onclick = () => go({ sparte: "doc", view: "projects", selectedProjectId: OWN_ID, selectedDocId: null });
+    card.appendChild(row);
+    app.appendChild(card);
+  }
 }
 
 // "3 Dokumentationen · zuletzt 19.11.2026" – auch für BV, deren Inhalt noch nicht geladen ist
@@ -1790,18 +1814,22 @@ function renderProjectDetail(app, p, d) {
     <div class="card doc-bvhead">
       <div class="row">
         <button id="back" class="icon-btn" type="button" aria-label="Zurück"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <div class="grow doc-bvtitle"><div><span class="bv-num big">${h(p.number)}</span> <span class="doc-bvname">${h(p.client || p.title)}</span></div>${p.place ? `<div class="p-place">${h(p.place)}</div>` : ""}</div>
-        <button class="fav-btn ${p.fav ? "is-fav" : ""}" id="favD" type="button" aria-label="Favorit umschalten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.9 6.2.7-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.2-.7z"/></svg></button>
+        ${p.own
+          ? `<div class="grow doc-bvtitle"><div><span class="doc-bvname">Eigene Dokus</span></div><div class="p-place">ohne Bauvorhaben – nur in deiner App sichtbar</div></div>`
+          : `<div class="grow doc-bvtitle"><div><span class="bv-num big">${h(p.number)}</span> <span class="doc-bvname">${h(p.client || p.title)}</span></div>${p.place ? `<div class="p-place">${h(p.place)}</div>` : ""}</div>
+        <button class="fav-btn ${p.fav ? "is-fav" : ""}" id="favD" type="button" aria-label="Favorit umschalten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.9 6.2.7-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.2-.7z"/></svg></button>`}
       </div>
       <div class="row wrap actions">
-        <button class="secondary" id="bvData" type="button">BV-Daten</button>
+        ${p.own ? "" : `<button class="secondary" id="bvData" type="button">BV-Daten</button>`}
         <button class="primary" id="newD" type="button"><span class="long">+ Neue Dokumentation</span><span class="short">+ Neue Doku</span></button>
       </div>
     </div>`);
   main.appendChild(head);
   $("#back").onclick = () => go({ selectedProjectId: null, selectedDocId: null });
-  $("#favD").onclick = () => toggleFav(p);
-  $("#bvData").onclick = () => go({ bvPop: true }, { scroll: false });
+  if (!p.own) {
+    $("#favD").onclick = () => toggleFav(p);
+    $("#bvData").onclick = () => go({ bvPop: true }, { scroll: false });
+  }
 
   // Inhalt liegt nur online
   if (p.docs === null) {
@@ -2675,7 +2703,7 @@ async function exportImages(pid, did) {
     used.set(base, n);
     return `${base}${n > 1 ? ` (${n})` : ""}.jpg`;
   };
-  const zipName = sanitizeName(`${ymd(docDay)} ${p.number} ${d.title || "Dokumentation"}`.trim()) + ".zip";
+  const zipName = sanitizeName([ymd(docDay), p.number, d.title || "Dokumentation"].filter(Boolean).join(" ")) + ".zip";
   const files = [];
   let missing = 0;
   let zip;
@@ -3112,7 +3140,7 @@ function renderSettings(app) {
 async function cleanupOrphanImages() {
   try {
     const used = new Set();
-    for (const p of allProjects()) for (const img of filesOfProject(p)) used.add(img.id);
+    for (const p of [...allProjects(), ...allOwnProjects()]) for (const img of filesOfProject(p)) used.add(img.id);
     for (const ids of Object.values(draftImgs)) ids.forEach((id) => used.add(id));
     for (const a of Object.values(draftAnl)) { if (a && a.id) used.add(a.id); if (a && a.mkf && a.mkf.id) used.add(a.mkf.id); }
     for (const m of Object.values(draftMk)) if (m && m.orig && m.orig.id) used.add(m.orig.id);

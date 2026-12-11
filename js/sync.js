@@ -27,7 +27,7 @@ import * as od from "./onedrive.js";
 import * as db from "./db.js";
 import { CONFIG } from "./config.js";
 import {
-  S, saveNow, allProjects, findByNumber, isActive, moveLocal, uniqueProjectId, setTitleParts, bvSnap,
+  S, saveNow, allProjects, ownProject, findByNumber, isActive, moveLocal, uniqueProjectId, setTitleParts, bvSnap,
   removeProjectLocal, normalizeProject, imagesOfDoc, imagesOfProject, anlagenOfDoc, origsOfDoc, filesOfDoc, filesOfProject,
 } from "./store.js";
 import { sanitizeName, projectLabel, sleep, isoDay } from "./util.js";
@@ -99,7 +99,8 @@ export async function pendingNow() {
 }
 function countPending() {
   let n = outboxCount + (S.state.remote.pendingFolderDeletes || []).length + (S.state.prefs.dirty ? 1 : 0) + (S.state.mon && (S.state.mon.dirty || (S.state.mon.archDirty || []).length) ? 1 : 0) + (S.state.kon && (S.state.kon.dirty || (S.state.kon.archDirty || []).length) ? 1 : 0) + (S.state.rightsDirty ? 1 : 0);
-  for (const p of allProjects()) {
+  const own = ownProject();
+  for (const p of own ? [...allProjects(), own] : allProjects()) {
     if (p.dirty || p.moveTo) n++;
     n += (p.pendingDeletes || []).length;
     n += filesOfProject(p).filter((i) => !i.rid && !i.missing).length;
@@ -412,6 +413,25 @@ async function syncBauDoc(full, withContent = true) {
       if (!firstError) firstError = e;
     }
   }
+  // eigene Dokus (nur mit BauDoc-Recht; je Nutzer eigener Ordner unter _Eigene)
+  const own = withContent ? ownProject(true) : null;
+  if (own && !own.remote.folderId && !(own.docs || []).length && !own.dirty) {
+    // noch nichts angelegt: Ordner nur nachsehen (auf anderem Gerät angelegt?), nicht für jeden Nutzer anlegen
+    try {
+      const par = await od.getChild(root.id, CONFIG.ownFolder || "_Eigene");
+      const f = par && par.folder ? await od.getChild(par.id, ownFolderName()) : null;
+      if (!f) own.docs = own.docs || [];
+    } catch (e) { if (e && e.authRequired) throw e; console.warn("Eigene Dokus", e); }
+  }
+  if (own && (own.remote.folderId || own.dirty || (own.docs || []).length || own.docs === null) && (full || own.dirty || own.docs === null || own.pendingDeletes.length || hasUnuploaded(own) || outbox.some((o) => o.projectId === own.id) || own.id === sel)) {
+    try {
+      await syncProject(own, root, dataDir, outbox);
+    } catch (e) {
+      if (e && e.authRequired) throw e;
+      console.warn("Eigene Dokus", e);
+      if (!firstError) firstError = e;
+    }
+  }
   if (full || S.state.mapDirty || (S.state.mapRemove || []).length) await syncMapIndex(dataDir);
   if (withContent && (full || Object.keys(S.state.codeIndexPending || {}).length)) await syncCodeIndex(dataDir);
   return firstError;
@@ -645,7 +665,28 @@ async function ensureArchive(root) {
 }
 
 function folderNameFor(p) {
+  if (p.own) return ownFolderName();
   return sanitizeName(projectLabel(p));
+}
+function ownFolderName() {
+  const a = od.getAccount();
+  return sanitizeName(String((a && a.username) || "Unbekannt").toLowerCase());
+}
+// Ordner der eigenen Dokus: <BauDoc>/_Eigene/<Anmeldename>; liegt er nicht (mehr) unter der gemerkten ID,
+// wird neu zugeordnet (Dokus/Fotos werden dann wieder hochgeladen – wie bei einem gelöschten BV-Ordner)
+async function ensureOwnFolder(p, root) {
+  const parent = await od.ensureFolder(root.id, CONFIG.ownFolder || "_Eigene");
+  const f = await od.ensureFolder(parent.id, ownFolderName());
+  if (p.remote.folderId === f.id) return;
+  if (p.remote.folderId) {
+    for (const d of p.docs || []) {
+      d.remote = {};
+      for (const img of filesOfDoc(d)) delete img.rid;
+    }
+    p.pendingDeletes = [];
+    p.dirty = true;
+  }
+  p.remote = { folderId: f.id, baseName: f.name, etag: null };
 }
 
 /* Liste aller Bauvorhaben aus OneDrive (nur Ordnernamen) */
@@ -787,6 +828,7 @@ async function forgetMovedArchive(p, dataDir) {
 
 async function syncProject(p, root, dataDir, outbox) {
   // 1) Projektordner
+  if (p.own) await ensureOwnFolder(p, root);
   if (!p.remote.folderId) {
     const parent = isActive(p) ? root : await ensureArchive(root);
     const existing = (await od.listChildren(parent.id)).find((k) => {
@@ -842,7 +884,7 @@ async function syncProject(p, root, dataDir, outbox) {
 
     // 4) Ordnername an Bezeichnung anpassen
     const want = folderNameFor(p);
-    if (want !== p.remote.baseName) {
+    if (!p.own && want !== p.remote.baseName) {
       await od.renameItem(p.remote.folderId, want);
       p.remote.baseName = want;
     }
@@ -900,13 +942,13 @@ async function syncProject(p, root, dataDir, outbox) {
     }
     if (p.rev === rev) p.dirty = false;
     const sum = projectSummary(p);
-    if (sum && JSON.stringify(sum) !== JSON.stringify(p.summary || null)) { p.summary = sum; S.state.mapDirty = true; }
+    if (sum && JSON.stringify(sum) !== JSON.stringify(p.summary || null)) { p.summary = sum; if (!p.own) S.state.mapDirty = true; }
 
     // 9) Speicher auf dem Gerät
     await applyCachePolicy(p);
     return;
   }
-  throw new Error(`Bauvorhaben ${p.number}: gleichzeitige Änderung – wird erneut versucht`);
+  throw new Error(`${p.own ? "Eigene Dokus" : "Bauvorhaben " + p.number}: gleichzeitige Änderung – wird erneut versucht`);
 }
 
 // PDF-Anlagen liegen im Doku-Ordner unter „Anlagen“, Dateiname „<Kennung> <Originalname>.pdf“ (eindeutig, lesbar)

@@ -94,7 +94,7 @@ export function pdfFilename(p, d) {
   const dt = new Date(d.date);
   const day = isNaN(dt) ? "" : isoDay(dt) + " ";
   const kind = d.protocol && d.protocol.enabled && !/abnahme/i.test(d.title || "") ? "Abnahmeprotokoll " : "";
-  return `${p.number} ${day}${kind}${sanitizeName(d.title || "Dokumentation")}.pdf`;
+  return `${p.number ? p.number + " " : ""}${day}${kind}${sanitizeName(d.title || "Dokumentation")}.pdf`;
 }
 
 export async function buildPdf(p, d, onProgress = () => {}) {
@@ -180,7 +180,7 @@ export async function buildPdf(p, d, onProgress = () => {}) {
   const LINE = [222, 222, 219];
   const SOFT = [246, 246, 244];
   const proto = d.protocol && d.protocol.enabled ? d.protocol : null;
-  const kicker = proto ? "ABNAHMEPROTOKOLL" : "BAUDOKUMENTATION";
+  const kicker = proto ? "ABNAHMEPROTOKOLL" : p.own ? "DOKUMENTATION" : "BAUDOKUMENTATION";
   const color = (c) => pdf.setTextColor(c[0], c[1], c[2]);
   const font = (style, size, c = DARK) => { pdf.setFont("helvetica", style); pdf.setFontSize(size); color(c); };
   const spaced = (txt, x, yy, space = 1.1, opts = {}) => {
@@ -214,7 +214,7 @@ export async function buildPdf(p, d, onProgress = () => {}) {
     font("bold", 7.5, RED);
     spaced(kicker, ML, 40, 1);
     font("normal", 9, GRAY);
-    pdf.text(`BV ${p.number} · ${d.title || "Dokumentation"}`, ML, 53, { maxWidth: maxW - 130 });
+    pdf.text(`${p.own ? "" : `BV ${p.number} · `}${d.title || "Dokumentation"}`, ML, 53, { maxWidth: maxW - 130 });
     logo(pageWidth - ML, 30, 100, 26);
     hair(ML, 66, pageWidth - ML);
     return 88;
@@ -247,7 +247,11 @@ export async function buildPdf(p, d, onProgress = () => {}) {
     out[n - 1] = out[n - 1].replace(/[\s,;:–-]*$/, "") + " …";
     return out;
   };
-  const fields = [
+  // eigene Dokus (ohne BV): Ersteller statt BV-Angaben
+  const fields = p.own ? [
+    ["ERSTELLT VON", creatorName(od.getAccount()) || "–", 0.6],
+    ["DATUM", formatDateDE(d.date), 0.4],
+  ] : [
     ["BV-NR.", p.number, 0.15],
     ["BAUHERR / AUFTRAGGEBER", p.client || p.title || "–", 0.37],
     ["BAUORT", p.place || "–", 0.30],
@@ -266,7 +270,7 @@ export async function buildPdf(p, d, onProgress = () => {}) {
   fields.forEach(([label, , w], i) => {
     font("bold", 6.8, MUTED);
     spaced(label, fx, y + 15, 0.8);
-    font(i === 0 ? "bold" : "normal", 10.5, i === 0 ? RED : DARK);
+    font(i === 0 && !p.own ? "bold" : "normal", 10.5, i === 0 && !p.own ? RED : DARK);
     pdf.text(valLines[i], fx, y + 29, { lineHeightFactor: 1.2 });
     fx += innerW * w;
   });
