@@ -2458,11 +2458,13 @@ async function exportImages(pid, did) {
   const list = [];
   pdfEntries(d).forEach((e, i) => (e.images || []).forEach((img, k) => list.push({ img, label: `Bild ${i + 1}.${k + 1}` })));
   for (const img of extraImagesOfDoc(d)) list.push({ img, label: "" });
+  // markierte Fotos: auch das Original (gleicher Name ohne „markiert“, wie in OneDrive)
+  for (const x of [...list]) if (x.img.orig && x.img.orig.id) list.push({ img: x.img.orig, label: x.label, orig: true });
   if (!list.length) { toast("Diese Doku hat keine Fotos.", "info"); return; }
   if (await originalsOffline(list.map((x) => x.img))) { toast("„Bilder speichern“ braucht Netz – die Fotos liegen in voller Qualität in OneDrive.", "warn", 6000); return; }
   const docDay = new Date(d.date || Date.now());
   for (const x of list) x.at = idDate(x.img.id) || docDay;
-  list.sort((a, b) => a.at - b.at || a.label.localeCompare(b.label, "de", { numeric: true }));
+  list.sort((a, b) => a.at - b.at || a.label.localeCompare(b.label, "de", { numeric: true }) || (b.orig ? 1 : 0) - (a.orig ? 1 : 0));
   const two = (n) => String(n).padStart(2, "0");
   const ymd = (t) => `${t.getFullYear()}-${two(t.getMonth() + 1)}-${two(t.getDate())}`;
   const used = new Map();
