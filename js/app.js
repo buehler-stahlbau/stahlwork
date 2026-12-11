@@ -773,7 +773,7 @@ function buildSearch(q) {
   const pText = (p) => [p.number, p.title, p.client, p.place].filter(Boolean).join(" ");
   const pLabel = (p) => `${p.number} ${p.client || p.title}`;
   const pSub = (p) => [p.place, p.client && p.title !== p.client ? p.title : ""].filter(Boolean).join(" · ");
-  const sorted = (a) => a.slice().sort((x, y) => y.number.localeCompare(x.number));
+  const sorted = (a) => a.slice().sort((x, y) => x.number.localeCompare(y.number));
   // Bauvorhaben: in BauDoc direkt zu den Dokus, sonst zur BV-Seite (von dort in jedes Modul)
   const toDocs = st.sparte === "doc" && rr.doc;
   // Begriffe getrennt: „Bauvorhaben“ = BV-Seite, „BauDoc“ = Dokumentationen des BV
@@ -1115,7 +1115,7 @@ function renderDocHome(app) {
     app.appendChild(box);
     $("#toBv").onclick = () => go({ sparte: "bv", view: "bvlist", selectedProjectId: null, selectedDocId: null });
   }
-  listFilterBox(app, "BV-Nr. oder Name – auch andere Bauvorhaben", () => fill());
+  listFilterBox(app, "BV-Nr. oder Name suchen", () => fill());
   const list = el(`<div class="card list-card"></div>`);
   const more = el(`<div class="card list-card"></div>`);
   app.appendChild(list);
@@ -1582,22 +1582,30 @@ function renderArchive(app) {
     <div class="page-head">
       <h1>Archiv</h1>
     </div>`));
+  // Sprung aus Suche/Karte (BV-Nr.) -> ins Suchfeld übernehmen (dort sichtbar und löschbar)
+  if (filterText.trim() && !searchCode()) { listFilter = filterText.trim(); filterText = ""; }
   if (renderCodeCheck(app) && !S.state.archivedProjects.some(matches)) return;
-  const list = el(`<div class="card list-card"></div>`);
   const all = S.state.archivedProjects.slice().sort((a, b) => a.number.localeCompare(b.number));
-  const arch = all.filter(matches);
+  if (all.length) listFilterBox(app, "BV-Nr., Bauherr oder Ort", () => fill());
+  const list = el(`<div class="card list-card"></div>`);
+  app.appendChild(list);
+  const fill = () => {
+  list.innerHTML = "";
+  const arch = all.filter((p) => matches(p) && listMatch(p, listFilter));
   if (!all.length) {
     list.appendChild(el(`<div class="empty"><div class="empty-icon">🗄</div><p><strong>Archiv ist leer.</strong></p>
       <p class="muted">Abgeschlossene Bauvorhaben kannst du im Bauvorhaben über „Archivieren“ hierher verschieben.</p></div>`));
   } else if (!arch.length) list.appendChild(el(`<p class="muted">Keine Treffer.</p>`));
 
   arch.forEach((p) => {
-    const count = docsMeta(p);
+    // Anzahl Dokus nur, wenn bekannt (archivierte BV sind meist nicht geladen)
+    const known = Array.isArray(p.docs) || p.summary;
+    const count = known ? docsMeta(p) : "";
     const row = el(`
       <div class="archive-item">
         <div class="p-info">
           <div class="p-title"><span class="bv-num">${h(p.number)}</span> ${h(p.client || p.title)}</div>
-          <div class="muted">${p.place ? h(p.place) : ""}${count}</div>
+          <div class="muted p-place">${p.place ? h(p.place) : ""}${count}</div>
         </div>
         <div class="row">
           <button class="danger-outline small" data-a="delete" type="button">Löschen</button>
@@ -1629,7 +1637,8 @@ function renderArchive(app) {
     };
     list.appendChild(row);
   });
-  app.appendChild(list);
+  };
+  fill();
 }
 
 /* =========================================================

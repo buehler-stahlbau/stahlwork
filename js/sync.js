@@ -34,8 +34,8 @@ import { sanitizeName, projectLabel, sleep, isoDay } from "./util.js";
 import { makeThumb } from "./images.js";
 import { cleanGeo, geoValid } from "./geo.js";
 import { contentCode } from "./integrity.js";
-import { syncMon, list as monList, put as monPut, canEdit as monCanEdit } from "./baumon.js";
-import { syncKon, list as konList, put as konPut, canEdit as konCanEdit } from "./baukon.js";
+import { syncMon } from "./baumon.js";
+import { syncKon } from "./baukon.js";
 
 const ARCHIVE_FILE = "Stahlwork-Daten.json"; // im archivierten BV-Ordner: alle Daten des BV
 const CODE_INDEX = "pruefcodes.json";        // _daten: Prüfcodes archivierter/ausgelagerter BV
@@ -311,21 +311,14 @@ export async function inviteInfo() {
 
 // BV-Bezeichnung: BauMon (Einsätze, Bühnen) und BauKon (Zuteilungen) führen die Bezeichnung des BV mit.
 // Wird sie in BauDoc geändert (Bauherr/Ort), wird sie hier übernommen – nur der Text, sonst nichts.
-function syncBvNames(rights) {
-  const st = S.state;
-  // nur mit vollständiger BV-Liste aus OneDrive (in dieser Sitzung erfolgreich gelesen) – sonst nichts anfassen
-  if (!bvListOk) return;
+// BV-Bezeichnungen (BV-Nr. -> Bezeichnung) für BauMon/BauKon – nur mit vollständiger BV-Liste aus OneDrive
+// (in dieser Sitzung erfolgreich gelesen), sonst null = nichts anfassen. Übernommen wird erst beim Abgleich,
+// auf den frisch mit OneDrive zusammengeführten Stand (siehe baumon.js/baukon.js syncMain).
+function bvNames() {
+  if (!bvListOk) return null;
   const byNum = new Map();
-  for (const p of [...(st.archivedProjects || []), ...(st.projects || [])]) if (p.number && p.title) byNum.set(p.number, p.title);
-  if (!byNum.size) return;
-  const fix = (list, put, kind) => {
-    for (const r of list(kind)) {
-      const t = r.bvNumber && byNum.get(r.bvNumber);
-      if (t && r.baustelle !== t) put(kind, { ...r, baustelle: t });
-    }
-  };
-  if (rights.mon && monCanEdit()) { fix(monList, monPut, "einsaetze"); fix(monList, monPut, "buehnen"); }
-  if (rights.kon && konCanEdit()) fix(konList, konPut, "zuteilungen");
+  for (const p of [...(S.state.archivedProjects || []), ...(S.state.projects || [])]) if (p.number && p.title) byNum.set(p.number, p.title);
+  return byNum.size ? byNum : null;
 }
 
 async function syncAll(full) {
@@ -336,17 +329,19 @@ async function syncAll(full) {
   // Bauvorhaben-Liste (Nummer, Bauherr, Ort, Kartenposition) ist die gemeinsame Grundlage aller Module;
   // die Inhalte von BauDoc (Dokus, Fotos, PDFs, Favoriten) nur mit BauDoc-Recht
   if (rights.doc || rights.mon || rights.kon) {
-    firstError = await syncBauDoc(full, !!rights.doc);
-    // Grunddaten aller BV zusätzlich in <App-Ordner>/_BV/bauvorhaben.json (Grundlage für alle Module)
-    try { await syncBvIndex(full); } catch (e) { if (e && e.authRequired) throw e; console.warn("_BV", e); if (!firstError) firstError = e; }
+    // Fehler hier dürfen den Abgleich von BauMon/BauKon nicht verhindern
+    let docOk = true;
+    try { firstError = await syncBauDoc(full, !!rights.doc); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauDoc", e); firstError = e; docOk = false; }
+    // Grunddaten aller BV zusätzlich in <App-Ordner>/_BV/bauvorhaben.json (Grundlage für alle Module) – nur nach vollständigem BauDoc-Abgleich
+    if (docOk) try { await syncBvIndex(full); } catch (e) { if (e && e.authRequired) throw e; console.warn("_BV", e); if (!firstError) firstError = e; }
     if (bvFollowUp) { bvFollowUp = false; schedule(1000); }
   }
-  // geänderte BV-Bezeichnung (BauDoc) in BauMon und BauKon übernehmen – vor deren Abgleich, damit es gleich mit hochgeht
-  try { syncBvNames(rights); } catch (e) { console.warn("BV-Bezeichnung", e); }
+  // geänderte BV-Bezeichnung (BauDoc) in BauMon und BauKon übernehmen – im jeweiligen Abgleich
+  const names = bvNames();
   // BauMon (eigene Datei)
-  if (rights.mon) { try { await syncMon({ full }); await syncMonPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauMon", e); if (!firstError) firstError = e; } }
+  if (rights.mon) { try { await syncMon({ full, names }); await syncMonPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauMon", e); if (!firstError) firstError = e; } }
   // BauKon (eigene Datei)
-  if (rights.kon) { try { await syncKon({ full }); await syncKonPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauKon", e); if (!firstError) firstError = e; } }
+  if (rights.kon) { try { await syncKon({ full, names }); await syncKonPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauKon", e); if (!firstError) firstError = e; } }
   outboxCount = (await outboxSafe()).length;
   if (firstError) throw firstError;
 }

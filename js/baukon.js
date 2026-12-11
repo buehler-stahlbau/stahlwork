@@ -569,13 +569,13 @@ function mergeRemote(m, remote) {
 }
 
 // Gibt true zurück, wenn sich durch den Abgleich etwas geändert hat
-export async function syncKon({ full = false } = {}) {
+export async function syncKon({ full = false, names = null } = {}) {
   const m = kon();
-  if (!full && !m.dirty && !(m.archDirty || []).length) return false;
+  if (!full && !m.dirty && !(m.archDirty || []).length && !namesDiffer(m, names)) return false;
   const dd = await dataDir();
   const before = JSON.stringify(m.data);
   if (full) ARCH.noteFiles(await od.primeChildren(dd.id)); // eine Anfrage: Hauptdatei + welche Archiv-Jahre es gibt
-  await syncMain(m, dd);
+  await syncMain(m, dd, names);
   await ARCH.sync(dd, { full });
   // einmal am Tag: seit mehr als 12 Monaten Vorbeies ins Archiv (erst sicher dort, dann aus der Hauptdatei)
   if (full && (await ARCH.archivePass(dd, pickOld))) await syncMain(m, dd);
@@ -597,14 +597,36 @@ function pickOld(m) {
   }
   return out;
 }
-async function syncMain(m, dd) {
+// BV-Bezeichnung aus BauDoc (names: BV-Nr. -> Bezeichnung) übernehmen – NUR auf den gerade mit OneDrive
+// abgeglichenen Stand, nie auf einen veralteten lokalen (sonst überschriebe der neue Zeitstempel fremde Änderungen)
+const NAME_KINDS = ["zuteilungen"];
+function namesDiffer(m, names) {
+  if (!names || !names.size || !canEdit()) return false;
+  return NAME_KINDS.some((kind) => Object.values(m.data[kind]).some((r) => { const t = r.bvNumber && names.get(r.bvNumber); return t && r.baustelle !== t; }));
+}
+function applyNames(m, names) {
+  if (!namesDiffer(m, names)) return false;
+  for (const kind of NAME_KINDS) for (const r of Object.values(m.data[kind])) {
+    const t = r.bvNumber && names.get(r.bvNumber);
+    if (t && r.baustelle !== t) m.data[kind][r.id] = { ...r, baustelle: t, updatedAt: (lastStamp = Math.max(Date.now(), lastStamp + 1)) };
+  }
+  return true;
+}
+async function syncMain(m, dd, names = null) {
+  let renamed = false;
   for (let attempt = 0; attempt < 3; attempt++) {
     // keine lokale Änderung und Datei unverändert (gleiches Änderungskennzeichen): nicht herunterladen
     const remote = await od.getJson(dd.id, FILE, { ifChanged: !m.dirty && m.etag ? m.etag : null });
-    if (remote && remote.unchanged) break;
+    if (remote && remote.unchanged) {
+      // lokaler Stand = OneDrive-Stand: Bezeichnung hier übernehmen und hochladen
+      if (!applyNames(m, names)) break;
+      renamed = true; m.dirty = true; m.rev++; saveSoon();
+      continue;
+    }
     const rev = m.rev;
     let upload = m.dirty || !remote;
     if (remote && remote.eTag !== m.etag) upload = mergeRemote(m, remote.data) || upload;
+    if (applyNames(m, names)) { upload = true; renamed = true; }
     if (upload && canEdit()) {
       const res = await od.putJson(dd.id, FILE, { format: "stahlwork-baukon", version: 1, data: toFile(m.data), tomb: m.tomb }, remote ? remote.eTag : null);
       if (res.conflict) continue;
@@ -615,6 +637,7 @@ async function syncMain(m, dd) {
     if (m.rev === rev) { m.dirty = false; m.edited = {}; }
     break;
   }
+  if (renamed) { m.rev++; saveSoon(); }
 }
 
 export { today, longDate, shortDate };

@@ -48,6 +48,9 @@ BauDoc/
   in BauDoc. Übergang: Welche BV es gibt, bestimmen weiter die BV-Ordner in BauDoc (ältere
   App-Versionen kennen nur diese); bei Bauherr/Ort/Position gilt die neueste Angabe. Findet die App
   in BauDoc plötzlich keinen BV-Ordner mehr, bricht sie den Abgleich ab, statt BV zu entfernen.
+- **BV-Bezeichnung in BauMon/BauKon** folgt BauDoc – übernommen erst beim Abgleich, auf den frisch
+  mit OneDrive zusammengeführten Stand (nie auf einen veralteten lokalen, sonst gingen Änderungen
+  anderer Geräte verloren). Ein Fehler im BauDoc-Abgleich hält BauMon/BauKon nicht auf.
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
   komplett auf dem Gerät gehalten, inkl. Fotos.
 - **Andere Bauvorhaben** erscheinen nur in der Liste. Der Inhalt wird beim Öffnen

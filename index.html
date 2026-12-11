@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.34.5-beta" />
+  <meta name="app-version" content="3.34.6-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -782,7 +782,10 @@
     .p-pend { flex: 0 0 auto; font-size: .9rem; line-height: 1; opacity: .75; }
     .p-place { font-size: .9rem; color: var(--brand-gray-700); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .chevron { color: var(--brand-gray-500); font-size: 1.5rem; line-height: 1; }
-    .archive-item { flex-wrap: wrap; }
+    .archive-item { flex-wrap: wrap; row-gap: 6px; }
+    /* Handy: Name über die ganze Breite, Knöpfe darunter rechts */
+    .archive-item .p-info { flex: 1 1 240px; }
+    .archive-item > .row { margin-left: auto; flex-wrap: nowrap; }
     .bv-num { font-variant-numeric: tabular-nums; font-weight:700; color: var(--brand-red); }
     .bv-num.big { font-size:1.2rem; }
     .bv-num-edit { display: inline-flex; align-items: center; gap: 4px; min-width: 0; cursor: text; }
