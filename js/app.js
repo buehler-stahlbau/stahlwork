@@ -83,17 +83,38 @@ function navState() {
 }
 
 // BauDoc-Listen (Bauvorhaben, Favoriten): Scrollposition merken, damit „Zurück“ aus dem BV dorthin führt, wo man war
-const listScroll = {};
-const isList = (st) => st.sparte === "doc" && !st.selectedProjectId && ["projects", "favorites"].includes(st.view);
+// Die Position wird mit dem Zustand gespeichert: iOS lädt die App beim Wechsel (Kamera-App, andere App) oft neu.
+let listScroll = {};
+const isList = (st) => st.sparte === "doc" && !st.selectedProjectId && ["projects", "favorites", "archive"].includes(st.view);
+function rememberList() {
+  if (!isList(S.state)) return;
+  listScroll[S.state.view] = Math.round(window.scrollY);
+  S.state.listScroll = listScroll;
+}
+let scrollFix = 0;
 function backToList(fromProject) {
   if (!fromProject || !isList(S.state) || listScroll[S.state.view] == null) return false;
   const y = listScroll[S.state.view];
-  requestAnimationFrame(() => window.scrollTo(0, y));
+  // mehrfach setzen, bis die Liste fertig aufgebaut ist (Handy: Liste kann kurz nachgeladen werden);
+  // sobald man selbst scrollt, nicht mehr eingreifen
+  const run = ++scrollFix;
+  let stop = false;
+  const off = () => { stop = true; };
+  ["touchstart", "wheel", "keydown"].forEach((ev) => window.addEventListener(ev, off, { once: true, passive: true }));
+  const t0 = Date.now();
+  const step = () => {
+    if (stop || run !== scrollFix || !isList(S.state)) return;
+    window.scrollTo(0, y);
+    if (Math.abs(window.scrollY - y) > 2 && Date.now() - t0 < 1500) setTimeout(step, 60);
+    else if (Date.now() - t0 < 400) setTimeout(step, 100);
+  };
+  window.scrollTo(0, y);
+  requestAnimationFrame(step);
   return true;
 }
 function go(changes, { replace = false, scroll = true } = {}) {
   const opening = changes.selectedProjectId && changes.selectedProjectId !== S.state.selectedProjectId;
-  if (isList(S.state)) listScroll[S.state.view] = window.scrollY;
+  rememberList();
   const fromProject = !!S.state.selectedProjectId;
   Object.assign(S.state, changes);
   if (opening) sync.schedule(100); // beim Öffnen neuesten Stand holen
@@ -111,7 +132,7 @@ window.addEventListener("popstate", (e) => {
   const s = e.state;
   if (!s) return;
   closeDrawer();
-  if (isList(S.state)) listScroll[S.state.view] = window.scrollY;
+  rememberList();
   const fromProject = !!S.state.selectedProjectId;
   S.state.sparte = ["mon", "kon"].includes(s.sp) ? s.sp : "doc";
   S.state.view = s.view || START_VIEW[S.state.sparte];
@@ -2977,6 +2998,7 @@ function versionMismatch() {
   if (!S.state.drafts || typeof S.state.drafts !== "object") S.state.drafts = {};
   if (!S.state.draftImgs || typeof S.state.draftImgs !== "object") S.state.draftImgs = {};
   if (!S.state.draftAnl || typeof S.state.draftAnl !== "object") S.state.draftAnl = {};
+  if (S.state.listScroll && typeof S.state.listScroll === "object") listScroll = S.state.listScroll;
   drafts = S.state.drafts;
   draftImgs = S.state.draftImgs;
   draftAnl = S.state.draftAnl;
@@ -3040,6 +3062,7 @@ function versionMismatch() {
 
   try { history.replaceState(navState(), ""); } catch {}
   render();
+  backToList(true); // nach Neustart (iOS lädt die App oft neu): wieder an der zuletzt gesehenen Stelle der Liste
   window.__appReady = true; // Startwächter (boot.js) Bescheid geben
   if (navigator.webdriver) window.__quickCreateBV = quickCreateBV; // nur für automatische Tests
   try { checkImportLink(); } catch (e) { console.warn("Import", e); }
