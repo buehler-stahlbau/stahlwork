@@ -649,7 +649,10 @@ async function relinkArchive(folderId, proj) {
       if (af) d.remote.anlagenId = af.id;
       const aFiles = af ? await od.listChildren(af.id) : [];
       const aByName = new Map(aFiles.filter((x) => x.file).map((x) => [x.name, x.id]));
-      for (const a of anlagenOfDoc(d)) a.rid = aByName.get(anlageFileName(a)) || null;
+      for (const a of anlagenOfDoc(d)) {
+        a.rid = aByName.get(anlageFileName(a)) || null;
+        if (a.mkf && a.mkf.id) a.mkf.rid = aByName.get(anlageFileName(a, true)) || null;
+      }
     }
   }
   return data;
@@ -801,9 +804,9 @@ export const ANL_FOLDER = "Anlagen";
 // Fotos in „Bilder“: „<Kennung>.jpg“; markierte Fotos „<Kennung> markiert.jpg“.
 // Das Original eines markierten Fotos liegt daneben als normales Foto (für spätere Änderungen der Markierungen).
 export function imageFileName(img) { return img.orig && img.orig.id ? `${img.id} markiert.jpg` : `${img.id}.jpg`; }
-export function anlageFileName(a) {
+export function anlageFileName(a, marked = false) {
   const stem = sanitizeName(String(a.name || "Anlage").replace(/\.pdf$/i, "")).slice(0, 80) || "Anlage";
-  return `${a.id} ${stem}.pdf`;
+  return `${a.id} ${stem}${marked ? " markiert" : ""}.pdf`;
 }
 
 export function docFolderName(d) {
@@ -847,17 +850,22 @@ async function syncDoc(p, d, retry = true, write = false) {
     }
 
     // PDF-Anlagen: Unterordner „Anlagen“ im Doku-Ordner
-    const aTodo = anlagenOfDoc(d).filter((a) => !a.rid && !a.missing);
+    // dazu die markierte Fassung („… markiert.pdf“), falls die Anlage markiert ist
+    const aTodo = [];
+    for (const a of anlagenOfDoc(d)) {
+      if (!a.rid && !a.missing) aTodo.push({ f: a, a, marked: false });
+      if (a.mkf && a.mkf.id && !a.mkf.rid && !a.mkf.missing) aTodo.push({ f: a.mkf, a, marked: true });
+    }
     if (aTodo.length && !d.remote.anlagenId) {
       const af = await od.ensureFolder(d.remote.folderId, ANL_FOLDER);
       d.remote.anlagenId = af.id;
       verifiedIds.add(af.id);
     }
-    for (const a of aTodo) {
-      const rec = await db.imgGet(a.id);
-      if (!rec || !rec.archive) { a.missing = true; continue; }
-      const item = await od.uploadFile(d.remote.anlagenId, anlageFileName(a), rec.archive, "application/pdf");
-      a.rid = item.id;
+    for (const { f, a, marked } of aTodo) {
+      const rec = await db.imgGet(f.id);
+      if (!rec || !rec.archive) { f.missing = true; continue; }
+      const item = await od.uploadFile(d.remote.anlagenId, anlageFileName(a, marked), rec.archive, "application/pdf");
+      f.rid = item.id;
       setStatus("syncing");
     }
 
@@ -891,7 +899,7 @@ async function syncDoc(p, d, retry = true, write = false) {
 const EXTRA_KEY = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
 const DOC_KNOWN = new Set(["id", "title", "date", "updatedAt", "metaAt", "protocol", "pdfCodes", "deletedEntries", "deletedAtt", "remote", "entries"]);
 const ENTRY_KNOWN = new Set(["id", "description", "updatedAt", "images", "anlage"]);
-const ANL_KNOWN = new Set(["id", "rid", "name", "pages", "size", "mk"]);
+const ANL_KNOWN = new Set(["id", "rid", "name", "pages", "size", "mk", "mkf"]);
 const IMG_KNOWN = new Set(["id", "rid", "orig", "mk"]);
 function extraFields(o, known) {
   const out = {};
@@ -945,6 +953,7 @@ function serialize(p) {
           ...extraFields(e.anlage, ANL_KNOWN), id: e.anlage.id, rid: e.anlage.rid || null,
           name: String(e.anlage.name || "Anlage.pdf"), pages: e.anlage.pages || 0, size: e.anlage.size || 0,
           ...(e.anlage.mk && typeof e.anlage.mk === "object" && Object.keys(e.anlage.mk).length ? { mk: e.anlage.mk } : {}),
+          ...(e.anlage.mkf && e.anlage.mkf.id ? { mkf: { id: e.anlage.mkf.id, rid: e.anlage.mkf.rid || null } } : {}),
         } } : {}),
       })),
     })),
@@ -961,6 +970,8 @@ function cleanDoc(d) {
       if (i.orig && !i.orig.id) { delete i.orig; delete i.mk; }
     }
     if (e.anlage && !e.anlage.rid) delete e.anlage.rid;
+    if (e.anlage && e.anlage.mkf && !e.anlage.mkf.id) delete e.anlage.mkf;
+    if (e.anlage && e.anlage.mkf && !e.anlage.mkf.rid) delete e.anlage.mkf.rid;
   }
   return c;
 }
@@ -1042,6 +1053,8 @@ function mergeDoc(ld, rd) {
     const orids = new Map((other.images || []).filter((i) => i.orig && i.orig.rid).map((i) => [i.orig.id, i.orig.rid]));
     for (const i of win.images || []) if (i.orig && !i.orig.rid && orids.get(i.orig.id)) i.orig.rid = orids.get(i.orig.id);
     if (win.anlage && other.anlage && win.anlage.id === other.anlage.id && !win.anlage.rid && other.anlage.rid) win.anlage.rid = other.anlage.rid;
+    const wm = win.anlage && win.anlage.mkf, om = other.anlage && other.anlage.mkf;
+    if (wm && om && wm.id === om.id && !wm.rid && om.rid) wm.rid = om.rid;
   });
   // Protokoll
   if (ld.protocol || rd.protocol) {
@@ -1138,6 +1151,7 @@ async function applyCachePolicy(p) {
   for (const d of p.docs || []) for (const a of anlagenOfDoc(d)) {
     if (!a.rid) continue;
     try { const rec = await db.imgGet(a.id); if (rec) await db.imgDelete(a.id); } catch (e) { console.warn("Anlage-Cache", a.id, e); }
+    if (a.mkf && a.mkf.id && a.mkf.rid) { try { const rec = await db.imgGet(a.mkf.id); if (rec) await db.imgDelete(a.mkf.id); } catch {} }
   }
   // Originale markierter Fotos: werden nur zum erneuten Markieren gebraucht -> nach dem Hochladen nur in OneDrive
   for (const d of p.docs || []) for (const o of origsOfDoc(d)) {

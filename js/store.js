@@ -319,6 +319,12 @@ export function anlageNumbers(d) {
   for (const e of pdfEntries(d)) if (e.anlage && e.anlage.id) m.set(e.id, m.size + 1);
   return m;
 }
+// Markierte Fassungen von PDF-Anlagen (Original mit eingezeichneten Markierungen, liegt in OneDrive neben dem Original)
+export function markedPdfsOfDoc(d) {
+  const out = [];
+  for (const a of anlagenOfDoc(d || {})) if (a.mkf && a.mkf.id) out.push(a.mkf);
+  return out;
+}
 // Originale markierter Fotos (das sichtbare Foto ist das markierte; das Original bleibt für spätere Änderungen)
 export function origsOfDoc(d) {
   const out = [];
@@ -326,7 +332,7 @@ export function origsOfDoc(d) {
   return out;
 }
 // Fotos + Anlagen + Originale (alles, was als Datei auf dem Gerät liegen und hochgeladen werden kann)
-export function filesOfDoc(d) { return [...imagesOfDoc(d), ...anlagenOfDoc(d), ...origsOfDoc(d)]; }
+export function filesOfDoc(d) { return [...imagesOfDoc(d), ...anlagenOfDoc(d), ...markedPdfsOfDoc(d), ...origsOfDoc(d)]; }
 export function filesOfProject(p) {
   const out = [];
   for (const d of p.docs || []) out.push(...filesOfDoc(d));

@@ -298,7 +298,8 @@ async function openAnlage(a) {
   openPdfPreview(blob, a.name || "Anlage.pdf", "", false);
 }
 
-// PDF-Anlage markieren -> neues mk (null = keine Markierungen) oder undefined (abgebrochen/nicht möglich)
+// PDF-Anlage markieren -> { mk, mkf } (mk/mkf null = keine Markierungen) oder undefined (abgebrochen/nicht möglich)
+// mkf: neue markierte Fassung als eigene Datei (für OneDrive „… markiert.pdf“)
 async function markAnlage(a) {
   let rec = null;
   try { rec = await db.imgGet(a.id); } catch {}
@@ -310,8 +311,37 @@ async function markAnlage(a) {
   let blob = null;
   try { blob = await anlageBlob(a); } finally { setBusy(null); }
   if (!blob) { toast("Anlage konnte nicht geladen werden.", "error", 6000); return undefined; }
-  try { return await editPdfMarks(new Uint8Array(await blob.arrayBuffer()), a.mk || null); }
+  let mk;
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  try { mk = await editPdfMarks(bytes, a.mk || null); }
   catch (e) { console.warn(e); toast("Die Anlage kann nicht angezeigt werden: " + (e.message || e), "error", 7000); return undefined; }
+  if (mk === undefined) return undefined;
+  if (!mk) return { mk: null, mkf: null };
+  setBusy("Markierte PDF wird erstellt …");
+  try {
+    const out = await markPdf(bytes, mk);
+    const mkf = { id: newId() + "-m" };
+    await db.imgPut({ id: mkf.id, archive: new Blob([out], { type: "application/pdf" }) });
+    return { mk, mkf };
+  } catch (e) {
+    console.warn(e);
+    toast("Markierte PDF konnte nicht erstellt werden – Markierungen sind gespeichert und erscheinen im Doku-PDF.", "warn", 7000);
+    return { mk, mkf: null };
+  } finally { setBusy(null); }
+}
+
+// Markierungen einer Anlage übernehmen; die bisherige markierte Fassung wird entfernt.
+// Gibt es eine neue, hat sie denselben Dateinamen: OneDrive überschreibt die alte Datei beim Hochladen
+// (gleiche OneDrive-Kennung) – sie darf dann NICHT zusätzlich gelöscht werden.
+function applyAnlMarks(p, d, a, r) {
+  if (a.mkf) dropAnlFile(r.mkf ? null : p, d, a.mkf);
+  if (r.mk) a.mk = r.mk; else delete a.mk;
+  if (r.mkf) a.mkf = r.mkf; else delete a.mkf;
+}
+function dropAnlFile(p, d, f) {
+  if (!f || !f.id) return;
+  if (f.rid && p) p.pendingDeletes.push({ id: f.rid, parent: (d.remote || {}).anlagenId || null });
+  db.imgDelete(f.id).catch(() => {});
 }
 
 /* ---------- Großansicht ---------- */
@@ -1702,8 +1732,8 @@ async function deleteDoc(pid, did) {
   try { await db.outboxDelete(`pdf:${pid}:${did}`); } catch {}
   for (const id of draftImgs[did] || []) dropDraftImage(id);
   for (const o of origsOfDoc(d)) { try { await db.imgDelete(o.id); } catch {} }
-  for (const a of anlagenOfDoc(d)) { try { await db.imgDelete(a.id); } catch {} }
-  if (draftAnl[did]) { try { await db.imgDelete(draftAnl[did].id); } catch {} }
+  for (const a of anlagenOfDoc(d)) { try { await db.imgDelete(a.id); } catch {} if (a.mkf) dropAnlFile(null, d, a.mkf); }
+  if (draftAnl[did]) { try { await db.imgDelete(draftAnl[did].id); } catch {} if (draftAnl[did].mkf) dropAnlFile(null, d, draftAnl[did].mkf); }
   delete draftImgs[did];
   delete draftAnl[did];
   delete drafts[did];
@@ -1825,9 +1855,10 @@ function renderDocEditor(container, p, d) {
     $("[data-anl-mark]", dA).onclick = async () => {
       const a = draftAnl[d.id];
       if (!a) return;
-      const mk = await markAnlage(a);
-      if (mk === undefined || draftAnl[d.id] !== a) return;
-      if (mk) a.mk = mk; else delete a.mk;
+      const r = await markAnlage(a);
+      if (r === undefined) return;
+      if (draftAnl[d.id] !== a) { if (r.mkf) dropAnlFile(null, d, r.mkf); return; }
+      applyAnlMarks(null, d, a, r);
       saveSoon();
       renderNow();
     };
@@ -1835,7 +1866,7 @@ function renderDocEditor(container, p, d) {
       const a = draftAnl[d.id];
       delete draftAnl[d.id];
       saveSoon();
-      if (a) { try { await db.imgDelete(a.id); } catch {} }
+      if (a) { try { await db.imgDelete(a.id); } catch {} if (a.mkf) dropAnlFile(null, d, a.mkf); }
       renderNow();
     };
   }
@@ -2285,11 +2316,11 @@ function renderEntries(container, p, d) {
       const f0 = findEntry();
       if (!f0 || !f0.ce.anlage) return;
       const aid = f0.ce.anlage.id;
-      const mk = await markAnlage(f0.ce.anlage);
-      if (mk === undefined) return;
+      const r = await markAnlage(f0.ce.anlage);
+      if (r === undefined) return;
       const f = findEntry();
-      if (!f || !f.ce.anlage || f.ce.anlage.id !== aid) return;
-      if (mk) f.ce.anlage.mk = mk; else delete f.ce.anlage.mk;
+      if (!f || !f.ce.anlage || f.ce.anlage.id !== aid) { if (r.mkf) dropAnlFile(null, f0.cd, r.mkf); return; }
+      applyAnlMarks(f.cp, f.cd, f.ce.anlage, r);
       touchEntry(f.cp, f.cd, f.ce);
       renderNow();
     };
@@ -2328,6 +2359,7 @@ function renderEntries(container, p, d) {
 function dropAnlage(p, d, a) {
   if (a.rid) p.pendingDeletes.push({ id: a.rid, parent: (d.remote || {}).anlagenId || null });
   db.imgDelete(a.id).catch(() => {});
+  if (a.mkf) dropAnlFile(p, d, a.mkf);
 }
 
 // Tippen auf ein Vorschaubild -> Großansicht
@@ -2913,7 +2945,7 @@ async function cleanupOrphanImages() {
     const used = new Set();
     for (const p of allProjects()) for (const img of filesOfProject(p)) used.add(img.id);
     for (const ids of Object.values(draftImgs)) ids.forEach((id) => used.add(id));
-    for (const a of Object.values(draftAnl)) if (a && a.id) used.add(a.id);
+    for (const a of Object.values(draftAnl)) { if (a && a.id) used.add(a.id); if (a && a.mkf && a.mkf.id) used.add(a.mkf.id); }
     for (const m of Object.values(draftMk)) if (m && m.orig && m.orig.id) used.add(m.orig.id);
     const keys = await db.imgKeys();
     for (const k of keys) if (!used.has(k)) await db.imgDelete(k);
