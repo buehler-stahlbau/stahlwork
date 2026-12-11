@@ -13,7 +13,7 @@ import {
   touchEntry, touchMeta, touchAttendee, deleteEntry, deleteAttendee,
   newProtocol, CONTRACTOR_COMPANY, renumberProject,
   pdfEntries, extraEntries, extraImagesOfDoc, newExtraEntry,
-  anlagenOfDoc, anlageNumbers, filesOfProject,
+  anlagenOfDoc, anlageNumbers, filesOfProject, origsOfDoc,
 } from "./store.js";
 import { loadPdfJs, inspectPdf, isPdfFile } from "./anlage.js";
 import { captureSignature } from "./signature.js";
@@ -23,7 +23,7 @@ import { searchPlaces, geoValid, loadLeaflet, TILE_URL, TILE_ATTRIBUTION } from 
 import { processFile, makeThumb, exifDate } from "./images.js";
 import { buildPdf, PDF_MAX_BYTES, sourceBlob, anlageBlob } from "./pdf.js";
 import { makeZip } from "./zip.js";
-import { editImage } from "./draw.js";
+import { editPhotoMarks, editPdfMarks, flattenPhoto, markPdf, hasMarks } from "./draw.js";
 import { escapeHtml as h, formatDateDE, formatDateTimeDE, newId, idDate, toast, sanitizeName } from "./util.js";
 import { initMonUI, checkImportLink, renderMonStart, renderMonPlan, renderMonBuehnen, renderMonPersonal, searchMon, openSearchHit, monInfo, montageLaeuft, openBVinMon, modal as monModal } from "./baumon-ui.js";
 import { dueBuehnen, orderDueBuehnen, autoSignature, canEdit as monCanEdit, archive as monArchive } from "./baumon.js";
@@ -50,6 +50,7 @@ const isStandalone = () => window.matchMedia("(display-mode: standalone)").match
 let drafts = {};      // docId -> Text
 let draftImgs = {};   // docId -> [imageId]
 let draftAnl = {};    // docId -> { id, name, pages, size } (PDF-Anlage des neuen Eintrags)
+let draftMk = {};     // imageId -> { orig: { id }, mk } (markierte Fotos im neuen Eintrag)
 let filterText = "";
 let addOpen = false;
 let justAdded = null; // frisch angelegtes BV kurz hervorheben
@@ -234,13 +235,15 @@ function photoButtons(cls, small = false, files = false) {
 
 /* ---------- PDF-Anlagen ---------- */
 const CLIP_SVG = `<svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l8-8"/></svg>`;
+const PEN_SVG = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4.5l5 5L9 20H4v-5z"/><path d="M12.5 6.5l5 5"/></svg>`;
 function anlageHtml(a, no, deletable) {
-  const meta = [a.pages ? `${a.pages} ${a.pages === 1 ? "Seite" : "Seiten"}` : "", a.size ? (a.size < 1048576 ? `${Math.max(1, Math.round(a.size / 1024))} KB` : `${(a.size / 1048576).toFixed(1).replace(".", ",")} MB`) : ""].filter(Boolean).join(" · ");
+  const meta = [a.pages ? `${a.pages} ${a.pages === 1 ? "Seite" : "Seiten"}` : "", a.size ? (a.size < 1048576 ? `${Math.max(1, Math.round(a.size / 1024))} KB` : `${(a.size / 1048576).toFixed(1).replace(".", ",")} MB`) : "", hasMarks(a.mk) ? "markiert" : ""].filter(Boolean).join(" · ");
   return `
     <div class="anl-ref">
       <button class="anl-open" type="button" data-anl-open="${h(a.id)}" title="Anlage ansehen">${CLIP_SVG}<span class="anl-t"><b>${no ? `Anlage ${no}` : "PDF-Anlage"}</b> – ${h(a.name || "PDF")}</span>${meta ? `<span class="muted anl-m">${meta}</span>` : ""}</button>
       ${a.rid || !od.isConfigured() ? "" : `<span class="img-pending" title="Noch nicht hochgeladen">⏳</span>`}
-      ${deletable ? `<button class="anl-del" type="button" data-anl-del="${h(a.id)}" aria-label="Anlage entfernen" title="Anlage entfernen">×</button>` : ""}
+      ${deletable ? `<button class="anl-mark" type="button" data-anl-mark="${h(a.id)}" aria-label="Anlage markieren" title="Markieren (Stift, Text)">${PEN_SVG}</button>
+      <button class="anl-del" type="button" data-anl-del="${h(a.id)}" aria-label="Anlage entfernen" title="Anlage entfernen">×</button>` : ""}
     </div>`;
 }
 
@@ -286,7 +289,29 @@ async function openAnlage(a) {
   let blob = null;
   try { blob = await anlageBlob(a); } finally { setBusy(null); }
   if (!blob) { toast("Anlage konnte nicht geladen werden.", "error", 6000); return; }
+  if (hasMarks(a.mk)) {
+    setBusy("Markierungen werden eingefügt …");
+    try { blob = new Blob([await markPdf(new Uint8Array(await blob.arrayBuffer()), a.mk)], { type: "application/pdf" }); }
+    catch (e) { console.warn(e); toast("Markierungen konnten nicht angezeigt werden.", "warn", 5000); }
+    finally { setBusy(null); }
+  }
   openPdfPreview(blob, a.name || "Anlage.pdf", "", false);
+}
+
+// PDF-Anlage markieren -> neues mk (null = keine Markierungen) oder undefined (abgebrochen/nicht möglich)
+async function markAnlage(a) {
+  let rec = null;
+  try { rec = await db.imgGet(a.id); } catch {}
+  if (!(rec && rec.archive) && !(a.rid && od.isSignedIn() && navigator.onLine)) {
+    toast("Die Anlage liegt in OneDrive – zum Markieren wird Netz gebraucht.", "warn", 6000);
+    return undefined;
+  }
+  setBusy("Anlage wird geladen …");
+  let blob = null;
+  try { blob = await anlageBlob(a); } finally { setBusy(null); }
+  if (!blob) { toast("Anlage konnte nicht geladen werden.", "error", 6000); return undefined; }
+  try { return await editPdfMarks(new Uint8Array(await blob.arrayBuffer()), a.mk || null); }
+  catch (e) { console.warn(e); toast("Die Anlage kann nicht angezeigt werden: " + (e.message || e), "error", 7000); return undefined; }
 }
 
 /* ---------- Großansicht ---------- */
@@ -1675,7 +1700,8 @@ async function deleteDoc(pid, did) {
   if (d.remote && d.remote.folderId) p.pendingDeletes.push({ id: d.remote.folderId, parent: p.remote.folderId });
   for (const img of imagesOfDoc(d)) { try { await db.imgDelete(img.id); } catch {} }
   try { await db.outboxDelete(`pdf:${pid}:${did}`); } catch {}
-  for (const id of draftImgs[did] || []) { try { await db.imgDelete(id); } catch {} }
+  for (const id of draftImgs[did] || []) dropDraftImage(id);
+  for (const o of origsOfDoc(d)) { try { await db.imgDelete(o.id); } catch {} }
   for (const a of anlagenOfDoc(d)) { try { await db.imgDelete(a.id); } catch {} }
   if (draftAnl[did]) { try { await db.imgDelete(draftAnl[did].id); } catch {} }
   delete draftImgs[did];
@@ -1796,6 +1822,15 @@ function renderDocEditor(container, p, d) {
   const dA = $("#draftAnl");
   if (dA) {
     $("[data-anl-open]", dA).onclick = () => openAnlage(draftAnl[d.id]);
+    $("[data-anl-mark]", dA).onclick = async () => {
+      const a = draftAnl[d.id];
+      if (!a) return;
+      const mk = await markAnlage(a);
+      if (mk === undefined || draftAnl[d.id] !== a) return;
+      if (mk) a.mk = mk; else delete a.mk;
+      saveSoon();
+      renderNow();
+    };
     $("[data-anl-del]", dA).onclick = async () => {
       const a = draftAnl[d.id];
       delete draftAnl[d.id];
@@ -1820,11 +1855,14 @@ function renderDocEditor(container, p, d) {
     b.onclick = async (e) => {
       e.stopPropagation();
       const id = b.dataset.editImg;
-      const nid = await markImage({ id });
-      if (!nid) return;
+      const res = await markImage({ id, ...(draftMk[id] || {}) });
+      if (!res) return;
+      const nid = res.img.id;
       draftImgs[d.id] = (draftImgs[d.id] || []).map((x) => (x === id ? nid : x));
+      delete draftMk[id];
+      if (res.img.orig) draftMk[nid] = { orig: res.img.orig, mk: res.img.mk };
+      for (const x of res.drop) db.imgDelete(x.f.id).catch(() => {});
       saveSoon();
-      try { await db.imgDelete(id); } catch {}
       renderNow();
     };
   });
@@ -1833,8 +1871,8 @@ function renderDocEditor(container, p, d) {
       e.stopPropagation();
       const id = b.dataset.delImg;
       draftImgs[d.id] = (draftImgs[d.id] || []).filter((x) => x !== id);
+      dropDraftImage(id);
       saveSoon();
-      try { await db.imgDelete(id); } catch {}
       render();
     };
   });
@@ -2004,24 +2042,67 @@ function renderProtocol(box, p, d) {
   });
 }
 
-// Foto im Zeichen-Editor markieren -> neues Foto (ID) oder null
+// Volles Foto (nicht das Vorschaubild): auf dem Gerät oder aus OneDrive
+async function fullPhoto(img) {
+  let rec = null;
+  try { rec = await db.imgGet(img.id); } catch {}
+  if (rec && rec.archive) return rec.archive;
+  if (img.rid && od.isSignedIn() && navigator.onLine) {
+    try { return await od.downloadBlob(img.rid); } catch (e) { console.warn("Foto-Download", e); }
+  }
+  return null;
+}
+
+// Foto markieren. Das Original bleibt erhalten (img.orig), die Markierungen (img.mk) bleiben änderbar.
+// Ergebnis: { img: neues Foto-Objekt, drop: [{ f, kind: "img"|"orig" }] (Dateien, die weg können) } oder null (unverändert)
 async function markImage(img) {
+  const src = img.orig && img.orig.id ? img.orig : img;
   setBusy("Foto wird geladen …");
   let blob = null;
-  try { blob = await sourceBlob(img); } finally { setBusy(null); }
-  if (!blob) { toast("Foto ist gerade nicht verfügbar (offline?).", "warn"); return null; }
-  const edited = await editImage(blob);
-  if (!edited) return null;
+  try { blob = await fullPhoto(src); } finally { setBusy(null); }
+  if (!blob) { toast("Das Foto liegt in OneDrive – zum Markieren wird Netz gebraucht.", "warn", 6000); return null; }
+  const items = await editPhotoMarks(blob, src === img ? [] : img.mk || []);
+  if (!items) return null;
+  const when = idDate(src.id) || undefined; // markiertes Foto behält den Aufnahmezeitpunkt
   setBusy("Foto wird gespeichert …");
   try {
-    const r = await processFile(edited);
-    const id = newId(idDate(img.id) || undefined); // markiertes Foto behält den Aufnahmezeitpunkt
+    if (!items.length) {
+      if (src === img) return null; // war nie markiert
+      // alle Markierungen entfernt: wieder das Originalfoto
+      const id = newId(when);
+      await db.imgPut({ id, archive: blob, thumb: await makeThumb(blob) });
+      return { img: { id }, drop: [{ f: img, kind: "img" }, { f: img.orig, kind: "orig" }] };
+    }
+    const r = await processFile(await flattenPhoto(blob, items));
+    const id = newId(when);
     await db.imgPut({ id, archive: r.archive, thumb: r.thumb });
-    return id;
+    let orig = img.orig;
+    if (src === img) { // erstes Markieren: Original als eigene Datei sichern
+      orig = { id: newId(when) };
+      await db.imgPut({ id: orig.id, archive: blob });
+    }
+    return { img: { id, orig: { id: orig.id, ...(orig.rid ? { rid: orig.rid } : {}) }, mk: items }, drop: [{ f: img, kind: "img" }] };
   } catch (e) {
     toast("Speichern fehlgeschlagen: " + (e.message || e), "error", 7000);
     return null;
   } finally { setBusy(null); }
+}
+
+// Datei(en) eines Fotos entfernen: auf dem Gerät löschen, in OneDrive in den Papierkorb
+function dropFile(p, d, f, kind = "img") {
+  if (!f || !f.id) return;
+  if (f.rid) p.pendingDeletes.push({ id: f.rid, parent: (d.remote || {})[kind === "orig" ? "origId" : "bilderId"] || null });
+  db.imgDelete(f.id).catch(() => {});
+}
+function dropImage(p, d, img) {
+  dropFile(p, d, img, "img");
+  if (img && img.orig) dropFile(p, d, img.orig, "orig");
+}
+function dropDraftImage(id) {
+  const m = draftMk[id];
+  delete draftMk[id];
+  db.imgDelete(id).catch(() => {});
+  if (m && m.orig && m.orig.id) db.imgDelete(m.orig.id).catch(() => {});
 }
 
 async function processFiles(files) {
@@ -2057,7 +2138,8 @@ async function addEntry() {
     return;
   }
   if (guardContentEdit() === false) return;
-  const ne = { id: newId(), description: text, images: anl ? [] : imgs.map((id) => ({ id })), updatedAt: Date.now() };
+  const ne = { id: newId(), description: text, images: anl ? [] : imgs.map((id) => ({ id, ...(draftMk[id] ? { orig: { ...draftMk[id].orig }, mk: draftMk[id].mk } : {}) })), updatedAt: Date.now() };
+  for (const id of imgs) delete draftMk[id];
   if (anl) ne.anlage = { ...anl };
   d.entries.push(ne);
   drafts[d.id] = "";
@@ -2114,10 +2196,7 @@ function renderEntries(container, p, d) {
       if (g === "ok" && !confirm(`Eintrag ${i + 1} wirklich löschen?`)) return;
       const f = findEntry();
       if (!f) return;
-      for (const img of f.ce.images) {
-        if (img.rid) f.cp.pendingDeletes.push({ id: img.rid, parent: (f.cd.remote || {}).bilderId || null });
-        try { await db.imgDelete(img.id); } catch {}
-      }
+      for (const img of f.ce.images) dropImage(f.cp, f.cd, img);
       if (f.ce.anlage) dropAnlage(f.cp, f.cd, f.ce.anlage);
       deleteEntry(f.cp, f.cd, en.id);
       renderNow();
@@ -2131,16 +2210,15 @@ function renderEntries(container, p, d) {
         const f0 = findEntry();
         const img0 = f0 && f0.ce.images.find((x) => x.id === b.dataset.editImg);
         if (!img0) return;
-        const nid = await markImage(img0);
-        if (!nid) return;
+        const res = await markImage(img0);
+        if (!res) return;
         const f = findEntry();
         if (!f) return;
         const i = f.ce.images.findIndex((x) => x.id === img0.id);
         if (i < 0) return;
-        // bearbeitetes Foto ersetzt das alte (gleiche Stelle); das alte wird in OneDrive entfernt
-        f.ce.images[i] = { id: nid };
-        if (img0.rid) f.cp.pendingDeletes.push({ id: img0.rid, parent: (f.cd.remote || {}).bilderId || null });
-        try { await db.imgDelete(img0.id); } catch {}
+        // markiertes Foto ersetzt das alte (gleiche Stelle); das alte wird in OneDrive entfernt
+        f.ce.images[i] = res.img;
+        for (const x of res.drop) dropFile(f.cp, f.cd, x.f, x.kind);
         touchEntry(f.cp, f.cd, f.ce);
         renderNow();
       };
@@ -2157,8 +2235,7 @@ function renderEntries(container, p, d) {
         const img = f.ce.images.find((x) => x.id === b.dataset.delImg);
         if (!img) return;
         f.ce.images = f.ce.images.filter((x) => x !== img);
-        if (img.rid) f.cp.pendingDeletes.push({ id: img.rid, parent: (f.cd.remote || {}).bilderId || null });
-        try { await db.imgDelete(img.id); } catch {}
+        dropImage(f.cp, f.cd, img);
         touchEntry(f.cp, f.cd, f.ce);
         renderNow();
       };
@@ -2201,6 +2278,21 @@ function renderEntries(container, p, d) {
 
     const ao = $("[data-anl-open]", c);
     if (ao) ao.onclick = () => { const f = findEntry(); if (f && f.ce.anlage) openAnlage(f.ce.anlage); };
+    const am = $("[data-anl-mark]", c);
+    if (am) am.onclick = async () => {
+      const g = guardContentEdit();
+      if (g === false) return;
+      const f0 = findEntry();
+      if (!f0 || !f0.ce.anlage) return;
+      const aid = f0.ce.anlage.id;
+      const mk = await markAnlage(f0.ce.anlage);
+      if (mk === undefined) return;
+      const f = findEntry();
+      if (!f || !f.ce.anlage || f.ce.anlage.id !== aid) return;
+      if (mk) f.ce.anlage.mk = mk; else delete f.ce.anlage.mk;
+      touchEntry(f.cp, f.cd, f.ce);
+      renderNow();
+    };
     const ad = $("[data-anl-del]", c);
     if (ad) ad.onclick = async () => {
       const g = guardContentEdit();
@@ -2289,8 +2381,7 @@ function wireExtraPhotos(card) {
       if (!confirm("Foto löschen?")) return;
       const f = findExtra(b.dataset.delImg);
       if (!f) return;
-      if (f.img.rid) f.cp.pendingDeletes.push({ id: f.img.rid, parent: (f.cd.remote || {}).bilderId || null });
-      try { await db.imgDelete(f.img.id); } catch {}
+      dropImage(f.cp, f.cd, f.img);
       dropImg(f);
       renderNow();
     };
@@ -2300,14 +2391,13 @@ function wireExtraPhotos(card) {
       e.stopPropagation();
       const f0 = findExtra(b.dataset.editImg);
       if (!f0) return;
-      const nid = await markImage(f0.img);
-      if (!nid) return;
+      const res = await markImage(f0.img);
+      if (!res) return;
       const f = findExtra(f0.img.id);
       if (!f) return;
       const i = f.ce.images.indexOf(f.img);
-      f.ce.images[i] = { id: nid };
-      if (f.img.rid) f.cp.pendingDeletes.push({ id: f.img.rid, parent: (f.cd.remote || {}).bilderId || null });
-      try { await db.imgDelete(f.img.id); } catch {}
+      f.ce.images[i] = res.img;
+      for (const x of res.drop) dropFile(f.cp, f.cd, x.f, x.kind);
       touchEntry(f.cp, f.cd, f.ce);
       renderNow();
     };
@@ -2822,6 +2912,7 @@ async function cleanupOrphanImages() {
     for (const p of allProjects()) for (const img of filesOfProject(p)) used.add(img.id);
     for (const ids of Object.values(draftImgs)) ids.forEach((id) => used.add(id));
     for (const a of Object.values(draftAnl)) if (a && a.id) used.add(a.id);
+    for (const m of Object.values(draftMk)) if (m && m.orig && m.orig.id) used.add(m.orig.id);
     const keys = await db.imgKeys();
     for (const k of keys) if (!used.has(k)) await db.imgDelete(k);
   } catch (e) { console.warn("Aufräumen", e); }
@@ -2998,10 +3089,12 @@ function versionMismatch() {
   if (!S.state.drafts || typeof S.state.drafts !== "object") S.state.drafts = {};
   if (!S.state.draftImgs || typeof S.state.draftImgs !== "object") S.state.draftImgs = {};
   if (!S.state.draftAnl || typeof S.state.draftAnl !== "object") S.state.draftAnl = {};
+  if (!S.state.draftMk || typeof S.state.draftMk !== "object") S.state.draftMk = {};
   if (S.state.listScroll && typeof S.state.listScroll === "object") listScroll = S.state.listScroll;
   drafts = S.state.drafts;
   draftImgs = S.state.draftImgs;
   draftAnl = S.state.draftAnl;
+  draftMk = S.state.draftMk;
 
   // Browser schließen, während noch hochgeladen wird -> nachfragen (PC)
   window.addEventListener("beforeunload", (e) => {

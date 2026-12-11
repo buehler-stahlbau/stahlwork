@@ -28,7 +28,7 @@ import * as db from "./db.js";
 import { CONFIG } from "./config.js";
 import {
   S, saveNow, allProjects, findByNumber, isActive, moveLocal, uniqueProjectId,
-  removeProjectLocal, normalizeProject, imagesOfDoc, imagesOfProject, anlagenOfDoc, filesOfDoc, filesOfProject,
+  removeProjectLocal, normalizeProject, imagesOfDoc, imagesOfProject, anlagenOfDoc, origsOfDoc, filesOfDoc, filesOfProject,
 } from "./store.js";
 import { sanitizeName, projectLabel, sleep, isoDay } from "./util.js";
 import { makeThumb } from "./images.js";
@@ -648,6 +648,13 @@ async function relinkArchive(folderId, proj) {
       const aByName = new Map(aFiles.filter((x) => x.file).map((x) => [x.name, x.id]));
       for (const a of anlagenOfDoc(d)) a.rid = aByName.get(anlageFileName(a)) || null;
     }
+    if (origsOfDoc(d).length) {
+      const of = (await od.listChildren(f.id)).find((k) => k.folder && k.name === ORIG_FOLDER);
+      if (of) d.remote.origId = of.id;
+      const oFiles = of ? await od.listChildren(of.id) : [];
+      const oByName = new Map(oFiles.filter((x) => x.file).map((x) => [x.name, x.id]));
+      for (const o of origsOfDoc(d)) o.rid = oByName.get(`${o.id}.jpg`) || null;
+    }
   }
   return data;
 }
@@ -795,6 +802,8 @@ async function syncProject(p, root, dataDir, outbox) {
 
 // PDF-Anlagen liegen im Doku-Ordner unter „Anlagen“, Dateiname „<Kennung> <Originalname>.pdf“ (eindeutig, lesbar)
 export const ANL_FOLDER = "Anlagen";
+// Originale markierter Fotos (ohne Markierungen) – damit Markierungen später geändert oder entfernt werden können
+export const ORIG_FOLDER = "Originalfotos";
 export function anlageFileName(a) {
   const stem = sanitizeName(String(a.name || "Anlage").replace(/\.pdf$/i, "")).slice(0, 80) || "Anlage";
   return `${a.id} ${stem}.pdf`;
@@ -821,6 +830,10 @@ async function verifyDocFolders(p, d) {
     if (await od.isChildOf(r.anlagenId, r.folderId)) verifiedIds.add(r.anlagenId);
     else d.remote.anlagenId = null;
   }
+  if (r.origId && !verifiedIds.has(r.origId)) {
+    if (await od.isChildOf(r.origId, r.folderId)) verifiedIds.add(r.origId);
+    else d.remote.origId = null;
+  }
 }
 
 async function syncDoc(p, d, retry = true, write = false) {
@@ -832,7 +845,7 @@ async function syncDoc(p, d, retry = true, write = false) {
   try {
     if (!d.remote.folderId) {
       const f = await od.createFolder(p.remote.folderId, want, "rename");
-      d.remote = { folderId: f.id, baseName: want, bilderId: null, anlagenId: null };
+      d.remote = { folderId: f.id, baseName: want, bilderId: null, anlagenId: null, origId: null };
       verifiedIds.add(f.id);
     } else if (d.remote.baseName !== want) {
       await od.renameItem(d.remote.folderId, want);
@@ -851,6 +864,21 @@ async function syncDoc(p, d, retry = true, write = false) {
       if (!rec || !rec.archive) { a.missing = true; continue; }
       const item = await od.uploadFile(d.remote.anlagenId, anlageFileName(a), rec.archive, "application/pdf");
       a.rid = item.id;
+      setStatus("syncing");
+    }
+
+    // Originale markierter Fotos: Unterordner „Originalfotos“
+    const oTodo = origsOfDoc(d).filter((o) => !o.rid && !o.missing);
+    if (oTodo.length && !d.remote.origId) {
+      const of = await od.ensureFolder(d.remote.folderId, ORIG_FOLDER);
+      d.remote.origId = of.id;
+      verifiedIds.add(of.id);
+    }
+    for (const o of oTodo) {
+      const rec = await db.imgGet(o.id);
+      if (!rec || !rec.archive) { o.missing = true; continue; }
+      const item = await od.uploadFile(d.remote.origId, `${o.id}.jpg`, rec.archive, "image/jpeg");
+      o.rid = item.id;
       setStatus("syncing");
     }
 
@@ -883,8 +911,8 @@ async function syncDoc(p, d, retry = true, write = false) {
 const EXTRA_KEY = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
 const DOC_KNOWN = new Set(["id", "title", "date", "updatedAt", "metaAt", "protocol", "pdfCodes", "deletedEntries", "deletedAtt", "remote", "entries"]);
 const ENTRY_KNOWN = new Set(["id", "description", "updatedAt", "images", "anlage"]);
-const ANL_KNOWN = new Set(["id", "rid", "name", "pages", "size"]);
-const IMG_KNOWN = new Set(["id", "rid"]);
+const ANL_KNOWN = new Set(["id", "rid", "name", "pages", "size", "mk"]);
+const IMG_KNOWN = new Set(["id", "rid", "orig", "mk"]);
 function extraFields(o, known) {
   const out = {};
   let n = 0;
@@ -925,16 +953,19 @@ function serialize(p) {
         baseName: d.remote?.baseName || null,
         bilderId: d.remote?.bilderId || null,
         ...(d.remote?.anlagenId ? { anlagenId: d.remote.anlagenId } : {}),
+        ...(d.remote?.origId ? { origId: d.remote.origId } : {}),
       },
       entries: (d.entries || []).map((e) => ({
         ...extraFields(e, ENTRY_KNOWN),
         id: e.id,
         description: e.description || "",
         updatedAt: e.updatedAt || 0,
-        images: (e.images || []).map((i) => ({ ...extraFields(i, IMG_KNOWN), id: i.id, rid: i.rid || null })),
+        images: (e.images || []).map((i) => ({ ...extraFields(i, IMG_KNOWN), id: i.id, rid: i.rid || null,
+          ...(i.orig && i.orig.id ? { orig: { id: i.orig.id, rid: i.orig.rid || null }, mk: Array.isArray(i.mk) ? i.mk : [] } : {}) })),
         ...(e.anlage && e.anlage.id ? { anlage: {
           ...extraFields(e.anlage, ANL_KNOWN), id: e.anlage.id, rid: e.anlage.rid || null,
           name: String(e.anlage.name || "Anlage.pdf"), pages: e.anlage.pages || 0, size: e.anlage.size || 0,
+          ...(e.anlage.mk && typeof e.anlage.mk === "object" && Object.keys(e.anlage.mk).length ? { mk: e.anlage.mk } : {}),
         } } : {}),
       })),
     })),
@@ -945,7 +976,11 @@ function cleanDoc(d) {
   const c = JSON.parse(JSON.stringify(d));
   c.remote = c.remote || {};
   for (const e of c.entries || []) {
-    for (const i of e.images || []) if (!i.rid) delete i.rid;
+    for (const i of e.images || []) {
+      if (!i.rid) delete i.rid;
+      if (i.orig && !i.orig.rid) delete i.orig.rid;
+      if (i.orig && !i.orig.id) { delete i.orig; delete i.mk; }
+    }
     if (e.anlage && !e.anlage.rid) delete e.anlage.rid;
   }
   return c;
@@ -1025,6 +1060,8 @@ function mergeDoc(ld, rd) {
   ld.entries = mergeList(ld.entries, rd.entries, ld.deletedEntries, lAt, rAt, (win, other) => {
     const rids = new Map((other.images || []).map((i) => [i.id, i.rid]));
     for (const i of win.images || []) if (!i.rid && rids.get(i.id)) i.rid = rids.get(i.id);
+    const orids = new Map((other.images || []).filter((i) => i.orig && i.orig.rid).map((i) => [i.orig.id, i.orig.rid]));
+    for (const i of win.images || []) if (i.orig && !i.orig.rid && orids.get(i.orig.id)) i.orig.rid = orids.get(i.orig.id);
     if (win.anlage && other.anlage && win.anlage.id === other.anlage.id && !win.anlage.rid && other.anlage.rid) win.anlage.rid = other.anlage.rid;
   });
   // Protokoll
@@ -1045,7 +1082,7 @@ function mergeDoc(ld, rd) {
   ld.pdfCodes = [...codes.values()].sort((a, b) => a.at - b.at).slice(-30);
   // OneDrive-Ordner der Doku
   ld.remote = ld.remote || {};
-  for (const k of ["folderId", "baseName", "bilderId", "anlagenId"]) if (!ld.remote[k] && rd.remote && rd.remote[k]) ld.remote[k] = rd.remote[k];
+  for (const k of ["folderId", "baseName", "bilderId", "anlagenId", "origId"]) if (!ld.remote[k] && rd.remote && rd.remote[k]) ld.remote[k] = rd.remote[k];
   ld.updatedAt = Math.max(lAt, rAt);
 }
 
@@ -1081,24 +1118,24 @@ async function mergeRemote(p, r) {
       for (const id of before) { try { await db.imgDelete(id); } catch {} } // Fotos, die nicht mehr vorkommen
     } else if ((rd.updatedAt || 0) > (ld.updatedAt || 0)) {
       // Remote ist neuer -> lokal ersetzen (Objekt bleibt dasselbe)
-      const oldRids = new Map(imagesOfDoc(ld).map((x) => [x.id, x.rid]));
+      const oldRids = new Map(filesOfDoc(ld).map((x) => [x.id, x.rid]));
       const oldIds = new Set(oldRids.keys());
       const oldRemote = ld.remote || {};
       const fresh = cleanDoc(rd);
       for (const k of Object.keys(ld)) delete ld[k];
       Object.assign(ld, fresh);
       ld.remote = { ...oldRemote, ...Object.fromEntries(Object.entries(fresh.remote).filter(([, v]) => v)) };
-      for (const img of imagesOfDoc(ld)) {
+      for (const img of filesOfDoc(ld)) {
         if (!img.rid && oldRids.get(img.id)) img.rid = oldRids.get(img.id);
         oldIds.delete(img.id);
       }
       for (const id of oldIds) { try { await db.imgDelete(id); } catch {} }
     } else {
       // Lokal ist neuer/gleich -> nur fehlende OneDrive-IDs übernehmen
-      const rRids = new Map(imagesOfDoc(rd).map((x) => [x.id, x.rid]));
-      for (const img of imagesOfDoc(ld)) if (!img.rid && rRids.get(img.id)) img.rid = rRids.get(img.id);
+      const rRids = new Map(filesOfDoc(rd).map((x) => [x.id, x.rid]));
+      for (const img of filesOfDoc(ld)) if (!img.rid && rRids.get(img.id)) img.rid = rRids.get(img.id);
       ld.remote = ld.remote || {};
-      for (const k of ["folderId", "baseName", "bilderId"]) {
+      for (const k of ["folderId", "baseName", "bilderId", "anlagenId", "origId"]) {
         if (!ld.remote[k] && rd.remote && rd.remote[k]) ld.remote[k] = rd.remote[k];
       }
     }
@@ -1122,6 +1159,11 @@ async function applyCachePolicy(p) {
   for (const d of p.docs || []) for (const a of anlagenOfDoc(d)) {
     if (!a.rid) continue;
     try { const rec = await db.imgGet(a.id); if (rec) await db.imgDelete(a.id); } catch (e) { console.warn("Anlage-Cache", a.id, e); }
+  }
+  // Originale markierter Fotos: werden nur zum erneuten Markieren gebraucht -> nach dem Hochladen nur in OneDrive
+  for (const d of p.docs || []) for (const o of origsOfDoc(d)) {
+    if (!o.rid) continue;
+    try { const rec = await db.imgGet(o.id); if (rec) await db.imgDelete(o.id); } catch (e) { console.warn("Original-Cache", o.id, e); }
   }
   for (const img of imagesOfProject(p)) {
     if (!img.rid) continue; // noch nicht in OneDrive: Original bleibt auf dem Gerät

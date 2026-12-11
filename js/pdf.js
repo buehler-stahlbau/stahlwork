@@ -12,6 +12,7 @@ import { formatDateDE, formatDateTimeDE, sanitizeName, isoDay } from "./util.js"
 import { contentCode, sigValid, isSafeSig } from "./integrity.js";
 import { pdfEntries, creatorName, anlageNumbers } from "./store.js";
 import { appendAnlagen } from "./anlage.js";
+import { markPdf, hasMarks } from "./draw.js";
 
 export const PDF_MAX_BYTES = 15 * 1024 * 1024;
 const IMG_BUDGET = 13.5 * 1024 * 1024;
@@ -112,7 +113,13 @@ export async function buildPdf(p, d, onProgress = () => {}) {
     if (!anlNo.has(e.id)) continue;
     const no = anlNo.get(e.id);
     onProgress(`Anlage ${no} laden …`);
-    const blob = await anlageBlob(e.anlage);
+    let blob = await anlageBlob(e.anlage);
+    // Markierungen als eigene Ebene auf die Seiten (vor dem evtl. Verkleinern – bleiben so immer sichtbar)
+    if (blob && hasMarks(e.anlage.mk)) {
+      onProgress(`Anlage ${no}: Markierungen …`);
+      try { blob = new Blob([await markPdf(new Uint8Array(await blob.arrayBuffer()), e.anlage.mk)], { type: "application/pdf" }); }
+      catch (err) { console.warn("Markierungen Anlage", no, err); blob = null; }
+    }
     if (blob) anl.push({ no, name: e.anlage.name, blob });
     else anlMissing.push(no);
   }

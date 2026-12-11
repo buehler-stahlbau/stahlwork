@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.31.5-beta" />
+  <meta name="app-version" content="3.32.0-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -1009,32 +1009,57 @@
     .img-edit { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 34px; height: 34px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.55); color: rgba(30,30,30,.8); display: flex; align-items: center; justify-content: center; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); box-shadow: 0 1px 3px rgba(0,0,0,.2); cursor: pointer; }
     .img-edit .ico { width: 17px; height: 17px; }
     @media (hover: hover) and (pointer: fine){ .img-edit { opacity: .7; } .image-wrapper:hover .img-edit { opacity: 1; background: rgba(255,255,255,.85); } }
-    /* Zeichen-Editor (Vollbild) */
+    /* Markieren (Vollbild): Fotos und PDF-Anlagen */
     .draw-modal { position: fixed; inset: 0; z-index: 4000; background: #1d1c1a; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; grid-template-areas: "tools acts" "stage stage"; padding: calc(8px + var(--safe-top)) 8px calc(8px + var(--safe-bottom)); gap: 8px; }
+    .draw-modal.has-pages { grid-template-rows: auto 1fr auto; grid-template-areas: "tools acts" "stage stage" "pages pages"; }
     .draw-tools { grid-area: tools; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .draw-acts { grid-area: acts; display: flex; align-items: center; gap: 8px; }
-    .draw-stage { grid-area: stage; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .draw-stage { grid-area: stage; min-height: 0; position: relative; overflow: hidden; touch-action: none; }
+    .draw-pages { grid-area: pages; display: flex; align-items: center; justify-content: center; gap: 14px; color: #fff; }
+    .draw-pages button { width: 44px; height: 36px; min-height: 0; padding: 0; border-radius: 8px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: #fff; font-size: 1.5rem; line-height: 1; }
+    .draw-pages button:disabled { opacity: .3; }
+    .draw-pno { min-width: 120px; text-align: center; font-weight: 600; }
     /* Handy: wie in Apps üblich – unten links Abbrechen, unten rechts Speichern (PC: oben rechts) */
     @media (max-width: 760px){
       .draw-modal { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; grid-template-areas: "tools" "stage" "acts"; }
+      .draw-modal.has-pages { grid-template-rows: auto 1fr auto auto; grid-template-areas: "tools" "stage" "pages" "acts"; }
       .draw-tools { justify-content: center; gap: 5px; }
       .draw-acts { justify-content: space-between; }
-      .draw-acts button { min-width: 120px; }
+      .draw-acts > button { min-width: 110px; }
+      .draw-cancel { order: 0; } .draw-hist { order: 1; } .draw-save { order: 2; }
     }
+    .draw-hist { display: flex; gap: 8px; margin-right: 8px; }
+    @media (max-width: 760px){ .draw-hist { margin: 0; } }
+    @media (max-width: 360px){ .draw-acts > button { min-width: 92px; padding-left: 10px; padding-right: 10px; } }
     .draw-col { width: 34px; height: 34px; min-height: 0; padding: 0; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); background: var(--c); cursor: pointer; }
     .draw-col.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
-    .draw-eraser { width: 38px; height: 34px; min-height: 0; padding: 0; border-radius: 8px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-    .draw-eraser.on { background: rgba(255,255,255,.22); border-color: #fff; }
+    .draw-tool { width: 38px; height: 34px; min-height: 0; padding: 0; border-radius: 8px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+    .draw-tool.on { background: rgba(255,255,255,.22); border-color: #fff; }
+    .draw-tool:disabled { opacity: .35; }
     .draw-size { width: 34px; height: 34px; min-height: 0; padding: 0; border-radius: 8px; border: 1px solid rgba(255,255,255,.25); background: transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
     .draw-size i { display: block; width: var(--d); height: var(--d); border-radius: 50%; background: #fff; }
     .draw-size.on { background: rgba(255,255,255,.18); border-color: #fff; }
-    .draw-undo { width: 38px; height: 34px; min-height: 0; padding: 0; border-radius: 8px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; }
-    .draw-undo:disabled { opacity: .35; }
     .draw-sep { width: 1px; height: 24px; background: rgba(255,255,255,.2); }
-    .draw-canvas { position: relative; }
+    @media (max-width: 420px){
+      .draw-tools { gap: 4px; }
+      .draw-col, .draw-size { width: 31px; height: 31px; }
+      .draw-tools .draw-tool { width: 33px; height: 31px; }
+      .draw-sep { display: none; }
+    }
+    @media (max-width: 340px){ .draw-col, .draw-size, .draw-tools .draw-tool { width: 29px; height: 29px; } }
+    .draw-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
     .draw-canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
     .draw-canvas canvas.base { background: #fff; }
-    .draw-canvas canvas.ink { touch-action: none; cursor: crosshair; }
+    .draw-canvas canvas.ink { cursor: crosshair; }
+    .draw-fit { position: absolute; right: 8px; top: 8px; width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+    .draw-fit[hidden], .draw-busy[hidden] { display: none; }
+    .draw-busy { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); color: #fff; background: rgba(0,0,0,.6); padding: 8px 14px; border-radius: 8px; }
+    .draw-ask { position: absolute; inset: 0; z-index: 2; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .draw-ask.draw-textask { align-items: flex-start; padding-top: calc(60px + var(--safe-top)); }
+    .draw-ask-box { background: #fff; color: var(--brand-gray-900, #222); border-radius: 12px; padding: 16px; width: min(420px, 100%); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+    .draw-ask-box p { margin: 0 0 14px; font-weight: 600; }
+    .draw-ask-box textarea { width: 100%; box-sizing: border-box; font-size: 16px; margin-bottom: 12px; }
+    .draw-ask-btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
     .images img { width:84px; height:84px; object-fit:cover; border-radius:8px; border:1px solid var(--brand-gray-200); background: var(--brand-gray-200); cursor: zoom-in; display:block; }
     .images img.missing { opacity:.4; }
     .img-delete { position:absolute; top:-8px; right:-8px; width:26px; height:26px; min-height: 0; padding:0; background: var(--brand-red); color:#fff; border: 2px solid #fff; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:15px; line-height:1; }
@@ -1048,6 +1073,8 @@
     .anl-m { font-size:.82rem; grid-column:2; }
     .anl-ref .img-pending { position:static; }
     .anl-del { flex:0 0 auto; width:30px; height:30px; min-height:0; padding:0; background: var(--brand-red); color:#fff; border:none; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:16px; line-height:1; }
+    .anl-mark { flex:0 0 auto; width:34px; height:34px; min-height:0; padding:0; background:#fff; color: var(--brand-gray-900); border:1px solid var(--brand-gray-200); border-radius:8px; display:flex; align-items:center; justify-content:center; }
+    .anl-mark .ico { width:17px; height:17px; }
     #draftAnl .anl-ref { margin: 0 0 8px; }
 
     /* ---------- Abnahmeprotokoll ---------- */

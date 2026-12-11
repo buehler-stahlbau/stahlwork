@@ -80,6 +80,8 @@ export function contentCode(p, d) {
     e: (d.entries || []).filter((e) => !(e.pdf === false || String(e.id || "").endsWith("-wf"))).map((e) => {
       const x = [String(e.description || "").trim(), (e.images || []).map((i) => i.id)];
       if (e.anlage && e.anlage.id) x.push(String(e.anlage.id));
+      // Markierungen einer Anlage zählen zum Inhalt (markierte Fotos haben ohnehin eine neue Kennung)
+      if (e.anlage && e.anlage.mk && Object.keys(e.anlage.mk).length) x.push(JSON.stringify(Object.keys(e.anlage.mk).sort((a, b) => a - b).map((k) => [k, e.anlage.mk[k]])));
       return x;
     }),
   };

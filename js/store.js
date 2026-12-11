@@ -319,8 +319,14 @@ export function anlageNumbers(d) {
   for (const e of pdfEntries(d)) if (e.anlage && e.anlage.id) m.set(e.id, m.size + 1);
   return m;
 }
-// Fotos + Anlagen (alles, was als Datei auf dem Gerät liegen und hochgeladen werden kann)
-export function filesOfDoc(d) { return [...imagesOfDoc(d), ...anlagenOfDoc(d)]; }
+// Originale markierter Fotos (das sichtbare Foto ist das markierte; das Original bleibt für spätere Änderungen)
+export function origsOfDoc(d) {
+  const out = [];
+  for (const i of imagesOfDoc(d || {})) if (i.orig && i.orig.id) out.push(i.orig);
+  return out;
+}
+// Fotos + Anlagen + Originale (alles, was als Datei auf dem Gerät liegen und hochgeladen werden kann)
+export function filesOfDoc(d) { return [...imagesOfDoc(d), ...anlagenOfDoc(d), ...origsOfDoc(d)]; }
 export function filesOfProject(p) {
   const out = [];
   for (const d of p.docs || []) out.push(...filesOfDoc(d));
