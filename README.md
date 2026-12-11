@@ -25,6 +25,8 @@ vendor/               jsPDF 2.5.1, MSAL Browser 2.39.0, pdf.js 3.11, Leaflet 1.9
 ## Ablage in OneDrive
 
 ```
+_BV/
+  bauvorhaben.json                   Grunddaten aller BV (Nummer, Bauherr, Ort, Kartenposition, Status)
 BauDoc/
   _daten/                            nur für die App – nicht anfassen
     bv-<Ordner-ID>.json              Texte + Struktur je BV
@@ -42,6 +44,10 @@ BauDoc/
   mit je einer Zeile pro Modul (BauDoc/BauMon/BauKon – nur mit dem jeweiligen Recht).
 - **BauDoc** zeigt nur die eigenen Favoriten; über das Suchfeld sind auch andere
   BV erreichbar („Weitere Bauvorhaben“).
+- **_BV/bauvorhaben.json** (seit 3.34): Grundlage für alle Module, Schlüssel = ID des BV-Ordners
+  in BauDoc. Übergang: Welche BV es gibt, bestimmen weiter die BV-Ordner in BauDoc (ältere
+  App-Versionen kennen nur diese); Bauherr/Ort/Position werden je Feld abgeglichen. Findet die App
+  in BauDoc plötzlich keinen BV-Ordner mehr, bricht sie den Abgleich ab, statt BV zu entfernen.
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
   komplett auf dem Gerät gehalten, inkl. Fotos.
 - **Andere Bauvorhaben** erscheinen nur in der Liste. Der Inhalt wird beim Öffnen

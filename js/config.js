@@ -17,7 +17,8 @@ export const CONFIG = {
   legacyAppFolders: ["BauHub", "Gscheidle", "Bühler"],     // frühere Namen des Hauptordners (werden automatisch umgezogen)
   rootFolder: "BauDoc",     // Ordner der Sparte BauDoc: <appFolder>/BauDoc/<BV>/<Doku>
   archiveFolder: "_Archiv",
-  dataFolder: "_daten",     // nur für die App: Inhalte je BV + Favoriten je Nutzer
+  dataFolder: "_daten",
+  bvFolder: "_BV",          // <appFolder>/_BV/bauvorhaben.json: Grunddaten aller BV (für alle Module)     // nur für die App: Inhalte je BV + Favoriten je Nutzer
   usersFolder: "nutzer",    // Unterordner in _daten: je Nutzer eine Datei mit seinen Favoriten
   legacyUsersFolder: "_Nutzer", // bis Version 2.8 (wird automatisch umgezogen)
   scopes: ["User.Read", "Files.ReadWrite"],
@@ -38,4 +39,4 @@ export const SPARTEN = [
   { id: "mon", name: "BauMon", desc: "Montage", icon: "sparte-baumon.svg" },
 ];
 
-export const APP_VERSION = "3.33.1-beta";
+export const APP_VERSION = "3.34.0-beta";
