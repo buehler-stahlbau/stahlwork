@@ -639,7 +639,10 @@ async function relinkArchive(folderId, proj) {
     const files = bilder ? await od.listChildren(bilder.id) : [];
     const byName = new Map(files.filter((x) => x.file).map((x) => [x.name, x.id]));
     for (const e of d.entries || []) {
-      for (const i of e.images || []) i.rid = byName.get(`${i.id}.jpg`) || null;
+      for (const i of e.images || []) {
+        i.rid = byName.get(imageFileName(i)) || byName.get(`${i.id}.jpg`) || null;
+        if (i.orig && i.orig.id) i.orig.rid = byName.get(`${i.orig.id}.jpg`) || null;
+      }
     }
     if (anlagenOfDoc(d).length) {
       const af = (await od.listChildren(f.id)).find((k) => k.folder && k.name === ANL_FOLDER);
@@ -647,13 +650,6 @@ async function relinkArchive(folderId, proj) {
       const aFiles = af ? await od.listChildren(af.id) : [];
       const aByName = new Map(aFiles.filter((x) => x.file).map((x) => [x.name, x.id]));
       for (const a of anlagenOfDoc(d)) a.rid = aByName.get(anlageFileName(a)) || null;
-    }
-    if (origsOfDoc(d).length) {
-      const of = (await od.listChildren(f.id)).find((k) => k.folder && k.name === ORIG_FOLDER);
-      if (of) d.remote.origId = of.id;
-      const oFiles = of ? await od.listChildren(of.id) : [];
-      const oByName = new Map(oFiles.filter((x) => x.file).map((x) => [x.name, x.id]));
-      for (const o of origsOfDoc(d)) o.rid = oByName.get(`${o.id}.jpg`) || null;
     }
   }
   return data;
@@ -802,8 +798,9 @@ async function syncProject(p, root, dataDir, outbox) {
 
 // PDF-Anlagen liegen im Doku-Ordner unter „Anlagen“, Dateiname „<Kennung> <Originalname>.pdf“ (eindeutig, lesbar)
 export const ANL_FOLDER = "Anlagen";
-// Originale markierter Fotos (ohne Markierungen) – damit Markierungen später geändert oder entfernt werden können
-export const ORIG_FOLDER = "Originalfotos";
+// Fotos in „Bilder“: „<Kennung>.jpg“; markierte Fotos „<Kennung> markiert.jpg“.
+// Das Original eines markierten Fotos liegt daneben als normales Foto (für spätere Änderungen der Markierungen).
+export function imageFileName(img) { return img.orig && img.orig.id ? `${img.id} markiert.jpg` : `${img.id}.jpg`; }
 export function anlageFileName(a) {
   const stem = sanitizeName(String(a.name || "Anlage").replace(/\.pdf$/i, "")).slice(0, 80) || "Anlage";
   return `${a.id} ${stem}.pdf`;
@@ -830,10 +827,7 @@ async function verifyDocFolders(p, d) {
     if (await od.isChildOf(r.anlagenId, r.folderId)) verifiedIds.add(r.anlagenId);
     else d.remote.anlagenId = null;
   }
-  if (r.origId && !verifiedIds.has(r.origId)) {
-    if (await od.isChildOf(r.origId, r.folderId)) verifiedIds.add(r.origId);
-    else d.remote.origId = null;
-  }
+
 }
 
 async function syncDoc(p, d, retry = true, write = false) {
@@ -845,7 +839,7 @@ async function syncDoc(p, d, retry = true, write = false) {
   try {
     if (!d.remote.folderId) {
       const f = await od.createFolder(p.remote.folderId, want, "rename");
-      d.remote = { folderId: f.id, baseName: want, bilderId: null, anlagenId: null, origId: null };
+      d.remote = { folderId: f.id, baseName: want, bilderId: null, anlagenId: null };
       verifiedIds.add(f.id);
     } else if (d.remote.baseName !== want) {
       await od.renameItem(d.remote.folderId, want);
@@ -867,22 +861,8 @@ async function syncDoc(p, d, retry = true, write = false) {
       setStatus("syncing");
     }
 
-    // Originale markierter Fotos: Unterordner „Originalfotos“
-    const oTodo = origsOfDoc(d).filter((o) => !o.rid && !o.missing);
-    if (oTodo.length && !d.remote.origId) {
-      const of = await od.ensureFolder(d.remote.folderId, ORIG_FOLDER);
-      d.remote.origId = of.id;
-      verifiedIds.add(of.id);
-    }
-    for (const o of oTodo) {
-      const rec = await db.imgGet(o.id);
-      if (!rec || !rec.archive) { o.missing = true; continue; }
-      const item = await od.uploadFile(d.remote.origId, `${o.id}.jpg`, rec.archive, "image/jpeg");
-      o.rid = item.id;
-      setStatus("syncing");
-    }
-
-    const todo = imagesOfDoc(d).filter((i) => !i.rid && !i.missing);
+    // Fotos und Originale markierter Fotos: beide in „Bilder“ (Name zeigt, was markiert ist)
+    const todo = [...imagesOfDoc(d), ...origsOfDoc(d)].filter((i) => !i.rid && !i.missing);
     if (!todo.length) return;
     if (!d.remote.bilderId) {
       const b = await od.ensureFolder(d.remote.folderId, "Bilder");
@@ -892,7 +872,7 @@ async function syncDoc(p, d, retry = true, write = false) {
     for (const img of todo) {
       const rec = await db.imgGet(img.id);
       if (!rec || !rec.archive) { img.missing = true; continue; }
-      const item = await od.uploadFile(d.remote.bilderId, `${img.id}.jpg`, rec.archive, "image/jpeg");
+      const item = await od.uploadFile(d.remote.bilderId, imageFileName(img), rec.archive, "image/jpeg");
       img.rid = item.id;
       setStatus("syncing");
     }
@@ -953,7 +933,6 @@ function serialize(p) {
         baseName: d.remote?.baseName || null,
         bilderId: d.remote?.bilderId || null,
         ...(d.remote?.anlagenId ? { anlagenId: d.remote.anlagenId } : {}),
-        ...(d.remote?.origId ? { origId: d.remote.origId } : {}),
       },
       entries: (d.entries || []).map((e) => ({
         ...extraFields(e, ENTRY_KNOWN),
@@ -1082,7 +1061,7 @@ function mergeDoc(ld, rd) {
   ld.pdfCodes = [...codes.values()].sort((a, b) => a.at - b.at).slice(-30);
   // OneDrive-Ordner der Doku
   ld.remote = ld.remote || {};
-  for (const k of ["folderId", "baseName", "bilderId", "anlagenId", "origId"]) if (!ld.remote[k] && rd.remote && rd.remote[k]) ld.remote[k] = rd.remote[k];
+  for (const k of ["folderId", "baseName", "bilderId", "anlagenId"]) if (!ld.remote[k] && rd.remote && rd.remote[k]) ld.remote[k] = rd.remote[k];
   ld.updatedAt = Math.max(lAt, rAt);
 }
 
@@ -1135,7 +1114,7 @@ async function mergeRemote(p, r) {
       const rRids = new Map(filesOfDoc(rd).map((x) => [x.id, x.rid]));
       for (const img of filesOfDoc(ld)) if (!img.rid && rRids.get(img.id)) img.rid = rRids.get(img.id);
       ld.remote = ld.remote || {};
-      for (const k of ["folderId", "baseName", "bilderId", "anlagenId", "origId"]) {
+      for (const k of ["folderId", "baseName", "bilderId", "anlagenId"]) {
         if (!ld.remote[k] && rd.remote && rd.remote[k]) ld.remote[k] = rd.remote[k];
       }
     }

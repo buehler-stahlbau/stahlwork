@@ -2088,15 +2088,15 @@ async function markImage(img) {
   } finally { setBusy(null); }
 }
 
-// Datei(en) eines Fotos entfernen: auf dem Gerät löschen, in OneDrive in den Papierkorb
-function dropFile(p, d, f, kind = "img") {
+// Datei(en) eines Fotos entfernen: auf dem Gerät löschen, in OneDrive in den Papierkorb (Fotos und Originale liegen in „Bilder“)
+function dropFile(p, d, f) {
   if (!f || !f.id) return;
-  if (f.rid) p.pendingDeletes.push({ id: f.rid, parent: (d.remote || {})[kind === "orig" ? "origId" : "bilderId"] || null });
+  if (f.rid) p.pendingDeletes.push({ id: f.rid, parent: (d.remote || {}).bilderId || null });
   db.imgDelete(f.id).catch(() => {});
 }
 function dropImage(p, d, img) {
-  dropFile(p, d, img, "img");
-  if (img && img.orig) dropFile(p, d, img.orig, "orig");
+  dropFile(p, d, img);
+  if (img && img.orig) dropFile(p, d, img.orig);
 }
 function dropDraftImage(id) {
   const m = draftMk[id];
@@ -2218,7 +2218,7 @@ function renderEntries(container, p, d) {
         if (i < 0) return;
         // markiertes Foto ersetzt das alte (gleiche Stelle); das alte wird in OneDrive entfernt
         f.ce.images[i] = res.img;
-        for (const x of res.drop) dropFile(f.cp, f.cd, x.f, x.kind);
+        for (const x of res.drop) dropFile(f.cp, f.cd, x.f);
         touchEntry(f.cp, f.cd, f.ce);
         renderNow();
       };
@@ -2397,7 +2397,7 @@ function wireExtraPhotos(card) {
       if (!f) return;
       const i = f.ce.images.indexOf(f.img);
       f.ce.images[i] = res.img;
-      for (const x of res.drop) dropFile(f.cp, f.cd, x.f, x.kind);
+      for (const x of res.drop) dropFile(f.cp, f.cd, x.f);
       touchEntry(f.cp, f.cd, f.ce);
       renderNow();
     };
@@ -2467,7 +2467,7 @@ async function exportImages(pid, did) {
   const ymd = (t) => `${t.getFullYear()}-${two(t.getMonth() + 1)}-${two(t.getDate())}`;
   const used = new Map();
   const nameOf = (x) => {
-    const base = `${ymd(x.at)} ${two(x.at.getHours())}-${two(x.at.getMinutes())}-${two(x.at.getSeconds())}${x.label ? " " + x.label : ""}`;
+    const base = `${ymd(x.at)} ${two(x.at.getHours())}-${two(x.at.getMinutes())}-${two(x.at.getSeconds())}${x.label ? " " + x.label : ""}${x.img.orig ? " markiert" : ""}`;
     const n = (used.get(base) || 0) + 1;
     used.set(base, n);
     return `${base}${n > 1 ? ` (${n})` : ""}.jpg`;

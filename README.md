@@ -35,7 +35,6 @@ BauDoc/
       12345 2026-11-18 Rohbau EG.pdf
       Bilder/                        Fotos, je max. 1 MB
       Anlagen/                       PDF-Anlagen zu Einträgen („<Kennung> <Name>.pdf“)
-      Originalfotos/                 markierte Fotos ohne Markierungen (zum späteren Ändern/Entfernen)
 ```
 
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
@@ -47,7 +46,7 @@ BauDoc/
   `_daten/karte.json` hält die Positionen aller BV.
 - Fotos: 1 MB in OneDrive, im PDF stärker komprimiert (PDF max. 15 MB).
 - PDF-Anlagen (eine je Eintrag): werden hinten an das Doku-PDF angehängt (Stempel „Anlage N · Seite x/y“), bei Bedarf als Bild verkleinert, damit das PDF ≤ 15 MB bleibt.
-- Markieren (Fotos und PDF-Anlagen): Stift, Textfeld, Radiergummi, alle löschen; ein Finger zeichnet, zwei Finger zoomen. Markierungen sind eine eigene Ebene (Vektoren, im Eintrag als `mk` gespeichert), das Original bleibt unverändert. PDF-Anlagen: Markierungen werden beim Erstellen des Doku-PDFs auf die Seiten gelegt (vor dem Verkleinern). Fotos: in „Bilder“ liegt das markierte Foto, das Original in „Originalfotos“.
+- Markieren (Fotos und PDF-Anlagen): Stift, Textfeld, Radiergummi, alle löschen; ein Finger zeichnet, zwei Finger zoomen. Markierungen sind eine eigene Ebene (Vektoren, im Eintrag als `mk` gespeichert), das Original bleibt unverändert. PDF-Anlagen: Markierungen werden beim Erstellen des Doku-PDFs auf die Seiten gelegt (vor dem Verkleinern). Fotos: in „Bilder“ liegen das markierte Foto („<Kennung> markiert.jpg“) und das Original („<Kennung>.jpg“) nebeneinander.
 
 ## OneDrive einrichten (einmalig, M365-Admin)
 
