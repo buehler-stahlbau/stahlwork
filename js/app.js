@@ -776,13 +776,14 @@ function buildSearch(q) {
   const sorted = (a) => a.slice().sort((x, y) => y.number.localeCompare(x.number));
   // Bauvorhaben: in BauDoc direkt zu den Dokus, sonst zur BV-Seite (von dort in jedes Modul)
   const toDocs = st.sparte === "doc" && rr.doc;
-  groups.push({ title: "Bauvorhaben", items: sorted(st.projects.filter((p) => hit(pText(p)))).map((p) => ({ label: pLabel(p), sub: pSub(p), tag: p.fav ? "★" : "",
+  // Begriffe getrennt: „Bauvorhaben“ = BV-Seite, „BauDoc“ = Dokumentationen des BV
+  groups.push({ title: toDocs ? "BauDoc" : "Bauvorhaben", items: sorted(st.projects.filter((p) => hit(pText(p)))).map((p) => ({ label: pLabel(p), sub: pSub(p), tag: p.fav ? "★" : "",
     act: () => go(toDocs ? { sparte: "doc", view: "projects", selectedProjectId: p.id, selectedDocId: null } : { sparte: "bv", view: "bvlist", selectedProjectId: p.id, selectedDocId: null }) })) });
   const docs = [];
   for (const p of st.projects) for (const d of p.docs || []) if (hit(`${d.title} ${pText(p)}`) && !hit(pText(p))) docs.push({ p, d });
   docs.sort((a, b) => (b.d.date || "").localeCompare(a.d.date || ""));
   if (rr.doc) groups.push({ title: "Dokumentationen", items: docs.map(({ p, d }) => ({ label: d.title, sub: `${pLabel(p)} · ${formatDateDE(d.date)}`, act: () => go({ sparte: "doc", view: "projects", selectedProjectId: p.id, selectedDocId: d.id }) })) });
-  groups.push({ title: "Archiv", items: sorted(st.archivedProjects.filter((p) => hit(pText(p)))).map((p) => ({ label: pLabel(p), sub: pSub(p), tag: "Archiv", act: () => { go({ sparte: "bv", view: "archive", selectedProjectId: null, selectedDocId: null }); filterText = p.number; render(); } })) });
+  groups.push({ title: "Bauvorhaben im Archiv", items: sorted(st.archivedProjects.filter((p) => hit(pText(p)))).map((p) => ({ label: pLabel(p), sub: pSub(p), tag: "Archiv", act: () => { go({ sparte: "bv", view: "archive", selectedProjectId: null, selectedDocId: null }); filterText = p.number; render(); } })) });
   if (rr.mon) for (const g of searchMon(words)) groups.push({ title: g.title, items: g.items.map((x) => ({ ...x, act: () => openSearchHit(x.kind, x.id) })) });
   if (rr.kon) for (const g of searchKon(words)) groups.push({ title: g.title, items: g.items.map((x) => ({ ...x, act: () => openKonHit(x.kind, x.id) })) });
   return groups.filter((g) => g.items.length);
@@ -1130,14 +1131,19 @@ function renderDocHome(app) {
     const shown = favs.filter((p) => matches(p) && listMatch(p, q));
     // andere BV erst ab einer Eingabe (sonst wäre es wieder die ganze Liste)
     const others = q || filterText.trim() ? sorted.filter((p) => !p.fav && matches(p) && listMatch(p, q)) : [];
+    // archivierte BV auch finden (nur Hinweis + Weg ins Archiv; Dokus dort nur ansehen/wiederherstellen)
+    const arch = q ? st.archivedProjects.filter((p) => listMatch(p, q)).sort((a, b) => a.number.localeCompare(b.number)) : [];
     if (favs.length && !shown.length) list.appendChild(el(`<p class="muted">Keine Treffer in deinen Favoriten.</p>`));
     shown.forEach((p) => list.appendChild(projectRow(p)));
     list.hidden = !favs.length && !filterText.trim();
     more.hidden = !q && !filterText.trim();
     if (!more.hidden) {
       more.appendChild(el(`<h3 class="section-title">Weitere Bauvorhaben</h3>`));
-      if (!others.length) more.appendChild(el(`<p class="muted">Keine weiteren Treffer.</p>`));
+      if (!others.length && !arch.length) more.appendChild(el(`<p class="muted">Keine weiteren Treffer.</p>`));
       others.slice(0, 50).forEach((p) => more.appendChild(projectRow(p)));
+      arch.slice(0, 20).forEach((p) => more.appendChild(projectRow(p, { star: false,
+        meta: `<span class="muted"><span class="arch-tag">Archiv</span> im Archiv – zum Ansehen oder Wiederherstellen öffnen</span>`,
+        open: () => { go({ sparte: "bv", view: "archive", selectedProjectId: null, selectedDocId: null }); filterText = p.number; render(); } })));
       if (others.length > 50) more.appendChild(el(`<p class="muted">… und ${others.length - 50} weitere – bitte genauer suchen.</p>`));
     }
   };
