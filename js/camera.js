@@ -27,13 +27,15 @@ export function captureFromWebcam() {
     wrap.className = "cam-modal";
     wrap.innerHTML = `
       <div class="cam-inner ${isMobileDevice ? "cam-mobile" : ""}" role="dialog" aria-label="Kamera">
+        ${isMobileDevice ? `<div class="cam-top">` : ""}
+          ${isMobileDevice ? `<button class="cam-appbtn" data-a="app" type="button" title="Eingebaute Kamera-App öffnen (beste Qualität, Blitz)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> Kamera-App</button>
+          <input class="cam-appinput" type="file" accept="image/*" capture="environment" hidden />` : ""}
+          ${isMobileDevice ? `<button class="cam-switch" data-a="switch" type="button" hidden aria-label="Kamera wechseln" title="Kamera wechseln"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><path d="M9 12.5a3 3 0 0 1 5.2-1.6M15 14.5a3 3 0 0 1-5.2 1.6"/><path d="M14.5 9.5v1.6h-1.6M9.5 17.5v-1.6h1.6"/></svg></button>` : ""}
+        ${isMobileDevice ? `</div>` : ""}
         <div class="cam-view">
           <video playsinline muted autoplay></video>
           <div class="cam-flash"></div>
           <div class="cam-msg">Kamera wird gestartet …</div>
-          ${isMobileDevice ? `<button class="cam-appbtn" data-a="app" type="button" title="Eingebaute Kamera-App öffnen (beste Qualität, Blitz)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> Kamera-App</button>
-          <input class="cam-appinput" type="file" accept="image/*" capture="environment" hidden />` : ""}
-          ${isMobileDevice ? `<button class="cam-switch" data-a="switch" type="button" hidden aria-label="Kamera wechseln" title="Kamera wechseln"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><path d="M9 12.5a3 3 0 0 1 5.2-1.6M15 14.5a3 3 0 0 1-5.2 1.6"/><path d="M14.5 9.5v1.6h-1.6M9.5 17.5v-1.6h1.6"/></svg></button>` : ""}
         </div>
         <div class="cam-shots"></div>
         <div class="cam-actions">
@@ -159,7 +161,9 @@ export function captureFromWebcam() {
 
     function updateDone() {
       btnDone.disabled = !shots.length;
-      btnDone.textContent = shots.length ? `Übernehmen (${shots.length})` : "Übernehmen";
+      // Handy: Anzahl als kleines Zeichen an der Ecke (passt in die schmale Knopfleiste)
+      if (isMobileDevice) btnDone.innerHTML = `Übernehmen${shots.length ? `<span class="cam-count">${shots.length}</span>` : ""}`;
+      else btnDone.textContent = shots.length ? `Übernehmen (${shots.length})` : "Übernehmen";
     }
 
     // Handy: App verlassen (z. B. Anruf, App-Wechsel) -> bisherige Fotos sofort übernehmen, damit nichts verloren geht;

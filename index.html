@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.31.2-beta" />
+  <meta name="app-version" content="3.31.3-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -875,9 +875,15 @@
     /* Handy: drei Knöpfe in einer Zeile (Wechseln als Symbol oben rechts im Bild) – nichts ragt über den Rand */
     .cam-mobile .cam-actions { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; }
     .cam-mobile .cam-actions button:not(.cam-shutter) { min-width: 0; max-width: 100%; padding: 0 10px; white-space: normal; line-height: 1.15; min-height: 48px; }
-    .cam-switch { position: absolute; top: 10px; right: 10px; width: 46px; height: 46px; min-height: 0; padding: 0; border-radius: 50%; background: rgba(0,0,0,.5); color: #fff; border: 1.5px solid rgba(255,255,255,.7); display: flex; align-items: center; justify-content: center; }
+    .cam-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex: 0 0 auto; }
+    .cam-switch { width: 46px; height: 46px; min-height: 0; padding: 0; border-radius: 50%; background: rgba(255,255,255,.08); color: #fff; border: 1.5px solid rgba(255,255,255,.6); display: flex; align-items: center; justify-content: center; margin-left: auto; }
     .cam-switch[hidden] { display: none; }
-    .cam-appbtn { position: absolute; top: 10px; left: 10px; height: 46px; min-height: 0; padding: 0 14px; border-radius: 23px; background: rgba(0,0,0,.5); color: #fff; border: 1.5px solid rgba(255,255,255,.7); display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: .9rem; }
+    .cam-appbtn { height: 46px; min-height: 0; padding: 0 14px; border-radius: 23px; background: rgba(255,255,255,.08); color: #fff; border: 1.5px solid rgba(255,255,255,.6); display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: .9rem; }
+    /* Platz für die Fotoleiste von Anfang an – das Kamerabild springt beim ersten Foto nicht */
+    .cam-mobile .cam-shots { min-height: 68px; padding-top: 8px; flex: 0 0 auto; }
+    .cam-mobile .cam-shots:empty { display: block; }
+    .cam-mobile .cam-actions [data-a="done"] { position: relative; overflow: visible; white-space: nowrap; }
+    .cam-count { position: absolute; top: -8px; right: -6px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--brand-red); color: #fff; font-size: .8rem; font-weight: 700; line-height: 24px; text-align: center; border: 2px solid #111; }
     .cam-appbtn .ico { width: 20px; height: 20px; }
     .cam-switch .ico { width: 24px; height: 24px; }
 
