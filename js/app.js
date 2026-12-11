@@ -622,8 +622,7 @@ function renderInner() {
     const p = st.selectedProjectId ? findProject(st.selectedProjectId) : null;
     if (st.view === "map") renderMap(app);
     else if (st.view === "archive") renderArchive(app);
-    else if (p) renderBvDetail(app, p);
-    else renderBvList(app);
+    else { renderBvList(app); if (p) renderBvDetail(app, p); } // BV als Fenster über der Liste
   }
   else if (st.sparte === "mon") {
     if (st.view === "monplan") renderMonPlan(app);
@@ -1080,7 +1079,7 @@ function renderBvList(app) {
          <p class="muted">Lege mit „+ Neu“ das erste Bauvorhaben an.</p></div>`));
     } else if (!shown.length) list.appendChild(el(`<p class="muted">Keine Treffer.</p>`));
     shown.forEach((p) => list.appendChild(projectRow(p, { star: !!rr.doc, meta: bvRowMeta(p, rr),
-      open: () => go({ sparte: "bv", view: "bvlist", selectedProjectId: p.id, selectedDocId: null }) })));
+      open: () => go({ sparte: "bv", view: "bvlist", selectedProjectId: p.id, selectedDocId: null }, { scroll: false }) })));
   };
   fill();
 }
@@ -1638,18 +1637,23 @@ function renderArchive(app) {
 ========================================================= */
 function renderBvDetail(app, p) {
   const rr = currentRights() || {};
-  const main = el(`<div class="bv-page"></div>`);
-  app.appendChild(main);
+  // als Fenster über der Liste (Liste bleibt dahinter sichtbar)
+  const wrap = el(`<div class="mon-modal bv-modal" role="dialog" aria-modal="true" aria-label="Bauvorhaben ${h(p.number)}"><div class="mon-modal-card bv-page"></div></div>`);
+  app.appendChild(wrap);
+  const main = $(".bv-page", wrap);
+  // Esc: gemeinsame Regel für Fenster (erst Ortsvorschläge, dann Fenster) über den Knopf [data-x]
+  const closeBv = () => go({ selectedProjectId: null, selectedDocId: null }, { scroll: false });
+  wrap.addEventListener("click", (e) => { if (e.target === wrap) closeBv(); });
   const head = el(`
     <div class="card">
       <div class="row">
-        <button id="back" class="icon-btn" type="button" aria-label="Zurück"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
         <label class="bv-num-edit grow" title="BV-Nummer ändern">
           <span class="bv-num big">BV</span>
           <input id="projNum" class="bv-num big" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" value="${h(p.number)}" aria-label="BV-Nummer" enterkeyhint="done" />
           <svg class="ico ico-sm edit-hint" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4.5l3 3L8 17l-4 1 1-4z"/></svg>
         </label>
         ${rr.doc ? `<button class="fav-btn ${p.fav ? "is-fav" : ""}" id="favD" type="button" aria-label="Favorit umschalten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.9 6.2.7-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.2-.7z"/></svg></button>` : ""}
+        <button id="back" class="icon-btn" type="button" data-x aria-label="Schließen" title="Schließen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="bv-fields">
         <div>
@@ -1671,7 +1675,7 @@ function renderBvDetail(app, p) {
     </div>`);
   main.appendChild(head);
 
-  $("#back").onclick = () => go({ selectedProjectId: null, selectedDocId: null });
+  $("#back").onclick = closeBv;
   if ($("#favD")) $("#favD").onclick = () => toggleFav(p);
   $("#archP").onclick = () => {
     const noPdf = (rr.doc ? p.docs || [] : []).filter((d) => { const last = (d.pdfCodes || []).slice(-1)[0]; return !last || last.code !== contentCode(p, d); });

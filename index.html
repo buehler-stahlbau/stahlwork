@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.34.3-beta" />
+  <meta name="app-version" content="3.34.4-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -108,6 +108,13 @@
     .project-item .p-meta { display: flex; flex-direction: column; gap: 1px; }
     /* BV-Seite */
     .bv-page { max-width: 760px; margin: 0 auto; }
+    /* BV als Fenster über der Liste */
+    body:has(.bv-modal) { overflow: hidden; }
+    .bv-modal { z-index: 900; }
+    .bv-modal .mon-modal-card { width: min(640px, 100%); padding: 4px 0; }
+    .bv-modal .card { box-shadow: none; border: 0; margin: 0; background: transparent; }
+    .bv-modal .bv-mods { border-top: 1px solid var(--brand-gray-100); border-radius: 0; }
+    .bv-modal .bv-mod { padding: 12px 10px; }
     .bv-mod { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-top: 1px solid var(--brand-gray-100); cursor: pointer; }
     .bv-mod:first-of-type { border-top: 0; }
     .bv-mod-ico { width: 40px; height: 40px; border-radius: 10px; flex: 0 0 auto; }
