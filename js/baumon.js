@@ -20,6 +20,9 @@ export const KINDS = ["vermieter", "monteure", "trupps", "einsaetze", "buehnen",
 const FILE = "baumon.json";
 const DUE_FILE = "abmelden.json";
 const TOMB_MAX_AGE = 180 * 24 * 3600 * 1000;
+// Gerät länger nicht abgeglichen als Löschvermerke halten (mit Puffer): Einträge, die nur noch hier liegen
+// und hier nicht geändert wurden, sind inzwischen gelöscht/archiviert -> nicht wieder hochladen
+const STALE_AGE = 150 * 24 * 3600 * 1000;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -896,6 +899,7 @@ function cleanRecord0(kind, r) {
 
 function mergeRemote(m, remote) {
   const now = Date.now();
+  const stale = !!m.syncedAt && now - m.syncedAt > STALE_AGE;
   const tomb = { ...m.tomb };
   for (const [id, at] of Object.entries((remote && remote.tomb) || {})) {
     if (ID_RE.test(id) && Number(at) > (tomb[id] || 0)) tomb[id] = Number(at);
@@ -909,6 +913,7 @@ function mergeRemote(m, remote) {
     for (const id of ids) {
       const a = m.data[kind][id];
       const b = cleanRecord(kind, r[id]);
+      if (stale && a && !b && !(m.edited && m.edited[id])) continue; // nur noch hier, nicht hier geändert -> weg
       const pick = a && b ? ((a.updatedAt || 0) > (b.updatedAt || 0) ? a : b) : a || b;
       if (tomb[id] && tomb[id] >= (pick.updatedAt || 0)) {
         if (b) localNewer = true; // in OneDrive noch vorhanden -> dort löschen
@@ -981,6 +986,7 @@ async function syncMain(m, dd, names = null) {
     // keine lokale Änderung und Datei unverändert (gleiches Änderungskennzeichen): nicht herunterladen
     const remote = await od.getJson(dd.id, FILE, { ifChanged: !m.dirty && m.etag ? m.etag : null });
     if (remote && remote.unchanged) {
+      m.syncedAt = Date.now();
       // lokaler Stand = OneDrive-Stand: Bezeichnung hier übernehmen und hochladen
       if (!applyNames(m, names)) break;
       renamed = true; m.dirty = true; m.rev++; saveSoon();
@@ -994,8 +1000,10 @@ async function syncMain(m, dd, names = null) {
       const res = await od.putJson(dd.id, FILE, { format: "stahlwork-baumon", version: 1, data: m.data, tomb: m.tomb }, remote ? remote.eTag : null);
       if (res.conflict) continue;
       m.etag = res.eTag;
+      m.syncedAt = Date.now();
     } else if (remote) {
       m.etag = remote.eTag;
+      m.syncedAt = Date.now();
     }
     if (m.rev === rev) { m.dirty = false; m.edited = {}; }
     break;
