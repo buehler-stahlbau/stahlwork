@@ -26,7 +26,7 @@ const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /* ---------- Kürzel ---------- */
-export const STAHL = ["M", "U", "V", "D", "A", "W"]; // Reihenfolge wie in der PDF-Legende
+export const STAHL = ["U", "V", "D", "M", "A", "W"]; // Reihenfolge wie in der PDF-Legende
 export const ROH = ["F", "S", "B"];
 export const CODE_NAMES = {
   U: "Übersichten", W: "Werkstattpläne", A: "Ableiten", V: "Verankerungspläne", M: "Modell", D: "Details",

@@ -377,7 +377,11 @@ function showMenu(x, y, html, onPick) {
   const r = menu.getBoundingClientRect();
   menu.style.left = `${Math.max(8, Math.min(x, innerWidth - r.width - 8))}px`;
   menu.style.top = `${Math.max(8, Math.min(y, innerHeight - r.height - 8))}px`;
-  const close = () => { menu.remove(); document.removeEventListener("pointerdown", outside, true); window.removeEventListener("scroll", close, true); };
+  const close = () => {
+    menu.remove(); document.removeEventListener("pointerdown", outside, true); window.removeEventListener("scroll", close, true);
+    // Menü zu (auch abgebrochen) -> markierte Tage nicht mehr hervorheben
+    document.querySelectorAll(".k-code.sel, .k-bg.sel").forEach((c) => c.classList.remove("sel"));
+  };
   // Klick/Tippen daneben schließt nur das Menü – es öffnet nicht gleich das nächste
   const outside = (ev) => {
     if (!menu.isConnected) { close(); return; } // schon anders geschlossen (z. B. Esc): nur aufräumen

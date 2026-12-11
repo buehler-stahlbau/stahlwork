@@ -1453,9 +1453,12 @@ function renderMap(app) {
   // ohne BauDoc-Recht gibt es keine Favoriten -> wie „Bauvorhaben“ behandeln
   // laufende Montage (heute) = eigene Art mit roten Pins; ohne BauDoc-Recht gibt es keine Favoriten
   if (f.montage === undefined) f.montage = true;
-  const kindOf = (p) => (st.archivedProjects.includes(p) ? "archive" : rr.mon && f.montage && montageLaeuft(p.number) ? "montage" : p.fav && rr.doc ? "fav" : "other");
-  // „Montage“: nur BV, auf denen heute montiert wird
-  const list = [...st.projects, ...st.archivedProjects].filter((p) => f[kindOf(p)] && matches(p));
+  // Farbe: laufende Montage (rot) vor Favorit (gold) – nur wenn der jeweilige Knopf an ist
+  const kindOf = (p) => (st.archivedProjects.includes(p) ? "archive" : rr.mon && f.montage && montageLaeuft(p.number) ? "montage" : rr.doc && f.fav && p.fav ? "fav" : "other");
+  // „Bauvorhaben“ = alle aktiven BV (inkl. Favoriten und laufender Montagen);
+  // „Favoriten“/„Montagen“ färben diese ein – ist „Bauvorhaben“ aus, nur diese zeigen
+  const visible = (p) => { const k = kindOf(p); return k === "archive" ? f.archive : f.other || k !== "other"; };
+  const list = [...st.projects, ...st.archivedProjects].filter((p) => visible(p) && matches(p));
   const onMap = list.filter(geoValid);
   const missing = list.filter((p) => !geoValid(p));
 
