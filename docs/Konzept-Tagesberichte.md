@@ -1,7 +1,7 @@
 # Konzept: Modul „Tagesberichte“ (BauMon) – noch nicht umgesetzt
 
 Digitaler Baustellen-Tagesbericht als eigener Reiter in BauMon.
-Stand: Konzept abgestimmt, Umsetzung erst nach Schritt 3 (3.37, `_BV` als einzige Quelle).
+Stand: Konzept abgestimmt, noch nicht umgesetzt (braucht Schritt 3 nicht).
 
 **Offener Knackpunkt:** Richtmeister-Konten haben keine Microsoft-365-Lizenz und damit
 keinen Zugriff auf OneDrive/SharePoint. Zusätzliche Kosten sind nicht gewünscht; gemeinsames

@@ -30,6 +30,12 @@ Gesammelte Vorschläge für spätere Versionen. Reihenfolge = grobe Priorität.
 - [ ] **Zuständigkeiten je BV**: eigene BVs standardmäßig, alle durchsuchbar
 - [ ] Umstellung `driveBase` auf gemeinsame SharePoint-Ablage (siehe README)
 
+## Bauvorhaben
+- [ ] **Schritt 3: `_BV` allein maßgeblich** – zurückgestellt (Stand 3.36.1). Erst in einem Zug ohne
+      „Spiegel“-Ordner, wenn eine Funktion es braucht (z. B. BV ohne BauDoc-Ordner) oder alle bekannten
+      Geräte lange genug ≥ 3.36 sind; dann direkt Mindestversion setzen. Ein Zwischenschritt mit
+      Spiegel bringt im Alltag nichts und greift in den Kern des BV-Abgleichs ein.
+
 ## BauMon
 - [ ] **Tagesberichte** – Konzept abgestimmt, siehe `docs/Konzept-Tagesberichte.md`
       (Richtmeister-Zugang offen: keine Lizenz)
