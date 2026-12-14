@@ -2916,6 +2916,52 @@ window.addEventListener("beforeinstallprompt", (e) => {
 });
 
 
+/* ---------- Einstellungen: Geräte und App-Versionen (nur Verwalter) ---------- */
+let devList = null, devAt = 0, devLoading = false, devErr = "";
+function renderDevicesCard(app) {
+  const r = currentRights() || {};
+  if (!r.admin) return;
+  const st = S.state;
+  const data = sync.applyRightsOps(st.rightsData || {}, st.rightsDirty ? st.rightsOps : []);
+  const minV = data.minVersion || "";
+  const short = (v) => String(v || "").replace(/-.*/, "");
+  const card = el(`<div class="card dev-card"><h3 class="section-title">Geräte und App-Versionen</h3>
+    <p class="muted">Diese App: <b>${h(short(APP_VERSION))}</b> · Mindestversion: <b>${minV ? h(short(minV)) : "keine"}</b></p>
+    <div class="dev-list"></div>
+    <p class="muted small-note">Mit der Mindestversion gleichen ältere Apps nicht mehr ab (sie schreiben dann auch nichts) und zeigen „Bitte aktualisieren“. Die Eingaben bleiben auf dem Gerät, bis es aktualisiert ist. Sinnvoll nach jeder Version, die den Abgleich ändert.</p>
+    <div class="row wrap"><button type="button" class="secondary" id="devReload">Liste aktualisieren</button>
+    ${sync.verCmp(APP_VERSION, minV) > 0 ? `<button type="button" class="primary" id="devMin">Mindestversion auf ${h(short(APP_VERSION))} setzen</button>` : ""}</div></div>`);
+  app.appendChild(card);
+  const list = $(".dev-list", card);
+  const fill = () => {
+    if (devErr) { list.innerHTML = `<p class="error-text small-note">${h(devErr)}</p>`; return; }
+    if (!devList) { list.innerHTML = `<p class="muted">Wird geladen …</p>`; return; }
+    if (!devList.length) { list.innerHTML = `<p class="muted">Noch keine Geräte gemeldet (erst ab Version 3.36).</p>`; return; }
+    const rows = devList.slice().sort((a, b) => (a.user || "").localeCompare(b.user || "") || (b.at || 0) - (a.at || 0));
+    list.innerHTML = `<div class="dev-row dev-head"><span>Nutzer · Gerät</span><span>Version</span><span>zuletzt</span></div>` + rows.map((d) => {
+      const old = minV ? sync.verCmp(d.app, minV) < 0 : sync.verCmp(d.app, APP_VERSION) < 0;
+      return `<div class="dev-row${old ? " dev-old" : ""}"><span><b>${h(d.name || d.user)}</b><br><span class="muted">${h(d.device || "")}${d.name ? " · " + h(d.user) : ""}</span></span>
+        <span>${h(short(d.app))}${old ? ' <span class="dev-tag">veraltet</span>' : ""}</span><span class="muted">${d.at ? h(formatDateTimeDE(new Date(d.at))) : ""}</span></div>`;
+    }).join("");
+  };
+  const load = () => {
+    if (devLoading) return;
+    devLoading = true; devErr = "";
+    sync.listDevices().then((l) => { devList = l; devAt = Date.now(); }).catch((e) => { devErr = "Liste nicht ladbar: " + (e.message || e); })
+      .finally(() => { devLoading = false; if (S.state.view === "settings") requestRender(); });
+  };
+  fill();
+  if (!devList || lastRenderedView !== "settings" || Date.now() - devAt > 60000) load(); // beim Öffnen der Einstellungen immer frisch
+  $("#devReload", card).onclick = () => { devList = null; fill(); load(); };
+  const mb = $("#devMin", card);
+  if (mb) mb.onclick = () => {
+    const n = (devList || []).filter((d) => sync.verCmp(d.app, APP_VERSION) < 0).length;
+    if (!confirm(`Mindestversion auf ${short(APP_VERSION)} setzen?\n\nGeräte mit älterer Version gleichen dann erst nach dem Aktualisieren wieder ab${devList ? ` (derzeit ${n} ${n === 1 ? "Gerät" : "Geräte"} in der Liste)` : ""}.`)) return;
+    st.rightsOps = [...(st.rightsDirty ? st.rightsOps || [] : []), { minVersion: APP_VERSION }];
+    st.rightsDirty = true; saveSoon(); sync.schedule(300); render();
+  };
+}
+
 /* ---------- Einstellungen: Benutzer und Rechte (nur Verwalter) ---------- */
 function renderRightsCard(app) {
   const r = currentRights() || {};
@@ -3046,7 +3092,7 @@ function renderSettings(app) {
 
   app.appendChild(el(`<div class="page-head"><h1>Einstellungen</h1></div>`));
   app.appendChild(el(`<div class="card"><h3 class="section-title">Konto &amp; OneDrive</h3>${odHtml}</div>`));
-  if (od.isConfigured() && od.isSignedIn()) renderRightsCard(app);
+  if (od.isConfigured() && od.isSignedIn()) { renderRightsCard(app); renderDevicesCard(app); }
   // E-Mail-Signatur für Mails aus der App (z. B. Bühnen abmelden) – je Konto, auf allen Geräten
   // Das Feld zeigt immer die Signatur, die verwendet wird: automatisch (aus dem Microsoft-Profil) oder die selbst geänderte.
   const auto = autoSignature();
@@ -3178,24 +3224,65 @@ function setupServiceWorker() {
         document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
       })
       .catch((e) => console.warn("Service Worker", e));
-    // neue Version übernommen -> Hinweis mit Knopf (kein automatisches Neuladen beim Tippen)
+    // neue Version übernommen -> automatisch neu laden, sobald es niemanden stört:
+    // beim Start (noch nichts getippt), wenn die App in den Hintergrund geht, oder nach 20 s ohne Eingabe
+    // ohne offenes Fenster/Kamera/Markieren/Eingabefeld. Bis dahin Hinweis mit Knopf.
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (!swReady) { swReady = true; return; }
-      if ($("#updateBar")) return;
-      const bar = el(`<div id="updateBar" class="update-bar"><span>Neue Version von Stahlwork verfügbar</span><button class="primary small" type="button">Jetzt aktualisieren</button></div>`);
-      const btn = bar.querySelector("button");
-      btn.onclick = async () => {
-        updating = true;
-        btn.disabled = true;
-        btn.textContent = "Wird aktualisiert …";
-        // Zustand sichern (höchstens 2 s warten), dann neu laden
-        await Promise.race([saveNow().catch(() => {}), new Promise((r) => setTimeout(r, 2000))]);
-        location.reload();
-        setTimeout(() => { location.href = location.pathname; }, 2500); // falls der Browser das Neuladen verweigert
-      };
-      document.body.appendChild(bar);
+      updatePending = true;
+      if (document.hidden || (!userTouched && autoReloadSafe())) { reloadForUpdate(); return; }
+      showUpdateBar();
     });
+    const tryAuto = () => { if (updatePending && !updating && (document.hidden || (Date.now() - lastUserInput > 20000 && autoReloadSafe()))) reloadForUpdate(); };
+    document.addEventListener("visibilitychange", tryAuto);
+    setInterval(tryAuto, 5000);
+    for (const ev of ["pointerdown", "keydown", "input", "wheel", "touchstart"]) document.addEventListener(ev, () => { lastUserInput = Date.now(); userTouched = true; }, { capture: true, passive: true });
   }
+}
+let updatePending = false, lastUserInput = Date.now(), userTouched = false;
+// Mindestversion nicht erreicht: neue Version holen (lädt dann automatisch neu, siehe oben) + Hinweis mit Knopf
+let outdatedAsked = 0;
+function showOutdated() {
+  if (Date.now() - outdatedAsked > 60000 && "serviceWorker" in navigator) {
+    outdatedAsked = Date.now();
+    navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
+  }
+  let bar = $("#updateBar");
+  if (!bar) { showUpdateBar(); bar = $("#updateBar"); }
+  if (bar && !updating) {
+    bar.querySelector("span").textContent = "Diese Version ist veraltet – bitte aktualisieren";
+    // erst die neue Version holen, dann neu laden
+    bar.querySelector("button").onclick = () => {
+      const b = bar.querySelector("button"); b.disabled = true; b.textContent = "Wird aktualisiert …";
+      const go2 = () => setTimeout(reloadForUpdate, 3000);
+      if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}).finally(go2); else go2();
+    };
+  }
+}
+// Neu laden gefährdet nichts: kein Fenster, keine Kamera, kein Markieren/Unterschreiben, kein Eingabefeld aktiv
+// (Texte und Fotos neuer Einträge liegen ohnehin im Gerätespeicher)
+function autoReloadSafe() {
+  if (document.querySelector(".cam-modal, .draw-modal, .sig-modal, .mon-modal:not(.bv-modal), dialog[open]")) return false;
+  for (const id of ["pdfModal", "imgModal"]) { const m = document.getElementById(id); if (m && getComputedStyle(m).display !== "none") return false; }
+  const a = document.activeElement;
+  if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return false;
+  return true;
+}
+async function reloadForUpdate() {
+  if (updating) return;
+  updating = true;
+  const btn = $("#updateBar button");
+  if (btn) { btn.disabled = true; btn.textContent = "Wird aktualisiert …"; }
+  // Zustand sichern (höchstens 2 s warten), dann neu laden
+  await Promise.race([saveNow().catch(() => {}), new Promise((r) => setTimeout(r, 2000))]);
+  location.reload();
+  setTimeout(() => { location.href = location.pathname; }, 2500); // falls der Browser das Neuladen verweigert
+}
+function showUpdateBar() {
+  if ($("#updateBar")) return;
+  const bar = el(`<div id="updateBar" class="update-bar"><span>Neue Version von Stahlwork verfügbar</span><button class="primary small" type="button">Jetzt aktualisieren</button></div>`);
+  bar.querySelector("button").onclick = () => reloadForUpdate();
+  document.body.appendChild(bar);
 }
 
 /* ---------- Gerätespeicher öffnet nicht (Safari) ----------
@@ -3373,7 +3460,7 @@ function versionMismatch() {
   const rkey = () => JSON.stringify([S.state.rights, S.state.rightsTampered, S.state.view === "settings" ? S.state.rightsData : 0]); // auch Hinweis und geänderte Rechte-Liste sofort zeigen
   let rightsKey = rkey();
   sync.onStatus(() => {
-    updateSyncChip(); updateAuthBar();
+    updateSyncChip(); updateAuthBar(); if (sync.status.outdated) showOutdated();
     const k = rkey();
     if (k !== rightsKey) { rightsKey = k; render(); }
   });

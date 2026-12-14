@@ -19,6 +19,7 @@ export const CONFIG = {
   archiveFolder: "_Archiv",
   ownFolder: "_Eigene", // je Nutzer ein Unterordner mit seinen eigenen Dokus (ohne BV)
   dataFolder: "_daten",
+  devicesFolder: "_Geraete", // <appFolder>/_Geraete/<Gerät>.json: App-Version je Gerät (Übersicht für Admins)
   bvFolder: "_BV",          // <appFolder>/_BV/bauvorhaben.json: Grunddaten aller BV (für alle Module)     // nur für die App: Inhalte je BV + Favoriten je Nutzer
   usersFolder: "nutzer",    // Unterordner in _daten: je Nutzer eine Datei mit seinen Favoriten
   legacyUsersFolder: "_Nutzer", // bis Version 2.8 (wird automatisch umgezogen)
@@ -40,4 +41,4 @@ export const SPARTEN = [
   { id: "mon", name: "BauMon", desc: "Montage", icon: "sparte-baumon.svg" },
 ];
 
-export const APP_VERSION = "3.35.0-beta";
+export const APP_VERSION = "3.36.0-beta";

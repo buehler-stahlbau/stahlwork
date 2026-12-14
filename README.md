@@ -55,6 +55,13 @@ BauDoc/
 - **Lange nicht abgeglichene Geräte** (über 150 Tage, Löschvermerke halten 180 Tage): Einträge in
   BauMon/BauKon, die nur noch auf dem Gerät liegen und dort nicht geändert wurden, werden verworfen
   statt wieder hochgeladen (sonst kämen gelöschte/archivierte Einträge zurück).
+- **Aktualisieren** (seit 3.36): Eine neue Version lädt die App selbst neu – beim Start, beim Wechsel in den
+  Hintergrund oder nach 20 s ohne Eingabe (nicht während Fenster, Kamera, Markieren oder ein Eingabefeld offen sind).
+- **Mindestversion** (`minVersion` in `rechte.json`, setzt ein Admin unter Einstellungen → Geräte und App-Versionen):
+  Ältere Apps gleichen nicht ab und schreiben nichts, bis sie aktualisiert sind; Eingaben bleiben auf dem Gerät.
+  Wird nie gesenkt.
+- **Geräte** (`<App-Ordner>/_Geraete/<Gerät>.json`): Nutzer, Gerät, App-Version, zuletzt aktiv – geschrieben bei
+  Versionswechsel, sonst höchstens alle 12 Stunden. Übersicht für Admins in den Einstellungen.
 - **Eigene Dokus** (BauDoc, jeder mit BauDoc-Recht): Dokus ohne BV, technisch ein BV ohne Nummer.
   Ordner `BauDoc/_Eigene/<Anmeldename>/` (erst bei der ersten eigenen Doku angelegt), Datendatei wie
   bei BV in `_daten`. Die App zeigt und findet nur die eigenen (in OneDrive sieht sie, wer Zugriff

@@ -25,12 +25,12 @@
 ========================================================= */
 import * as od from "./onedrive.js";
 import * as db from "./db.js";
-import { CONFIG } from "./config.js";
+import { CONFIG, APP_VERSION } from "./config.js";
 import {
   S, saveNow, allProjects, ownProject, findByNumber, isActive, moveLocal, uniqueProjectId, setTitleParts, bvSnap,
   removeProjectLocal, normalizeProject, imagesOfDoc, imagesOfProject, anlagenOfDoc, origsOfDoc, filesOfDoc, filesOfProject,
 } from "./store.js";
-import { sanitizeName, projectLabel, sleep, isoDay } from "./util.js";
+import { sanitizeName, projectLabel, sleep, isoDay, newId } from "./util.js";
 import { makeThumb } from "./images.js";
 import { cleanGeo, geoValid } from "./geo.js";
 import { contentCode } from "./integrity.js";
@@ -80,7 +80,7 @@ const TOMBSTONE_MAX_AGE = 180 * 24 * 3600 * 1000;
 /* ---------- Status ---------- */
 // Gerätespeicher hängt (Safari): Warteschlange überspringen, Daten trotzdem abgleichen
 const outboxSafe = () => db.outboxAll(); // hängt der Gerätespeicher: nur die PDFs aus der Reserve
-export const status = { kind: "off", message: "", pending: 0, lastSync: null };
+export const status = { kind: "off", message: "", pending: 0, lastSync: null, outdated: null };
 const statusListeners = new Set();
 const dataListeners = new Set();
 export const onStatus = (fn) => statusListeners.add(fn);
@@ -171,10 +171,12 @@ export async function run({ full = false } = {}) {
     outboxCount = (await outboxSafe()).length;
     await syncAll(full);
     status.lastSync = Date.now();
+    status.outdated = null;
     setStatus(countPending() ? "pending" : "idle");
   } catch (e) {
     console.warn("Sync-Fehler", e);
     od.clearPrimed(); // gemerkte Ordner können veraltet sein -> beim nächsten Mal neu suchen
+    status.outdated = e && e.outdated ? e.outdated : null;
     if (e && e.authRequired) setStatus("signedout", "Anmeldung abgelaufen – bitte neu anmelden");
     else setStatus(navigator.onLine ? "error" : "offline", (e && e.message) || String(e));
   } finally {
@@ -202,6 +204,14 @@ export async function loadProject() {
    Besitzer der Ablage (eigenes OneDrive) darf alles und verwaltet die Rechte.
    Andere: Eintrag in rechte.json { users: { "<anmeldename>": { doc, mon, kon } }, admins: [...] } */
 const RIGHTS_FILE = "rechte.json";
+// "3.36.0-beta" < "3.36.1-beta" < "3.40.0" (nur die Zahlen zählen)
+export function verCmp(a, b) {
+  const p = (v) => String(v || "").split("-")[0].split(".").map((x) => parseInt(x, 10) || 0);
+  const x = p(a), y = p(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d < 0 ? -1 : 1; }
+  return 0;
+}
+const VER_RE = /^\d{1,3}(\.\d{1,3}){1,3}(-[a-z0-9]{1,12})?$/i;
 export function rightsFor(data, me, owner) {
   if (owner) return { doc: true, mon: true, kon: true, admin: true, owner: true };
   const d = data || {};
@@ -220,6 +230,7 @@ export function rightsFor(data, me, owner) {
 export function applyRightsOps(d, ops) {
   const out = { format: "stahlwork-rechte", version: 1, ...(d || {}), users: { ...((d && d.users) || {}) }, admins: [...((d && d.admins) || [])].map((x) => String(x).toLowerCase()) };
   for (const op of ops || []) {
+    if (op && typeof op.minVersion === "string") { if (VER_RE.test(op.minVersion) && verCmp(op.minVersion, out.minVersion) > 0) out.minVersion = op.minVersion; continue; } // nur erhöhen
     const m = String(op.mail || "").toLowerCase();
     if (!m) continue;
     if (op.del) { delete out.users[m]; out.admins = out.admins.filter((x) => x !== m); continue; }
@@ -275,6 +286,13 @@ async function syncRights() {
     const f = await od.getJson(app.id, RIGHTS_FILE);
     let data = (f && f.data && f.data.format === "stahlwork-rechte") ? f.data : { format: "stahlwork-rechte", version: 1, admins: [], users: {} };
     if (f) data = await trustedRights(app, f, data, me, owner);
+    // Mindestversion (vom Admin gesetzt): ältere App gleicht nicht ab und schreibt damit auch nichts
+    const minV = typeof data.minVersion === "string" && VER_RE.test(data.minVersion) ? data.minVersion : "";
+    if (minV && verCmp(APP_VERSION, minV) < 0) {
+      const e = new Error(`Diese App-Version (${APP_VERSION.replace(/-.*/, "")}) ist veraltet – bitte aktualisieren (mindestens ${minV.replace(/-.*/, "")}). Deine Eingaben bleiben auf dem Gerät.`);
+      e.outdated = minV;
+      throw e;
+    }
     const r0 = rightsFor(data, me, owner);
     const ops = st.rightsDirty ? st.rightsOps || [] : [];
     const restore = st.rightsTampered && !st.rightsTampered.restored && r0.admin && !ops.length; // Besitzer/Admin: gültige Fassung wieder speichern
@@ -303,6 +321,44 @@ async function syncRights() {
   }
 }
 
+/* ---------- Geräte: welche App-Version läuft wo (Übersicht für Admins) ----------
+   Je Gerät eine kleine Datei <App-Ordner>/_Geraete/<Gerätekennung>.json – geschrieben, wenn sich die
+   Version ändert, sonst höchstens alle 12 Stunden (für „zuletzt aktiv“). */
+const DEVICE_EVERY = 12 * 3600e3;
+function deviceName() {
+  const ua = navigator.userAgent || "";
+  const os = /iPhone/.test(ua) ? "iPhone" : /iPad|Macintosh.*Mobile/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iPad"
+    : /Android/.test(ua) ? (/Mobile/.test(ua) ? "Android-Handy" : "Android-Tablet") : /Windows/.test(ua) ? "Windows-PC" : /Macintosh/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "Gerät";
+  const br = /Edg\//.test(ua) ? "Edge" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /FxiOS|Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "";
+  const app = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches ? "App" : br;
+  return [os, app].filter(Boolean).join(" · ");
+}
+async function syncDevice() {
+  const st = S.state;
+  const acc = od.getAccount();
+  if (!acc) return;
+  if (!st.deviceId || !/^[A-Za-z0-9_-]{6,64}$/.test(st.deviceId)) st.deviceId = newId();
+  const user = String(acc.username || "").toLowerCase();
+  const dv = st.deviceReport || {};
+  if (dv.v === APP_VERSION && dv.user === user && Date.now() - (dv.at || 0) < DEVICE_EVERY) return;
+  const app = await od.getAppFolder();
+  const dir = await od.ensureFolder(app.id, CONFIG.devicesFolder || "_Geraete");
+  const rec = { format: "stahlwork-geraet", version: 1, user, name: (st.prefs && st.prefs.profile && st.prefs.profile.name) || acc.name || "", device: deviceName(), app: APP_VERSION, at: Date.now() };
+  await od.putJson(dir.id, `${st.deviceId}.json`, rec, null);
+  st.deviceReport = { v: APP_VERSION, user, at: rec.at };
+}
+// Übersicht (nur für Admins, beim Öffnen): alle gemeldeten Geräte
+export async function listDevices() {
+  const app = await od.getAppFolder();
+  const dir = await od.getChild(app.id, CONFIG.devicesFolder || "_Geraete");
+  if (!dir) return [];
+  const kids = (await od.listChildren(dir.id)).filter((k) => !k.folder && /\.json$/.test(k.name));
+  const out = await Promise.all(kids.map(async (k) => {
+    try { const r = await od.getJson(dir.id, k.name); const d = r && r.data; return d && d.format === "stahlwork-geraet" ? { ...d, id: k.name.replace(/\.json$/, "") } : null; } catch { return null; }
+  }));
+  return out.filter(Boolean);
+}
+
 export async function share(mail) { return od.shareAppFolder(mail); }
 export async function unshare(mail) { return od.unshareAppFolder(mail); }
 export async function inviteInfo() {
@@ -324,7 +380,9 @@ function bvNames() {
 
 async function syncAll(full) {
   const st = S.state;
-  await syncRights();
+  try { await syncRights(); }
+  catch (e) { if (e && e.outdated) { try { await syncDevice(); } catch {} } throw e; } // veraltet: trotzdem in der Geräteliste zeigen
+  try { await syncDevice(); } catch (e) { if (e && e.authRequired) throw e; console.warn("Gerät", e); }
   const rights = st.rights || {};
   let firstError = null;
   // Bauvorhaben-Liste (Nummer, Bauherr, Ort, Kartenposition) ist die gemeinsame Grundlage aller Module;
