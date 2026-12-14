@@ -5,8 +5,8 @@ Stand: Konzept abgestimmt, noch nicht umgesetzt (braucht Schritt 3 nicht).
 
 **Offener Knackpunkt:** Richtmeister-Konten haben keine Microsoft-365-Lizenz und damit
 keinen Zugriff auf OneDrive/SharePoint. Zusätzliche Kosten sind nicht gewünscht; gemeinsames
-Konto, Gastzugang mit privater E-Mail und offener Link wurden verworfen. Stufe 2
-(Richtmeister in der App) ist daher zurückgestellt. Stufe 1 (nur Montageleiter) geht ohne.
+Konto, Gastzugang mit privater E-Mail und offener Link wurden verworfen. Das Modul
+ist daher insgesamt zurückgestellt.
 
 ## 1. Rollen und Rechte
 - Jeder Nutzer hat eine **Rolle**: Richtmeister (orange), Montageleiter (blau), Büro (grün).
@@ -74,5 +74,5 @@ Konto, Gastzugang mit privater E-Mail und offener Link wurden verworfen. Stufe 2
 - Max. 15 MB; Fotos werden bei Bedarf stufenweise stärker komprimiert.
 
 ## Stufen
-1. Erfassung + Gesamt-PDF durch Montageleiter (ohne Richtmeister-Zugang, z. B. aus Papierbericht-Foto).
-2. Richtmeister am Handy – erst wenn die Zugangsfrage (Lizenz) gelöst ist.
+Keine Teilumsetzung: Montageleiter schreiben die Berichte im Alltag praktisch nie, eine Stufe nur für
+Montageleiter ist daher nicht sinnvoll. Das Modul ruht komplett, bis die Richtmeister Zugang haben (Lizenzfrage).

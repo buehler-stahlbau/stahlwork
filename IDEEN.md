@@ -38,7 +38,7 @@ Gesammelte Vorschläge für spätere Versionen. Reihenfolge = grobe Priorität.
 
 ## BauMon
 - [ ] **Tagesberichte** – Konzept abgestimmt, siehe `docs/Konzept-Tagesberichte.md`
-      (Richtmeister-Zugang offen: keine Lizenz)
+      (ruht, bis Richtmeister Zugang haben: keine Lizenz)
 
 ## Erledigt
 - [x] Abnahmeprotokoll mit Anwesenden und Unterschriften (v2.2)
