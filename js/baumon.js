@@ -680,7 +680,7 @@ export const SIG_RECHT = [
 export function autoSignature() {
   const p = S.state.prefs && S.state.prefs.profile;
   if (!p || !p.name) return "";
-  // Fax mit gleicher Vorwahl wie Telefon kurz: "Tel. +49 (0) 7453 9398-93 · Fax -33"
+  // Fax mit gleicher Vorwahl wie Telefon kurz: "Tel. +49 (0) 7453 9398-0 · Fax -33"
   let fax = p.fax || "";
   const pre = p.phone.lastIndexOf("-");
   if (fax && pre > 0 && fax.startsWith(p.phone.slice(0, pre + 1))) fax = fax.slice(pre);

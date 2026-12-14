@@ -3089,7 +3089,7 @@ function renderSettings(app) {
     <div class="row"><p class="muted small-note grow" id="sigShort"></p><button type="button" class="secondary small" id="sigToggle">Anzeigen und bearbeiten</button></div>
     <div class="sig-body" hidden>
     <p class="muted">Steht unter E-Mails, die BauMon vorbereitet (Bühne abmelden). Sie wird automatisch aus deinem Microsoft-Profil (Name, Telefon, E-Mail) und dem Bühler-Firmenblock erstellt. Du kannst sie direkt im Feld ändern.</p>
-    ${noPhone ? `<p class="warn-note">In deinem Microsoft-Profil ist keine Telefonnummer hinterlegt. Trag sie unten im Feld ein (z. B. „Tel. +49 (0) 7453 9398-93 · Fax -33“) – oder die IT ergänzt sie im Profil, dann erscheint sie automatisch.</p>` : ""}
+    ${noPhone ? `<p class="warn-note">In deinem Microsoft-Profil ist keine Telefonnummer hinterlegt. Trag sie unten im Feld ein (z. B. „Tel. +49 (0) 7453 9398-0 · Fax -33“).</p>` : ""}
     <textarea id="mailSig" rows="${auto ? 14 : 6}" placeholder="Max Mustermann&#10;Montageleitung&#10;Friedrich Bühler GmbH &amp; Co. KG&#10;Tel. …"></textarea>
     <div class="row"><p class="muted small-note grow" id="sigState"></p><button type="button" class="secondary small" id="sigReset" hidden>Automatische wiederherstellen</button></div></div></div>`);
   if (showSig) app.appendChild(sigCard);
