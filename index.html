@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.36.0-beta" />
+  <meta name="app-version" content="3.36.1-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -322,12 +322,9 @@
     .drawer-item.disabled { opacity: .45; cursor: not-allowed; }
     .drawer-item.disabled .d-ico { filter: grayscale(1); }
     /* Benutzer und Rechte */
-    .dev-card .dev-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 7.5em; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--brand-gray-100); font-size: .92rem; }
-    .dev-card .dev-row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .dev-card .dev-head { font-size: .75rem; color: var(--brand-gray-500); border-top: 0; }
-    .dev-card .dev-row > span:last-child { font-size: .8rem; text-align: right; }
-    .dev-card .dev-tag { display: inline-block; padding: 1px 6px; border-radius: 999px; background: #fbe9e8; color: var(--brand-red); font-size: .72rem; font-weight: 700; }
-    .dev-card .dev-list { margin: 6px 0 8px; }
+    .rights-card .r-dev { display: block; font-size: .75rem; color: var(--brand-gray-500); white-space: normal; line-height: 1.35; }
+    .rights-card .r-dev.old { color: var(--brand-red); font-weight: 600; }
+    .rights-card .r-minv { margin-top: 10px; }
     .rights-card .r-row { display: grid; grid-template-columns: minmax(0, 1fr) 60px 60px 60px 44px; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--brand-gray-100); }
     .rights-card .r-row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .rights-card .r-row > span:not(:first-child) { text-align: center; }

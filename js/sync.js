@@ -350,7 +350,7 @@ async function syncDevice() {
 // Übersicht (nur für Admins, beim Öffnen): alle gemeldeten Geräte
 export async function listDevices() {
   const app = await od.getAppFolder();
-  const dir = await od.getChild(app.id, CONFIG.devicesFolder || "_Geraete");
+  const dir = (await od.listChildren(app.id)).find((k) => k.folder && k.name === (CONFIG.devicesFolder || "_Geraete")); // frisch, nicht aus gemerkter Liste
   if (!dir) return [];
   const kids = (await od.listChildren(dir.id)).filter((k) => !k.folder && /\.json$/.test(k.name));
   const out = await Promise.all(kids.map(async (k) => {

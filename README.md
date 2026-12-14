@@ -57,11 +57,11 @@ BauDoc/
   statt wieder hochgeladen (sonst kämen gelöschte/archivierte Einträge zurück).
 - **Aktualisieren** (seit 3.36): Eine neue Version lädt die App selbst neu – beim Start, beim Wechsel in den
   Hintergrund oder nach 20 s ohne Eingabe (nicht während Fenster, Kamera, Markieren oder ein Eingabefeld offen sind).
-- **Mindestversion** (`minVersion` in `rechte.json`, setzt ein Admin unter Einstellungen → Geräte und App-Versionen):
+- **Mindestversion** (`minVersion` in `rechte.json`, setzt ein Admin unten in „Benutzer und Rechte“):
   Ältere Apps gleichen nicht ab und schreiben nichts, bis sie aktualisiert sind; Eingaben bleiben auf dem Gerät.
   Wird nie gesenkt.
 - **Geräte** (`<App-Ordner>/_Geraete/<Gerät>.json`): Nutzer, Gerät, App-Version, zuletzt aktiv – geschrieben bei
-  Versionswechsel, sonst höchstens alle 12 Stunden. Übersicht für Admins in den Einstellungen.
+  Versionswechsel, sonst höchstens alle 12 Stunden. Für Admins je Gerät als kleine Zeile unter dem Nutzer in „Benutzer und Rechte“.
 - **Eigene Dokus** (BauDoc, jeder mit BauDoc-Recht): Dokus ohne BV, technisch ein BV ohne Nummer.
   Ordner `BauDoc/_Eigene/<Anmeldename>/` (erst bei der ersten eigenen Doku angelegt), Datendatei wie
   bei BV in `_daten`. Die App zeigt und findet nur die eigenen (in OneDrive sieht sie, wer Zugriff

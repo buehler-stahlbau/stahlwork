@@ -2916,50 +2916,25 @@ window.addEventListener("beforeinstallprompt", (e) => {
 });
 
 
-/* ---------- Einstellungen: Geräte und App-Versionen (nur Verwalter) ---------- */
-let devList = null, devAt = 0, devLoading = false, devErr = "";
-function renderDevicesCard(app) {
-  const r = currentRights() || {};
-  if (!r.admin) return;
-  const st = S.state;
-  const data = sync.applyRightsOps(st.rightsData || {}, st.rightsDirty ? st.rightsOps : []);
-  const minV = data.minVersion || "";
+/* ---------- Geräte und App-Versionen (nur Verwalter): kleine Zeilen je Gerät unter dem Nutzer in „Benutzer und Rechte“ ---------- */
+let devList = null, devAt = 0, devLoading = false;
+function loadDevices(force) {
+  if (devLoading) return;
+  if (!force && devList && lastRenderedView === "settings" && devAt >= (sync.status.lastSync || 0)) return; // beim Öffnen und nach jedem Abgleich frisch
+  devLoading = true; devAt = Date.now();
+  sync.listDevices().then((l) => { devList = l; }).catch((e) => console.warn("Geräte", e))
+    .finally(() => { devLoading = false; if (S.state.view === "settings") requestRender(); });
+}
+function devLines(mail, minV) {
   const short = (v) => String(v || "").replace(/-.*/, "");
-  const card = el(`<div class="card dev-card"><h3 class="section-title">Geräte und App-Versionen</h3>
-    <p class="muted">Diese App: <b>${h(short(APP_VERSION))}</b> · Mindestversion: <b>${minV ? h(short(minV)) : "keine"}</b></p>
-    <div class="dev-list"></div>
-    <p class="muted small-note">Mit der Mindestversion gleichen ältere Apps nicht mehr ab (sie schreiben dann auch nichts) und zeigen „Bitte aktualisieren“. Die Eingaben bleiben auf dem Gerät, bis es aktualisiert ist. Sinnvoll nach jeder Version, die den Abgleich ändert.</p>
-    <div class="row wrap"><button type="button" class="secondary" id="devReload">Liste aktualisieren</button>
-    ${sync.verCmp(APP_VERSION, minV) > 0 ? `<button type="button" class="primary" id="devMin">Mindestversion auf ${h(short(APP_VERSION))} setzen</button>` : ""}</div></div>`);
-  app.appendChild(card);
-  const list = $(".dev-list", card);
-  const fill = () => {
-    if (devErr) { list.innerHTML = `<p class="error-text small-note">${h(devErr)}</p>`; return; }
-    if (!devList) { list.innerHTML = `<p class="muted">Wird geladen …</p>`; return; }
-    if (!devList.length) { list.innerHTML = `<p class="muted">Noch keine Geräte gemeldet (erst ab Version 3.36).</p>`; return; }
-    const rows = devList.slice().sort((a, b) => (a.user || "").localeCompare(b.user || "") || (b.at || 0) - (a.at || 0));
-    list.innerHTML = `<div class="dev-row dev-head"><span>Nutzer · Gerät</span><span>Version</span><span>zuletzt</span></div>` + rows.map((d) => {
-      const old = minV ? sync.verCmp(d.app, minV) < 0 : sync.verCmp(d.app, APP_VERSION) < 0;
-      return `<div class="dev-row${old ? " dev-old" : ""}"><span><b>${h(d.name || d.user)}</b><br><span class="muted">${h(d.device || "")}${d.name ? " · " + h(d.user) : ""}</span></span>
-        <span>${h(short(d.app))}${old ? ' <span class="dev-tag">veraltet</span>' : ""}</span><span class="muted">${d.at ? h(formatDateTimeDE(new Date(d.at))) : ""}</span></div>`;
-    }).join("");
-  };
-  const load = () => {
-    if (devLoading) return;
-    devLoading = true; devErr = "";
-    sync.listDevices().then((l) => { devList = l; devAt = Date.now(); }).catch((e) => { devErr = "Liste nicht ladbar: " + (e.message || e); })
-      .finally(() => { devLoading = false; if (S.state.view === "settings") requestRender(); });
-  };
-  fill();
-  if (!devList || lastRenderedView !== "settings" || Date.now() - devAt > 60000) load(); // beim Öffnen der Einstellungen immer frisch
-  $("#devReload", card).onclick = () => { devList = null; fill(); load(); };
-  const mb = $("#devMin", card);
-  if (mb) mb.onclick = () => {
-    const n = (devList || []).filter((d) => sync.verCmp(d.app, APP_VERSION) < 0).length;
-    if (!confirm(`Mindestversion auf ${short(APP_VERSION)} setzen?\n\nGeräte mit älterer Version gleichen dann erst nach dem Aktualisieren wieder ab${devList ? ` (derzeit ${n} ${n === 1 ? "Gerät" : "Geräte"} in der Liste)` : ""}.`)) return;
-    st.rightsOps = [...(st.rightsDirty ? st.rightsOps || [] : []), { minVersion: APP_VERSION }];
-    st.rightsDirty = true; saveSoon(); sync.schedule(300); render();
-  };
+  const ds = (devList || []).filter((d) => String(d.user || "").toLowerCase() === mail).sort((a, b) => (b.at || 0) - (a.at || 0));
+  if (!devList) return "";
+  if (!ds.length) return `<span class="r-dev muted">kein Gerät gemeldet</span>`;
+  return ds.map((d) => {
+    const old = sync.verCmp(d.app, minV && sync.verCmp(minV, APP_VERSION) > 0 ? minV : APP_VERSION) < 0;
+    const dt = d.at ? new Date(d.at) : null;
+    return `<span class="r-dev${old ? " old" : ""}">${h(short(d.app))}${old ? " veraltet" : ""} · ${h(d.device || "Gerät")}${dt ? " · " + h(formatDateDE(dt).replace(/\.\d{4}$/, ".")) : ""}</span>`;
+  }).join("");
 }
 
 /* ---------- Einstellungen: Benutzer und Rechte (nur Verwalter) ---------- */
@@ -2982,12 +2957,14 @@ function renderRightsCard(app) {
   const admins = (data.admins || []).map((x) => String(x).toLowerCase());
   const users = Object.entries(data.users || {}).filter(([mail]) => mail !== me).sort((a, b) => a[0].localeCompare(b[0])); // eigene Zeile steht oben
   const tam = st.rightsTampered;
+  loadDevices();
+  const minV = data.minVersion || "";
   const card = el(`<div class="card rights-card"><h3 class="section-title">Benutzer und Rechte</h3>
     <p class="muted">${ab ? `Gemeinsame Ablage von ${h(ab.owner || "")}.` : "Die Daten liegen in deinem OneDrive (Ordner Stahlwork). Hier legst du fest, wer sie mit Stahlwork nutzen darf."} Wer hier nicht steht, hat keinen Zugriff.</p>
     <div class="r-row r-head"><span>Anmeldename (E-Mail)</span><span>BauDoc</span><span>BauMon</span><span>BauKon</span><span></span></div>
     ${tam ? `<div class="r-tamper"><p class="error-text small-note">Die Rechte-Datei wurde außerhalb der App geändert${tam.by ? ` (von ${h(tam.by)})` : ""}${tam.at ? `, ${h(formatDateTimeDE(new Date(tam.at)))}` : ""}. Diese Änderung gilt nicht – es gilt weiter die letzte Fassung von dir bzw. einem Admin${tam.restored ? "; sie wurde wiederhergestellt" : ""}.</p><button type="button" class="secondary small" id="rTamOk">OK</button></div>` : ""}
-    <div class="r-row r-me"><span>${h(me)} <span class="p-badge">${ab ? "Admin" : "Besitzer"}</span></span><span>✓</span><span>✓</span><span>✓</span><span></span></div>
-    ${users.map(([mail, u]) => { const adm = admins.includes(mail); return `<div class="r-row" data-mail="${h(mail)}"><span>${h(mail)}${adm ? ' <span class="p-badge">Admin</span>' : ""}</span>
+    <div class="r-row r-me"><span>${h(me)} <span class="p-badge">${ab ? "Admin" : "Besitzer"}</span>${devLines(me, minV)}</span><span>✓</span><span>✓</span><span>✓</span><span></span></div>
+    ${users.map(([mail, u]) => { const adm = admins.includes(mail); return `<div class="r-row" data-mail="${h(mail)}"><span>${h(mail)}${adm ? ' <span class="p-badge">Admin</span>' : ""}${devLines(mail, minV)}</span>
       <span>${u.doc || adm ? "✓" : ""}</span><span>${u.mon || adm ? "✓" : ""}</span><span>${u.kon || adm ? "✓" : ""}</span>
       <span><button type="button" class="secondary small icon-only" data-edit title="Bearbeiten" aria-label="${h(mail)} bearbeiten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg></button></span></div>`; }).join("")}
     <div class="r-row r-add"><input type="email" id="rMail" placeholder="${h((CONFIG.orgDomains || [])[0] ? "name@" + CONFIG.orgDomains[0] : "vorname.nachname@…")}" autocomplete="off">
@@ -2999,8 +2976,17 @@ function renderRightsCard(app) {
     ${!ab ? `<details class="r-join"><summary>Einladung von einem Kollegen erhalten?</summary>
         <p class="muted">Einladungslink hier einfügen – z. B. in der App auf dem Home-Bildschirm, wenn sich der Link dort nicht öffnen lässt.</p>
         <div class="row"><input type="url" id="rJoin" placeholder="https://…?ablage=…" autocomplete="off"><button type="button" class="primary small" id="rJoinBtn">Beitreten</button></div></details>` : ""}
-    ${st.rightsDirty ? `<p class="muted small-note">Änderungen werden beim nächsten Abgleich gespeichert.</p>` : ""}</div>`);
+    ${st.rightsDirty ? `<p class="muted small-note">Änderungen werden beim nächsten Abgleich gespeichert.</p>` : ""}
+    <p class="muted small-note r-minv">Mindestversion: ${minV ? h(minV.replace(/-.*/, "")) : "keine"}${sync.verCmp(APP_VERSION, minV) > 0 ? ` · <button type="button" class="link-btn" id="devMin">auf ${h(APP_VERSION.replace(/-.*/, ""))} setzen</button>` : ""} <span title="Ältere Apps gleichen dann nicht mehr ab (sie schreiben nichts) und zeigen „Bitte aktualisieren“; Eingaben bleiben auf dem Gerät.">ⓘ</span></p></div>`);
   app.appendChild(card);
+  const mb = $("#devMin", card);
+  if (mb) mb.onclick = () => {
+    const v = APP_VERSION.replace(/-.*/, "");
+    const n = (devList || []).filter((d) => sync.verCmp(d.app, APP_VERSION) < 0).length;
+    if (!confirm(`Mindestversion auf ${v} setzen?\n\nÄltere Apps gleichen dann nicht mehr ab (sie schreiben nichts) und zeigen „Bitte aktualisieren“. Ihre Eingaben bleiben auf dem Gerät.${devList ? `\n\nDerzeit ${n} ${n === 1 ? "Gerät" : "Geräte"} mit älterer Version.` : ""}`)) return;
+    st.rightsOps = [...(st.rightsDirty ? st.rightsOps || [] : []), { minVersion: APP_VERSION }];
+    st.rightsDirty = true; saveSoon(); sync.schedule(300); render();
+  };
   const tok = $("#rTamOk", card); if (tok) tok.onclick = () => { st.rightsTampered = null; saveSoon(); render(); };
   // Änderung als Schritt merken; beim Abgleich auf den aktuellen Stand der Rechte-Datei angewendet
   const save = (...ops) => { st.rightsOps = [...(st.rightsDirty ? st.rightsOps || [] : []), ...ops]; st.rightsDirty = true; saveSoon(); sync.schedule(500); render(); };
@@ -3092,7 +3078,7 @@ function renderSettings(app) {
 
   app.appendChild(el(`<div class="page-head"><h1>Einstellungen</h1></div>`));
   app.appendChild(el(`<div class="card"><h3 class="section-title">Konto &amp; OneDrive</h3>${odHtml}</div>`));
-  if (od.isConfigured() && od.isSignedIn()) { renderRightsCard(app); renderDevicesCard(app); }
+  if (od.isConfigured() && od.isSignedIn()) renderRightsCard(app);
   // E-Mail-Signatur für Mails aus der App (z. B. Bühnen abmelden) – je Konto, auf allen Geräten
   // Das Feld zeigt immer die Signatur, die verwendet wird: automatisch (aus dem Microsoft-Profil) oder die selbst geänderte.
   const auto = autoSignature();
@@ -3461,6 +3447,8 @@ function versionMismatch() {
   let rightsKey = rkey();
   sync.onStatus(() => {
     updateSyncChip(); updateAuthBar(); if (sync.status.outdated) showOutdated();
+    // Einstellungen offen (Admin): Geräteliste nach dem Abgleich frisch laden (eigenes Gerät meldet sich dabei)
+    if (S.state.view === "settings" && sync.status.kind !== "syncing" && (currentRights() || {}).admin && devAt < (sync.status.lastSync || 0)) loadDevices();
     const k = rkey();
     if (k !== rightsKey) { rightsKey = k; render(); }
   });
