@@ -3072,7 +3072,7 @@ function renderSettings(app) {
         <button class="secondary" id="logout" type="button">Abmelden</button>
         <button class="primary" id="syncNow" type="button">Jetzt synchronisieren</button>
       </div>
-      <p class="muted" style="margin:14px 0 6px">Verlorenes Handy, fremder oder gemeinsam genutzter PC?</p>
+      <p class="muted" style="margin:14px 0 6px">Gerät weitergeben, fremder oder gemeinsam genutzter PC?</p>
       <button class="danger-outline" id="wipe" type="button">Abmelden und Daten von diesem Gerät löschen</button>`;
   }
 
