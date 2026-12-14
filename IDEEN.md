@@ -30,6 +30,10 @@ Gesammelte Vorschläge für spätere Versionen. Reihenfolge = grobe Priorität.
 - [ ] **Zuständigkeiten je BV**: eigene BVs standardmäßig, alle durchsuchbar
 - [ ] Umstellung `driveBase` auf gemeinsame SharePoint-Ablage (siehe README)
 
+## BauMon
+- [ ] **Tagesberichte** – Konzept abgestimmt, siehe `docs/Konzept-Tagesberichte.md`
+      (Richtmeister-Zugang offen: keine Lizenz)
+
 ## Erledigt
 - [x] Abnahmeprotokoll mit Anwesenden und Unterschriften (v2.2)
 - [x] PDF teilen am Handy (v2.2)
