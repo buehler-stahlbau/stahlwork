@@ -2933,7 +2933,7 @@ function devLines(mail, minV) {
   return ds.map((d) => {
     const old = sync.verCmp(d.app, minV && sync.verCmp(minV, APP_VERSION) > 0 ? minV : APP_VERSION) < 0;
     const dt = d.at ? new Date(d.at) : null;
-    return `<span class="r-dev${old ? " old" : ""}">${h(short(d.app))}${old ? " veraltet" : ""} · ${h(d.device || "Gerät")}${dt ? " · " + h(formatDateDE(dt).replace(/\.\d{4}$/, ".")) : ""}</span>`;
+    return `<span class="r-dev${old ? " old" : ""}">${h(short(d.app))}${old ? " veraltet" : ""} · ${h(d.device || "Gerät")}${dt ? " · " + h(formatDateDE(dt) + " " + String(dt.getHours()).padStart(2, "0") + ":" + String(dt.getMinutes()).padStart(2, "0")) : ""}</span>`;
   }).join("");
 }
 
