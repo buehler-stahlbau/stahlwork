@@ -216,7 +216,6 @@
     /* Einstellungen: neutrale Kopfzeile (keine Reiter der Sparten) */
     body.view-settings .tabs, body.view-settings .search-wrap, body.view-settings #searchBtn { display: none !important; }
     @media (min-width: 1051px){ #tabMon, #tabMonPlan, #tabMonBuehnen, #tabMonPersonal, #tabKonPlan, #tabKon, #tabKonPersonal { width: 184px; } }
-    @media (max-width: 520px){ .rights-card .r-row { grid-template-columns: minmax(0, 1fr) 46px 46px 46px 40px; gap: 4px; } .rights-card .r-head { font-size: .7rem; } }
     /* BauKon: eigene Reiter */
     #tabKonPlan, #tabKon, #tabKonPersonal { display: none; }
     body.sparte-kon #tabKonPlan, body.sparte-kon #tabKon, body.sparte-kon #tabKonPersonal { display: inline-flex; }
@@ -323,15 +322,19 @@
     .drawer-item.disabled .d-ico { filter: grayscale(1); }
     /* Benutzer und Rechte */
     .rights-card .r-dev { display: block; font-size: .75rem; color: var(--brand-gray-500); white-space: normal; line-height: 1.35; }
-    .rights-card .r-devs-m { display: none; }
-    @media (max-width: 520px){ .rights-card .r-row > span:first-child .r-dev { display: none; } .rights-card .r-row > span.r-devs-m { display: block; grid-column: 1 / -1; text-align: left; margin-top: -4px; } }
     .rights-card .r-dev.old { color: var(--brand-red); font-weight: 600; }
     .rights-card .r-minv { margin-top: 10px; }
-    .rights-card .r-row { display: grid; grid-template-columns: minmax(0, 1fr) 60px 60px 60px 44px; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--brand-gray-100); }
-    .rights-card .r-row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .rights-card .r-row > span:not(:first-child) { text-align: center; }
-    .rights-card .r-head { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--brand-gray-500); border-top: 0; }
-    .rights-card .r-row input[type=checkbox] { width: 20px; height: 20px; }
+    .rights-card .r-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid var(--brand-gray-100); }
+    .rights-card .r-main { flex: 1; min-width: 0; }
+    .rights-card .r-mail { overflow-wrap: anywhere; }
+    .rights-card .r-act { flex: 0 0 auto; min-width: 36px; }
+    .rights-card .r-mods { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; font-size: .75rem; }
+    .rights-card .r-mod { padding: 1px 8px; border-radius: 999px; background: var(--brand-gray-100); color: var(--brand-gray-700); font-weight: 600; }
+    .rights-card .r-add { padding: 12px 0 4px; border-top: 1px solid var(--brand-gray-100); }
+    .rights-card .r-add-mods { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; }
+    .rights-card .r-chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+    .rights-card .r-chk input { width: 20px; height: 20px; }
+    .rights-card .r-add-mods #rAdd { margin-left: auto; }
     .rights-card .r-add input[type=email] { min-width: 0; width: 100%; height: 38px; padding: 0 10px; border: 1px solid var(--brand-gray-300, #c9c6c0); border-radius: 8px; font: inherit; font-size: .95rem; background: #fff; }
     .rights-card .r-invite { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--brand-gray-100); }
     .rights-card .r-join { margin-top: 14px; } .rights-card .r-join summary { cursor: pointer; color: var(--brand-gray-700); font-weight: 600; font-size: .9rem; }
