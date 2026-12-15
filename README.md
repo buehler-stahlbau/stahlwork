@@ -52,6 +52,8 @@ BauDoc/
 - **BV-Bezeichnung in BauMon/BauKon** folgt BauDoc – übernommen erst beim Abgleich, auf den frisch
   mit OneDrive zusammengeführten Stand (nie auf einen veralteten lokalen, sonst gingen Änderungen
   anderer Geräte verloren). Ein Fehler im BauDoc-Abgleich hält BauMon/BauKon nicht auf.
+- **Hängende Verbindung** (seit 3.36.3): Lese-Anfragen und Downloads werden beim ersten Versuch nach 10 s
+  abgebrochen und sofort neu gestartet (iPhone nach dem Wiederöffnen), danach mit 30 s Zeitlimit.
 - **Lange nicht abgeglichene Geräte** (über 150 Tage, Löschvermerke halten 180 Tage): Einträge in
   BauMon/BauKon, die nur noch auf dem Gerät liegen und dort nicht geändert wurden, werden verworfen
   statt wieder hochgeladen (sonst kämen gelöschte/archivierte Einträge zurück).

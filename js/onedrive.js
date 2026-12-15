@@ -107,6 +107,17 @@ async function getToken(forceRefresh = false) {
 export async function refreshToken() { try { await getToken(true); return true; } catch { return false; } }
 
 /* ---------- Grundfunktion mit Wiederholung bei Drosselung ---------- */
+const FIRST_WAIT = 10000;
+// Herunterladen über die Download-Adresse (ohne Anmeldung): gleiches Zeitlimit und Wiederholung wie gfetch
+async function dlfetch(url) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctl && setTimeout(() => ctl.abort(), attempt === 0 ? FIRST_WAIT : 30000);
+    try { return await fetch(url, { cache: "no-store", signal: ctl ? ctl.signal : undefined }); }
+    catch (e) { if (attempt < 2) { await sleep(1000 * (attempt + 1)); continue; } throw new GraphError(0, "Keine Verbindung zu OneDrive"); }
+    finally { if (timer) clearTimeout(timer); }
+  }
+}
 async function gfetch(path, { method = "GET", body, headers = {} } = {}) {
   const url = path.startsWith("https://") ? path : GRAPH + path;
   let force = false;
@@ -114,9 +125,11 @@ async function gfetch(path, { method = "GET", body, headers = {} } = {}) {
     const token = await getToken(force);
     let res;
     try {
-      // Zeitlimit bis zur Antwort: schlechtes Handynetz soll den Abgleich nicht endlos blockieren
+      // Zeitlimit bis zur Antwort: schlechtes Handynetz soll den Abgleich nicht endlos blockieren.
+      // Erster Versuch ohne Inhalt nur kurz: am iPhone hängt nach dem Wiederöffnen oft die erste
+      // Anfrage an einer toten Verbindung – sofort neu versuchen statt 30 s zu warten.
       const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
-      const timer = ctl && setTimeout(() => ctl.abort(), body ? 120000 : 30000);
+      const timer = ctl && setTimeout(() => ctl.abort(), body ? 120000 : attempt === 0 ? FIRST_WAIT : 30000);
       try { res = await fetch(url, { method, body, headers: { Authorization: `Bearer ${token}`, ...headers }, signal: ctl ? ctl.signal : undefined }); }
       finally { if (timer) clearTimeout(timer); }
     } catch (e) {
@@ -246,7 +259,7 @@ export async function readAblagePointer() {
   if (!res.ok) throw await toError(res);
   const item = await res.json();
   const url = item["@microsoft.graph.downloadUrl"];
-  const c = url ? await fetch(url, { cache: "no-store" }) : await gfetch(`${CONFIG.driveBase}/items/${iid(item.id)}/content`);
+  const c = url ? await dlfetch(url) : await gfetch(`${CONFIG.driveBase}/items/${iid(item.id)}/content`);
   if (!c.ok) return null;
   const j = await c.json();
   return j && j.driveId && j.itemId ? { driveId: String(j.driveId), itemId: String(j.itemId), owner: String(j.owner || "") } : null;
@@ -431,7 +444,7 @@ async function uploadLarge(parentId, name, blob) {
 
 async function fetchContent(item) {
   const url = item["@microsoft.graph.downloadUrl"];
-  const res = url ? await fetch(url, { cache: "no-store" }) : await gfetch(`${D()}/items/${iid(item.id)}/content`);
+  const res = url ? await dlfetch(url) : await gfetch(`${D()}/items/${iid(item.id)}/content`);
   if (!res.ok) throw await toError(res);
   return res;
 }
