@@ -330,7 +330,7 @@ function deviceName() {
   const os = /iPhone/.test(ua) ? "iPhone" : /iPad|Macintosh.*Mobile/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iPad"
     : /Android/.test(ua) ? (/Mobile/.test(ua) ? "Android-Handy" : "Android-Tablet") : /Windows/.test(ua) ? "Windows-PC" : /Macintosh/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "Gerät";
   const br = /Edg\//.test(ua) ? "Edge" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /FxiOS|Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "";
-  const app = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches ? "App" : br;
+  const app = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches ? (br ? `App (${br})` : "App") : br;
   return [os, app].filter(Boolean).join(" · ");
 }
 async function syncDevice() {
