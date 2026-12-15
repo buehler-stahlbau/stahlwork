@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.36.3-beta" />
+  <meta name="app-version" content="3.36.4-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -1039,9 +1039,9 @@
     .choose-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
     .choose-item { text-align: left; justify-content: flex-start; white-space: normal; }
     /* Markieren: dezenter Stift mitten im Vorschaubild */
-    .img-edit { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 34px; height: 34px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.55); color: rgba(30,30,30,.8); display: flex; align-items: center; justify-content: center; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); box-shadow: 0 1px 3px rgba(0,0,0,.2); cursor: pointer; }
-    .img-edit .ico { width: 17px; height: 17px; }
-    @media (hover: hover) and (pointer: fine){ .img-edit { opacity: .7; } .image-wrapper:hover .img-edit { opacity: 1; background: rgba(255,255,255,.85); } }
+    .img-edit { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 34px; height: 34px; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: none; cursor: pointer; }
+    .img-edit .ico { width: 18px; height: 18px; filter: drop-shadow(0 0 1.5px rgba(0,0,0,.75)) drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
+    @media (hover: hover) and (pointer: fine){ .img-edit { opacity: .75; } .image-wrapper:hover .img-edit { opacity: 1; } }
     /* Markieren (Vollbild): Fotos und PDF-Anlagen */
     .draw-modal { position: fixed; inset: 0; z-index: 4000; background: #1d1c1a; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; grid-template-areas: "tools acts" "stage stage"; padding: calc(8px + var(--safe-top)) 8px calc(8px + var(--safe-bottom)); gap: 8px; }
     .draw-modal.has-pages { grid-template-rows: auto 1fr auto; grid-template-areas: "tools acts" "stage stage" "pages pages"; }
@@ -1098,6 +1098,14 @@
     .img-delete { position:absolute; top:-8px; right:-8px; width:26px; height:26px; min-height: 0; padding:0; background: var(--brand-red); color:#fff; border: 2px solid #fff; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:15px; line-height:1; }
     .img-pending { position:absolute; bottom:3px; left:3px; font-size:11px; background:rgba(255,255,255,.9); border-radius:4px; padding:0 3px; }
     /* PDF-Anlage eines Eintrags */
+    /* Handy: 4 Fotos nebeneinander, Knöpfe innerhalb des Bildes */
+    @media (max-width: 600px){
+      .images { display:grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap:6px; }
+      .images img { width:100%; height:auto; aspect-ratio:1; }
+      .images .img-delete { top:3px; right:3px; width:22px; height:22px; border-width:1.5px; font-size:13px; }
+      .images .img-move { left:3px; bottom:3px; height:20px; padding:0 6px; border-width:1.5px; font-size:.66rem; line-height:17px; }
+      .images .img-pending { bottom:auto; top:3px; }
+    }
     .anl-ref { position:relative; display:flex; align-items:center; gap:6px; margin-top:8px; }
     .anl-open { flex:1 1 auto; min-width:0; display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:8px; row-gap:1px; align-items:center; text-align:left; min-height:40px; padding:6px 12px; border-radius:8px; border:1px solid var(--brand-gray-200); border-left:3px solid var(--brand-red); background:#fff; color: var(--brand-gray-900); font-weight:400; cursor:pointer; }
     .anl-open .ico { color: var(--brand-red); flex:0 0 auto; }
