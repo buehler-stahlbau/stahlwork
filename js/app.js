@@ -1489,13 +1489,13 @@ const PIN_STYLE = {
 
 // Pin mit Anzahl im Kopf; optional goldenes Abzeichen oben rechts (Anzahl Favoriten)
 // schlanke Form (24 x 34 px), damit viele Pins wenig von der Karte verdecken
-// Grundfarbe: grau, wenn aktive BV (ohne Favoriten) da sind; sonst gold (nur Favoriten) bzw. weiß (nur Archiv).
-// Weitere Arten am selben Ort als Abzeichen: gold = Favoriten, weiß = Archiv.
+// Grundfarbe: grau, wenn aktive BV (ohne Montage/Favorit) da sind; sonst rot (nur laufende Montagen),
+// gold (nur Favoriten) bzw. weiß (nur Archiv). Jede Zahl zählt nur ihre eigene Art.
+// Weitere Arten am selben Ort als Abzeichen: rot = laufende Montagen, gold = Favoriten, weiß = Archiv.
 function pinIcon(L, counts, cluster = false) {
-  const kind = counts.montage ? "montage" : counts.other ? "other" : counts.fav ? "fav" : "archive";
+  const kind = counts.other ? "other" : counts.montage ? "montage" : counts.fav ? "fav" : "archive";
   const st = PIN_STYLE[kind];
-  // roter Pin (laufende Montage): zählt auch die übrigen BV am Ort mit
-  const count = kind === "montage" ? counts.montage + (counts.other || 0) : counts[kind];
+  const count = counts[kind];
   const num = (v) => (v > 99 ? "99+" : String(v));
   // Sammel-Pin (mehrere Orte): zweiter, leicht versetzter Umriss dahinter ("Stapel")
   const stack = cluster ? `<path transform="translate(2.6 -1.6)" d="M12 33s9.5-10.2 9.5-20.3A9.5 9.5 0 0 0 2.5 12.7C2.5 22.8 12 33 12 33z" fill="${st.fill}" stroke="${st.stroke}" stroke-width="1.6" opacity=".55"/>` : "";
@@ -1505,9 +1505,10 @@ function pinIcon(L, counts, cluster = false) {
       <path d="M12 33s9.5-10.2 9.5-20.3A9.5 9.5 0 0 0 2.5 12.7C2.5 22.8 12 33 12 33z" fill="${st.fill}" stroke="${st.stroke}" stroke-width="1.6"/>
       <text x="12" y="12.6" text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-weight="700" font-size="${size}" fill="${st.text}">${n}</text>`;
   const badges = [];
+  if (kind !== "montage" && counts.montage) badges.push({ v: counts.montage, ...PIN_STYLE.montage, k: "mon" });
   if (kind !== "fav" && counts.fav) badges.push({ v: counts.fav, ...PIN_STYLE.fav, k: "fav" });
   if (kind !== "archive" && counts.archive) badges.push({ v: counts.archive, ...PIN_STYLE.archive, k: "arch" });
-  const data = `data-kind="${kind}" data-count="${n}" data-fav="${badges.find((b) => b.k === "fav")?.v || ""}" data-arch="${badges.find((b) => b.k === "arch")?.v || ""}" data-cluster="${cluster ? 1 : ""}"`;
+  const data = `data-kind="${kind}" data-count="${n}" data-fav="${badges.find((b) => b.k === "fav")?.v || ""}" data-arch="${badges.find((b) => b.k === "arch")?.v || ""}" data-mon="${badges.find((b) => b.k === "mon")?.v || ""}" data-cluster="${cluster ? 1 : ""}"`;
   if (!badges.length) {
     if (cluster) {
       return L.divIcon({ className: "", html: `<div class="pin" ${data}><svg viewBox="0 -2 28 36" width="28" height="36" aria-hidden="true">${body}</svg></div>`,
@@ -1516,8 +1517,8 @@ function pinIcon(L, counts, cluster = false) {
     return L.divIcon({ className: "", html: `<div class="pin" ${data}><svg viewBox="0 0 24 34" width="24" height="34" aria-hidden="true">${body}</svg></div>`,
       iconSize: [24, 34], iconAnchor: [12, 33], popupAnchor: [0, -30] });
   }
-  // Abzeichen rechts am Pin: erstes oben, zweites darunter
-  const H = badges.length > 1 ? 44 : 36;
+  // Abzeichen rechts am Pin untereinander (rot, gold, weiß)
+  const H = 28 + 8 * badges.length; // 1 → 36, 2 → 44, 3 → 52
   const marks = badges.map((b, i) => {
     const t = num(b.v);
     const fs = t.length >= 3 ? 5.6 : t.length === 2 ? 7.2 : 8.2;

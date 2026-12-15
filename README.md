@@ -77,6 +77,7 @@ BauDoc/
 - **Andere Bauvorhaben** erscheinen nur in der Liste. Der Inhalt wird beim Öffnen
   geladen, Fotos nur als Vorschau.
 - **Karte**: Position = Ortsmitte des Bauorts (Auswahl aus den Ortsvorschlägen).
+  Pin-Zahl = BV dieser Art am Ort; weitere Arten als Kreise daneben (rot = laufende Montagen, gold = Favoriten, weiß = Archiv).
   Ortssuche und Kartenbilder kommen von OpenStreetMap (nur Ortsnamen werden gesendet).
   `_daten/karte.json` hält die Positionen aller BV.
 - Fotos: 1 MB in OneDrive, im PDF stärker komprimiert (PDF max. 15 MB).
