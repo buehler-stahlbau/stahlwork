@@ -323,6 +323,8 @@
     .drawer-item.disabled .d-ico { filter: grayscale(1); }
     /* Benutzer und Rechte */
     .rights-card .r-dev { display: block; font-size: .75rem; color: var(--brand-gray-500); white-space: normal; line-height: 1.35; }
+    .rights-card .r-devs-m { display: none; }
+    @media (max-width: 520px){ .rights-card .r-row > span:first-child .r-dev { display: none; } .rights-card .r-row > span.r-devs-m { display: block; grid-column: 1 / -1; text-align: left; margin-top: -4px; } }
     .rights-card .r-dev.old { color: var(--brand-red); font-weight: 600; }
     .rights-card .r-minv { margin-top: 10px; }
     .rights-card .r-row { display: grid; grid-template-columns: minmax(0, 1fr) 60px 60px 60px 44px; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--brand-gray-100); }
