@@ -135,6 +135,8 @@ function go(changes, { replace = false, scroll = true } = {}) {
 
 window.addEventListener("popstate", (e) => {
   const s = e.state;
+  if (skipPop) { skipPop = false; return; }
+  if (newEntryFor && !(s && s.ne)) newEntryFor = null; // Fenster „Neuer Eintrag“ zu, Entwurf bleibt
   if (!s) return;
   closeDrawer();
   rememberList();
@@ -209,33 +211,90 @@ function thumbHtml(img, deletable = true, move = null) {
     </div>`;
 }
 
-// Foto-Knöpfe: Kamera (direkt) + Mediathek/Dateien
-// Handy: „Kamera“ = Kamera in Stahlwork (Fotoserie ohne Bestätigen je Foto); dort oben links Umschalten auf die eingebaute Kamera-App
-function cameraButton(cls, small) {
-  if (isMobileDevice && hasWebcam()) {
-    return `<button class="file-btn ${small ? "small" : ""}" data-cam="${cls}" type="button"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> Kamera</button>`;
-  }
-  if (isMobileDevice) {
-    return `<label class="file-btn ${small ? "small" : ""}"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> Kamera
-        <input class="${cls}" type="file" accept="image/*" capture="environment" />
-      </label>`;
-  }
-  if (hasWebcam()) {
-    return `<button class="file-btn ${small ? "small" : ""}" data-cam="${cls}" type="button"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg> Kamera</button>`;
-  }
-  return "";
-}
-
-// files = true: „Dateien hinzufügen“ – Fotos oder eine PDF-Anlage (Einträge); sonst nur Fotos („Weitere Fotos“)
-function photoButtons(cls, small = false, files = false) {
-  const label = files ? (isTouch ? "Dateien" : "Dateien hinzufügen") : (isTouch ? "Fotos" : "Fotos hinzufügen");
-  return `
-    <div class="photo-btns">
-      ${cameraButton(cls, small)}
-      <label class="file-btn ${small ? "small" : ""}"${files ? ` title="Fotos (eines oder mehrere) oder eine PDF-Datei"` : ""}><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg> ${label}
-        <input class="${cls}" type="file" accept="${files ? "image/*,application/pdf,.pdf" : "image/*"}" multiple />
-      </label>
+// „+“-Kachel am Ende der Fotos: Tipp -> Auswahl „Kamera“ oder „Dateien“
+// Handy: Auswahl von unten; PC: kleines Menü an der Kachel. Die Datei-Felder liegen unsichtbar neben der Kachel
+// (Klassen newImg / entryImg / wfImg wie bisher), die Auswahl löst sie über <label for> aus.
+// Kamera: mit Kamera in Stahlwork (Fotoserie) – sonst Handy-Kamera über das Datei-Feld mit capture.
+const CAM_SVG = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>`;
+const FOLDER_SVG = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.3l2 2.2h8.7A1.5 1.5 0 0 1 21 9.7v7.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>`;
+let addSeq = 0;
+function addTile(cls, pdf, title) {
+  const uid = "add" + (++addSeq);
+  const camIn = isMobileDevice && !hasWebcam();
+  return `<div class="add-tile">
+      <button type="button" class="tile-add" data-add="${uid}" data-title="${h(title)}"${pdf ? ' data-pdf="1"' : ""} aria-label="${h(title)}" title="${pdf ? "Fotos oder PDF hinzufügen" : "Fotos hinzufügen"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <input id="${uid}-f" class="${cls} vh-input" type="file" accept="${pdf ? "image/*,application/pdf,.pdf" : "image/*"}" multiple tabindex="-1" aria-hidden="true" />
+      ${camIn ? `<input id="${uid}-c" class="${cls} vh-input" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true" />` : ""}
     </div>`;
+}
+// guard: vor dem Öffnen prüfen (z. B. Unterschriften) -> false = abbrechen
+function wireAddTiles(root, onCam, guard) {
+  if (!root) return;
+  $$(".tile-add", root).forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      if (guard && guard() === false) return;
+      openAddChooser(b, onCam);
+    };
+  });
+}
+let addChooser = null;
+function closeAddChooser() {
+  if (!addChooser) return;
+  const c = addChooser;
+  addChooser = null;
+  c.el.remove();
+  document.removeEventListener("pointerdown", c.outside, true);
+  document.removeEventListener("keydown", c.key, true);
+  window.removeEventListener("scroll", c.scroll, true);
+}
+function openAddChooser(btn, onCam) {
+  closeAddChooser();
+  const uid = btn.dataset.add;
+  const fileIn = document.getElementById(uid + "-f");
+  const camIn = document.getElementById(uid + "-c");
+  const webcam = !camIn && hasWebcam() && !!onCam;
+  if (!fileIn) return;
+  if (!camIn && !webcam) { fileIn.click(); return; } // PC ohne Kamera: gleich Dateien wählen
+  const sheet = window.innerWidth <= 600;
+  const sub = (t) => `<small>${t}</small>`;
+  const camOpt = camIn
+    ? `<label class="add-opt" for="${uid}-c" data-o="cam">${CAM_SVG}<span>Kamera${sheet ? sub("Fotos aufnehmen") : ""}</span></label>`
+    : `<button type="button" class="add-opt" data-o="webcam">${CAM_SVG}<span>Kamera${sheet ? sub("Fotos aufnehmen") : ""}</span></button>`;
+  const fileOpt = `<label class="add-opt" for="${uid}-f" data-o="file">${FOLDER_SVG}<span>Dateien${sub(btn.dataset.pdf ? "Fotos oder eine PDF" : "Fotos")}</span></label>`;
+  const elx = sheet
+    ? el(`<div class="add-sheet-bg"><div class="add-sheet" role="dialog" aria-label="${h(btn.dataset.title || "Hinzufügen")}"><div class="add-sheet-t">${h(btn.dataset.title || "Hinzufügen")}</div>${camOpt}${fileOpt}<button type="button" class="add-cancel">Abbrechen</button></div></div>`)
+    : el(`<div class="add-pop" role="menu">${camOpt}${fileOpt}</div>`);
+  document.body.appendChild(elx);
+  if (!sheet) {
+    const r = btn.getBoundingClientRect();
+    const w = elx.offsetWidth, hh = elx.offsetHeight;
+    let top = r.bottom + 6;
+    if (top + hh > window.innerHeight - 8) top = Math.max(8, r.top - hh - 6);
+    elx.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px";
+    elx.style.top = top + "px";
+  }
+  const c = {
+    el: elx,
+    uid,
+    outside: (e) => { if (!elx.contains(e.target) && e.target !== btn) closeAddChooser(); },
+    key: (e) => { if (e.key === "Escape") { e.stopPropagation(); closeAddChooser(); } },
+    scroll: () => { if (!sheet) closeAddChooser(); },
+  };
+  addChooser = c;
+  elx.addEventListener("click", (e) => {
+    const o = e.target.closest("[data-o]");
+    if (o && o.dataset.o === "webcam") { closeAddChooser(); onCam(); return; }
+    // Datei-Feld öffnet sich über das Label; Auswahl danach schließen
+    if (o) { setTimeout(closeAddChooser, 0); return; }
+    if (e.target.closest(".add-cancel") || e.target === elx) closeAddChooser();
+  });
+  setTimeout(() => {
+    if (addChooser !== c) return;
+    document.addEventListener("pointerdown", c.outside, true);
+    document.addEventListener("keydown", c.key, true);
+    window.addEventListener("scroll", c.scroll, true);
+  }, 0);
 }
 
 /* ---------- PDF-Anlagen ---------- */
@@ -569,7 +628,7 @@ function renderLogin(app) {
 }
 
 function render() {
-  try { renderInner(); }
+  try { renderInner(); afterRender(); }
   catch (e) {
     console.error("Anzeige", e);
     const app = $("#app");
@@ -580,6 +639,23 @@ function render() {
     }
   }
 }
+
+function afterRender() {
+  if (addChooser && !document.getElementById(addChooser.uid + "-f")) closeAddChooser();
+  document.body.classList.toggle("ne-open", !!document.getElementById("neModal"));
+  updateToTop();
+}
+// Pfeil nach oben (BauDoc): erscheint, sobald man etwas nach unten gescrollt hat
+const toTopBtn = el(`<button type="button" class="to-top" id="toTop" aria-label="Zum Seitenanfang" title="Zum Seitenanfang" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>`);
+document.body.appendChild(toTopBtn);
+toTopBtn.onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
+let toTopRaf = 0;
+function updateToTop() {
+  toTopRaf = 0;
+  const st = S.state;
+  toTopBtn.hidden = !(st && st.sparte === "doc" && st.view === "projects" && window.scrollY > 250);
+}
+window.addEventListener("scroll", () => { if (!toTopRaf) toTopRaf = requestAnimationFrame(updateToTop); }, { passive: true });
 
 const MON_VIEWS_UI = ["mon", "monplan", "monbuehnen", "monpersonal"];
 const KON_VIEWS_UI = ["konplan", "kon", "konpersonal"];
@@ -1864,7 +1940,7 @@ function renderProjectDetail(app, p, d) {
     };
     p.docs.push(doc);
     touchDoc(p, doc);
-    go({ selectedDocId: doc.id }, { scroll: false });
+    go({ selectedDocId: doc.id }, { scroll: window.innerWidth < 1000 });
     const t = $("#docTitle");
     if (t) { t.focus(); t.select(); }
   };
@@ -1892,9 +1968,7 @@ function renderProjectDetail(app, p, d) {
       if (d && d.id === doc.id) {
         go({ selectedDocId: null }, { scroll: false });
       } else {
-        go({ selectedDocId: doc.id }, { replace: !!d, scroll: false });
-        const ed = $("#docEditor");
-        if (ed && window.innerWidth < 1000) ed.scrollIntoView({ behavior: "smooth", block: "start" });
+        go({ selectedDocId: doc.id }, { replace: !!d, scroll: window.innerWidth < 1000 });
       }
     };
     list.appendChild(r);
@@ -1937,61 +2011,156 @@ function toDateInput(iso) {
   return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
 }
 
+// Fenster „Neuer Eintrag“: offen für diese Doku-ID. Text/Fotos bleiben als Entwurf erhalten, bis gespeichert
+// oder bewusst verworfen wird (auch wenn sich das Fenster ungewollt schließt, z. B. Anruf, App beendet).
+let newEntryFor = null;
+let scrollToEntry = null;   // nach dem Speichern: neuen Eintrag ins Bild holen
+const protoOpen = {};       // docId -> Abnahmeprotokoll aufgeklappt
+function openNewEntry(d) {
+  newEntryFor = d.id;
+  try { history.pushState({ ...navState(), ne: 1 }, ""); } catch {}
+  renderNow();
+  if (!isTouch) { const t = $("#eText"); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }
+}
+let skipPop = false;         // eigenes history.back() beim Schließen: nicht noch einmal zeichnen
+function closeNewEntry() {
+  if (!newEntryFor) return;
+  newEntryFor = null;
+  renderNow();
+  if (history.state && history.state.ne) { skipPop = true; history.back(); }
+}
+function hasDraft(did) {
+  return !!((drafts[did] || "").trim() || (draftImgs[did] || []).length || draftAnl[did]);
+}
+async function cancelNewEntry(d) {
+  if (hasDraft(d.id)) {
+    if (!confirm("Text und Fotos verwerfen?")) return;
+    drafts[d.id] = "";
+    for (const id of draftImgs[d.id] || []) dropDraftImage(id);
+    draftImgs[d.id] = [];
+    const a = draftAnl[d.id];
+    delete draftAnl[d.id];
+    if (a) { try { await db.imgDelete(a.id); } catch {} if (a.mkf) dropAnlFile(null, d, a.mkf); }
+    saveSoon();
+  }
+  closeNewEntry();
+}
+
+function protoSumHtml(p, d) {
+  const named = d.protocol.attendees.filter((a) => (a.name || "").trim());
+  const signed = validSignatures(d, contentCode(p, d)).length;
+  const all = named.length > 0 && signed >= named.length;
+  return `${named.length} ${named.length === 1 ? "Anwesender" : "Anwesende"} · <span class="pill ${all ? "ok" : "warn"}">${signed} von ${named.length} unterschrieben</span>`;
+}
+function wireProtoCard(card, p, d) {
+  const pc = $(".proto-card", card);
+  const toggleOpen = () => {
+    const open = !pc.classList.contains("open");
+    pc.classList.toggle("open", open);
+    protoOpen[d.id] = open;
+  };
+  $("#protoSum", card).onclick = () => {
+    const { d: cd } = ctx();
+    if (!(cd && cd.protocol && cd.protocol.enabled)) { $("#protoToggle").click(); return; }
+    toggleOpen();
+  };
+  const ch = $("#protoChev", card);
+  if (ch) ch.onclick = toggleOpen;
+  $("#protoToggle").addEventListener("change", (e) => {
+    const { p: cp, d: cd } = ctx();
+    if (!cd) return;
+    if (e.target.checked) {
+      if (!cd.protocol) cd.protocol = newProtocol(cp);
+      cd.protocol.enabled = true;
+      protoOpen[cd.id] = true;
+    } else if (cd.protocol) {
+      cd.protocol.enabled = false; // Angaben bleiben erhalten, falls wieder eingeschaltet wird
+    }
+    touchMeta(cp, cd);
+    renderNow();
+  });
+}
+
 function renderDocEditor(container, p, d) {
+  if (newEntryFor && newEntryFor !== d.id) newEntryFor = null;
   const pend = draftImgs[d.id] || [];
   const dAnl = draftAnl[d.id] || null;
   const extras = extraImagesOfDoc(d);
+  const ents = pdfEntries(d);
+  const nImg = ents.reduce((n, e) => n + (e.images || []).length, 0);
+  const nAnl = anlageNumbers(d).size;
+  const pr = d.protocol && d.protocol.enabled ? d.protocol : null;
+  const open = pr ? (protoOpen[d.id] ?? !pr.attendees.some((a) => (a.name || "").trim())) : false;
+  const pl = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+  const sum = `${pl(ents.length, "Eintrag", "Einträge")} · ${pl(nImg, "Foto", "Fotos")}${nAnl ? ` · ${pl(nAnl, "Anlage", "Anlagen")}` : ""}${extras.length ? `<br>${pl(extras.length, "weiteres Foto", "weitere Fotos")}` : ""}`;
   const card = el(`
-    <div class="card" id="docEditor">
-      <div class="row space-between">
-        <h3 class="section-title">Dokumentation</h3>
-        <button class="icon-btn" id="closeDoc" type="button" aria-label="Schließen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-      </div>
-      <div class="doc-fields">
-        <div class="grow">
-          <label class="field-label" for="docTitle">Titel</label>
-          <input id="docTitle" type="text" value="${h(d.title)}" enterkeyhint="done" />
+    <div id="docEditor">
+      <div class="card doc-head">
+        <div class="row space-between doc-head-wide">
+          <h3 class="section-title">Dokumentation</h3>
+          <button class="icon-btn" id="closeDoc" type="button" aria-label="Schließen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
-        <div>
-          <label class="field-label" for="docDate">Datum</label>
-          <input id="docDate" type="date" value="${toDateInput(d.date)}" />
+        <div class="row doc-head-narrow">
+          <button class="icon-btn" id="backDoc" type="button" aria-label="Zurück zu allen Dokus"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <div class="grow doc-crumb"><div class="muted">Alle Dokus · ${p.own ? "Eigene Dokus" : `<span class="bv-num">${h(p.number)}</span> ${h(p.client || p.title)}`}</div><h3 class="section-title">Dokumentation</h3></div>
         </div>
-      </div>
-
-      <label class="switch-row">
-        <input type="checkbox" id="protoToggle" ${d.protocol && d.protocol.enabled ? "checked" : ""} />
-        <span class="switch" aria-hidden="true"></span>
-        <span class="switch-text"><strong>Abnahmeprotokoll</strong><span class="muted">mit Anwesenden und Unterschriften</span></span>
-      </label>
-      <div id="protoBox"></div>
-
-      <div class="new-entry">
-        <label class="field-label" for="eText">Neuer Eintrag</label>
-        <textarea id="eText" placeholder="Was wurde gemacht / festgestellt?">${h(drafts[d.id] || "")}</textarea>
-        <div class="images" id="draftImages">${pend.map((id) => thumbHtml({ id }, true)).join("")}</div>
-        ${dAnl ? `<div id="draftAnl">${anlageHtml(dAnl, 0, true)}</div>` : ""}
-        <div class="row wrap entry-actions${dAnl ? " has-anl" : ""}">
-          ${dAnl ? "" : photoButtons("newImg", false, true)}
-          <button type="button" class="primary" id="addE"><span class="long">Eintrag speichern</span><span class="short">Speichern</span></button>
+        <div class="doc-fields">
+          <div class="grow">
+            <label class="field-label" for="docTitle">Titel</label>
+            <input id="docTitle" type="text" value="${h(d.title)}" enterkeyhint="done" />
+          </div>
+          <div>
+            <label class="field-label" for="docDate">Datum</label>
+            <input id="docDate" type="date" value="${toDateInput(d.date)}" />
+          </div>
         </div>
+        <div class="doc-sum"><span class="muted">${sum}</span><button type="button" class="primary" id="newE">+ Neuer Eintrag</button></div>
       </div>
 
-      <div class="wf-box">
-        <div class="wf-head"><h3 class="section-title">Weitere Fotos (${extras.length})</h3><span class="muted">nicht im PDF</span></div>
-        <div class="images" id="wfImages">${extras.map((img) => thumbHtml(img, true, "in")).join("")}</div>
-        <div class="row wrap entry-actions">${photoButtons("wfImg")}</div>
+      <div class="card proto-card${open ? " open" : ""}">
+        <div class="proto-head">
+          <label class="switch-lbl" title="Abnahmeprotokoll ein/aus"><input type="checkbox" id="protoToggle" ${pr ? "checked" : ""} aria-label="Abnahmeprotokoll" /><span class="switch" aria-hidden="true"></span></label>
+          <button type="button" class="proto-sum" id="protoSum"${pr ? ` aria-expanded="${open}"` : ""}><strong>Abnahmeprotokoll</strong><span class="muted" id="protoSumTxt">${pr ? protoSumHtml(p, d) : "mit Anwesenden und Unterschriften"}</span></button>
+          ${pr ? `<button type="button" class="proto-chev" id="protoChev" aria-label="Auf-/Zuklappen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>` : ""}
+        </div>
+        <div id="protoBox"></div>
       </div>
 
-      <h3 class="section-title">Einträge (${pdfEntries(d).length})</h3>
+      <div class="sec-label">Einträge <span class="n">${ents.length}</span><span class="sec-tag">im PDF</span></div>
       <div id="elist"></div>
+      <button type="button" class="add-entry" id="addEntryBtn"><span class="entry-no new">${ents.length + 1}</span> + Neuer Eintrag</button>
 
-      <div class="row wrap doc-footer">
+      <div class="sec-label">Weitere Fotos <span class="n">${extras.length}</span><span class="sec-tag">nicht im PDF</span></div>
+      <div class="card wf-box">
+        <div class="images" id="wfImages">${extras.map((img) => thumbHtml(img, true, "in")).join("")}${addTile("wfImg", false, "Weitere Fotos hinzufügen")}</div>
+      </div>
+
+      <div class="doc-footer">
         <button class="danger-outline" id="delDoc" type="button">Doku löschen</button>
       </div>
     </div>`);
   container.appendChild(card);
+  // Fenster liegt direkt in #app (nicht in der Seitenspalte): immer ganz vorne
+  const ne = newEntryFor === d.id ? el(`
+    <div class="mon-modal ne-modal" id="neModal" role="dialog" aria-modal="true" aria-label="Neuer Eintrag">
+      <div class="mon-modal-card">
+        <div class="mon-modal-head"><div class="row"><span class="entry-no new">${ents.length + 1}</span><h3>Neuer Eintrag</h3></div>
+          <button type="button" class="icon-btn" id="neX" aria-label="Schließen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="mon-modal-body">
+          <textarea id="eText" placeholder="Was wurde gemacht / festgestellt?">${h(drafts[d.id] || "")}</textarea>
+          <div class="images" id="draftImages">${pend.map((id) => thumbHtml({ id }, true)).join("")}${dAnl ? "" : addTile("newImg", true, "Zum neuen Eintrag hinzufügen")}</div>
+          ${dAnl ? `<div id="draftAnl">${anlageHtml(dAnl, 0, true)}</div>` : ""}
+        </div>
+        <div class="mon-modal-foot">
+          <button type="button" class="secondary" id="neCancel">Abbrechen</button>
+          <button type="button" class="primary" id="addE">Speichern</button>
+        </div>
+      </div>
+    </div>`) : null;
+  if (ne) $("#app").appendChild(ne);
 
   $("#closeDoc").onclick = () => go({ selectedDocId: null }, { scroll: false });
+  $("#backDoc").onclick = () => go({ selectedDocId: null });
   $("#delDoc").onclick = () => deleteDoc(p.id, d.id);
 
   const titleEl = $("#docTitle");
@@ -2021,10 +2190,35 @@ function renderDocEditor(container, p, d) {
     renderNow();
   });
 
+  $("#newE").onclick = () => openNewEntry(d);
+  $("#addEntryBtn").onclick = () => openNewEntry(d);
+  wireExtraPhotos(card);
+  wireProtoCard(card, p, d);
+  if (d.protocol && d.protocol.enabled) renderProtocol($("#protoBox"), p, d);
+  renderEntries($("#elist"), p, d);
+  if (scrollToEntry) {
+    const id = scrollToEntry;
+    scrollToEntry = null;
+    requestAnimationFrame(() => { const e = $(`[data-entry-id="${CSS.escape(id)}"]`); if (e) e.scrollIntoView({ behavior: "smooth", block: "center" }); });
+  }
+  if (newEntryFor !== d.id) return;
+
+  // ---- Fenster „Neuer Eintrag“ ----
   const tEl = $("#eText");
   tEl.addEventListener("input", () => { drafts[d.id] = tEl.value; saveSoon(); });
+  $("#neX").onclick = () => cancelNewEntry(d);
+  $("#neCancel").onclick = () => cancelNewEntry(d);
+  ne.addEventListener("keydown", (e) => { if (e.key === "Escape" && !addChooser) { e.preventDefault(); cancelNewEntry(d); } });
+  wireAddTiles(ne, async () => {
+    const files = await captureFromWebcam();
+    if (!files.length) return;
+    const ids = await processFiles(files);
+    draftImgs[d.id] = (draftImgs[d.id] || []).concat(ids);
+    saveNow();
+    renderNow();
+  });
 
-  $$("input.newImg", card).forEach((inp) => inp.addEventListener("change", async (ev) => {
+  $$("input.newImg", ne).forEach((inp) => inp.addEventListener("change", async (ev) => {
     const files = Array.from(ev.target.files || []);
     ev.target.value = "";
     if (!files.length) return;
@@ -2057,17 +2251,6 @@ function renderDocEditor(container, p, d) {
     };
   }
 
-  $$('[data-cam="newImg"]', card).forEach((b) => {
-    b.onclick = async () => {
-      const files = await captureFromWebcam();
-      if (!files.length) return;
-      const ids = await processFiles(files);
-      draftImgs[d.id] = (draftImgs[d.id] || []).concat(ids);
-      saveNow();
-      renderNow();
-    };
-  });
-
   $$("[data-edit-img]", $("#draftImages")).forEach((b) => {
     b.onclick = async (e) => {
       e.stopPropagation();
@@ -2095,23 +2278,7 @@ function renderDocEditor(container, p, d) {
   });
 
   $("#addE").onclick = () => addEntry();
-  wireExtraPhotos(card);
 
-  $("#protoToggle").addEventListener("change", (e) => {
-    const { p: cp, d: cd } = ctx();
-    if (!cd) return;
-    if (e.target.checked) {
-      if (!cd.protocol) cd.protocol = newProtocol(cp);
-      cd.protocol.enabled = true;
-    } else if (cd.protocol) {
-      cd.protocol.enabled = false; // Angaben bleiben erhalten, falls wieder eingeschaltet wird
-    }
-    touchMeta(cp, cd);
-    renderNow();
-  });
-  if (d.protocol && d.protocol.enabled) renderProtocol($("#protoBox"), p, d);
-
-  renderEntries($("#elist"), p, d);
 }
 
 /* ---------- Abnahmeprotokoll: Anwesende + Unterschriften ---------- */
@@ -2138,6 +2305,8 @@ function updateProtoStatus() {
   const { p, d } = ctx();
   const elS = $("#protoStatus");
   if (elS && p && d && d.protocol && d.protocol.enabled) elS.innerHTML = protoStatusHtml(p, d);
+  const elT = $("#protoSumTxt");
+  if (elT && p && d && d.protocol && d.protocol.enabled) elT.innerHTML = protoSumHtml(p, d);
 }
 
 /* Inhalt ändern, obwohl schon unterschrieben wurde?
@@ -2363,28 +2532,27 @@ async function addEntry() {
   draftImgs[d.id] = [];
   delete draftAnl[d.id];
   touchDoc(p, d);
+  scrollToEntry = ne.id;
+  // Fenster sofort schließen (Eintrag steht schon im Zustand), dann speichern
+  if (newEntryFor === d.id) closeNewEntry();
+  else renderNow();
   await saveNow();
-  renderNow();
   toast("Eintrag gespeichert.", "info", 1800);
 }
 
 function renderEntries(container, p, d) {
   const ents = pdfEntries(d); // „Weitere Fotos“ stehen in einem eigenen Bereich
-  if (!ents.length) {
-    container.appendChild(el(`<p class="muted">Noch keine Einträge.</p>`));
-    return;
-  }
   const anlNo = anlageNumbers(d);
   ents.forEach((en, i) => {
     const c = el(`
-      <div class="entry" data-entry-id="${h(en.id)}">
-        <div class="row space-between">
-          <span class="entry-no">${i + 1}.</span>
-          <button class="link-danger small" data-a="del-entry" type="button">Löschen</button>
+      <div class="card entry" data-entry-id="${h(en.id)}">
+        <div class="entry-head">
+          <span class="entry-no">${i + 1}</span>
+          <button class="entry-del" data-a="del-entry" type="button" aria-label="Eintrag ${i + 1} löschen" title="Eintrag löschen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
         </div>
         <textarea class="entryText" placeholder="Beschreibung">${h(en.description)}</textarea>
-        <div class="images">${en.images.map((img) => thumbHtml(img, true, "out")).join("")}</div>
-        ${en.anlage ? anlageHtml(en.anlage, anlNo.get(en.id), true) : photoButtons("entryImg", true, true)}
+        <div class="images">${en.images.map((img) => thumbHtml(img, true, "out")).join("")}${en.anlage ? "" : addTile("entryImg", true, `Zu Eintrag ${i + 1} hinzufügen`)}</div>
+        ${en.anlage ? anlageHtml(en.anlage, anlNo.get(en.id), true) : ""}
       </div>`);
 
     const findEntry = () => {
@@ -2395,10 +2563,6 @@ function renderEntries(container, p, d) {
 
     const ta = $(".entryText", c);
     guardTyping(ta);
-    // Fotos zu einem Eintrag hinzufügen ändert den Inhalt -> vorher prüfen
-    $$(".photo-btns .file-btn", c).forEach((btn) => btn.addEventListener("click", (e) => {
-      if (guardContentEdit() === false) { e.preventDefault(); e.stopImmediatePropagation(); }
-    }, true));
     ta.addEventListener("input", () => {
       const f = findEntry();
       if (!f) return;
@@ -2524,18 +2688,17 @@ function renderEntries(container, p, d) {
       renderNow();
     };
 
-    $$('[data-cam="entryImg"]', c).forEach((b) => {
-      b.onclick = async () => {
-        const files = await captureFromWebcam();
-        if (!files.length) return;
-        const ids = await processFiles(files);
-        const f = findEntry();
-        if (!f) return;
-        f.ce.images.push(...ids.map((id) => ({ id })));
-        touchEntry(f.cp, f.cd, f.ce);
-        renderNow();
-      };
-    });
+    // Fotos zu einem Eintrag hinzufügen ändert den Inhalt -> vor der Auswahl prüfen (Unterschriften)
+    wireAddTiles(c, async () => {
+      const files = await captureFromWebcam();
+      if (!files.length) return;
+      const ids = await processFiles(files);
+      const f = findEntry();
+      if (!f) return;
+      f.ce.images.push(...ids.map((id) => ({ id })));
+      touchEntry(f.cp, f.cd, f.ce);
+      renderNow();
+    }, guardContentEdit);
 
     container.appendChild(c);
   });
@@ -2592,7 +2755,7 @@ function wireExtraPhotos(card) {
     ev.target.value = "";
     if (files.length) await addExtra(files);
   }));
-  $$('[data-cam="wfImg"]', card).forEach((b) => { b.onclick = async () => { const files = await captureFromWebcam(); if (files.length) await addExtra(files); }; });
+  wireAddTiles(box, async () => { const files = await captureFromWebcam(); if (files.length) await addExtra(files); });
   const findExtra = (imgId) => {
     const { p: cp, d: cd } = ctx();
     if (!cd) return null;
@@ -3253,7 +3416,7 @@ function showOutdated() {
 // Neu laden gefährdet nichts: kein Fenster, keine Kamera, kein Markieren/Unterschreiben, kein Eingabefeld aktiv
 // (Texte und Fotos neuer Einträge liegen ohnehin im Gerätespeicher)
 function autoReloadSafe() {
-  if (document.querySelector(".cam-modal, .draw-modal, .sig-modal, .mon-modal:not(.bv-modal), dialog[open]")) return false;
+  if (document.querySelector(".cam-modal, .draw-modal, .sig-modal, .mon-modal:not(.bv-modal), .add-sheet-bg, .add-pop, dialog[open]")) return false;
   for (const id of ["pdfModal", "imgModal"]) { const m = document.getElementById(id); if (m && getComputedStyle(m).display !== "none") return false; }
   const a = document.activeElement;
   if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return false;

@@ -64,6 +64,10 @@ BauDoc/
   Wird nie gesenkt.
 - **Geräte** (`<App-Ordner>/_Geraete/<Gerät>.json`): Nutzer, Gerät, App-Version, zuletzt aktiv – geschrieben bei
   Versionswechsel, sonst höchstens alle 12 Stunden. Für Admins je Gerät als kleine Zeile unter dem Nutzer in „Benutzer und Rechte“.
+- **Doku bearbeiten** (BauDoc, seit 3.36.5): eigene Karten für Kopf, Abnahmeprotokoll (zuklappbar), jeden Eintrag
+  (Nummer im roten Kreis wie im PDF) und „Weitere Fotos“. „Neuer Eintrag“ ist ein Fenster; Text/Fotos darin bleiben
+  als Entwurf erhalten, bis gespeichert oder mit „Abbrechen“/X bewusst verworfen wird. Fotos/PDF über die „+“-Kachel
+  am Ende der Fotos (Auswahl Kamera oder Dateien). Am Handy öffnet eine Doku als eigene Seite; Pfeil ↑ zum Seitenanfang.
 - **Eigene Dokus** (BauDoc, jeder mit BauDoc-Recht): Dokus ohne BV, technisch ein BV ohne Nummer.
   Ordner `BauDoc/_Eigene/<Anmeldename>/` (erst bei der ersten eigenen Doku angelegt), Datendatei wie
   bei BV in `_daten`. Die App zeigt und findet nur die eigenen (in OneDrive sieht sie, wer Zugriff
