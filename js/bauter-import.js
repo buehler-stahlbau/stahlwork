@@ -48,15 +48,22 @@ export function parseImport(text) {
 
 // PL aus der Datei („Muster“, „M. Muster“) einem Nutzer der App zuordnen – nur bei eindeutigem Treffer
 export function matchPl(txt, cands = plCandidates()) {
-  const m = String(txt || "").trim().match(/^(?:([A-Za-zÄÖÜäöü])\.?\s+)?(.+)$/);
-  if (!m) return null;
-  const ini = (m[1] || "").toLowerCase(), last = m[2].trim().toLowerCase();
+  const t = String(txt || "").trim();
+  // „Nachname, Vorname“ oder „V. Nachname“ oder nur „Nachname“
+  const m = t.includes(",") ? [null, t.split(",").slice(1).join(",").trim(), t.split(",")[0].trim()] : t.match(/^(?:([A-Za-zÄÖÜäöü])\.?\s+)?(.+)$/);
+  if (!m || !m[2]) return null;
+  const ini = norm(m[1] || ""), lastTxt = m[2].trim(), last = norm(lastTxt);
   const hits = cands.filter((c) => {
-    const [ln, fn = ""] = c.name.split(",").map((x) => x.trim().toLowerCase());
-    return ln === last && (!ini || fn.startsWith(ini));
+    const [ln, fn = ""] = c.name.split(",").map((x) => x.trim());
+    return norm(ln) === last && (!ini || norm(fn).startsWith(ini));
   });
-  return hits.length === 1 ? hits[0] : null;
+  if (hits.length !== 1) return null;
+  // Name aus der Anmeldung ohne Umlaute („Mueller“): Schreibweise aus der Datei nehmen („Müller“)
+  const c = hits[0], [ln, ...rest] = c.name.split(",");
+  return ln.trim() !== lastTxt && /[äöüÄÖÜß]/.test(lastTxt) ? { ...c, name: [lastTxt, ...rest.map((x) => x.trim())].join(", ") } : c;
 }
+// Vergleich ohne Groß/klein und Umlaute: „Müller“ = „Mueller“
+const norm = (s) => String(s || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").trim();
 
 const hasDates = (bv) => K.sectionsOf(bv).length > 0 || K.montagenOf(bv).length > 0;
 
