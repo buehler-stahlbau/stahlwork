@@ -11,6 +11,7 @@
    Soll automatisch (vom Standard): je fehlendem Arbeitstag Mo–Fr (Feiertag, Betriebsurlaub) −20 %,
    Brückentag (Feiertag am Do → Fr bzw. am Di → Mo, wenn dieser nicht ohnehin fehlt) zusätzlich −10 %,
    je Ferientag BW (Mo–Fr, nicht schon abgezogen) −3 %; auf 10 h gerundet. Ein Wert von Hand geht vor.
+   Tonnage-Ansicht: Soll = Standard ÷ 7,0 h/t (2.100 h = 300 t) mit derselben Kürzung, auf 10 t gerundet.
 ========================================================= */
 import * as od from "./onedrive.js";
 import { S, saveSoon } from "./store.js";
@@ -139,13 +140,15 @@ export function sollAuto(mo, base = sollStd()) {
   if (bridge) { pct += 10 * bridge; why.push(bridge > 1 ? "2 Brückentage" : "Brückentag"); }
   const fer = days.filter((d) => !lost(d) && schoolHoliday(d)).length;
   if (fer) { pct += 3 * fer; why.push(`${fer} Ferientag${fer > 1 ? "e" : ""}`); }
-  const h = Math.max(0, Math.round((base * (100 - Math.min(100, pct))) / 100 / 10) * 10);
-  return { h, why: why.join(", ") };
+  const f = (100 - Math.min(100, pct)) / 100;
+  const h = Math.max(0, Math.round((base * f) / 10) * 10);
+  const t = Math.max(0, Math.round((base / K.FK_DEFAULT * f) / 10) * 10); // Tonnage: Standard ÷ 7,0 (2.100 h = 300 t), gleiche Kürzung
+  return { h, t, why: why.join(", ") };
 }
 export function sollOf(mo) {
   const a = sollAuto(mo);
   const r = get("soll", mo);
-  return r ? { h: r.h, hand: true, auto: a.h, why: "von Hand" } : { h: a.h, hand: false, auto: a.h, why: a.why };
+  return r ? { h: r.h, t: Math.round(r.h / K.FK_DEFAULT / 10) * 10, hand: true, auto: a.h, autoT: a.t, why: "von Hand" } : { h: a.h, t: a.t, hand: false, auto: a.h, autoT: a.t, why: a.why };
 }
 export function setSoll(mo, h) {
   const r = get("soll", mo);

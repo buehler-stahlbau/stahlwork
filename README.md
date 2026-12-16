@@ -105,7 +105,7 @@ BauTer/
   automatisch −20 % je Feiertag/Betriebsurlaubstag, −10 % Brückentag, −3 % je Ferientag BW; je Woche von Hand
   überschreibbar), Linie = Ist laut Planung, darauf die Simulation: Anfragen (schraffiert, Tonnage × Faktor über einen
   Zeitraum) und Verschiebungen einzelner oder aller Abschnitte eines BV um ± Wochen (türkis) – jeweils anhakbar,
-  die Planung selbst bleibt unverändert. Umschalter Stunden/Tonnage (Soll in t = Soll-h ÷ 7,0).
+  die Planung selbst bleibt unverändert. Umschalter Stunden/Tonnage (Soll in t = Standard ÷ 7,0 = 300 t, gleiche Kürzung, auf 10 t gerundet).
   Eigene Datei `BauTer/_daten/auswertung.json` (ältere Versionen kennen sie nicht und überschreiben sie daher nicht).
   Angezeigt werden alle BV mit Terminen ab dem ersten angezeigten Tag (auch spätere – Zeile dann leer); links die Gesamttonnage.
   Je BV immer eine Zeile: weitere Abschnitte/Montagen über „+ Abschnitt“ bzw. „+ Montage“ im Fenster oder den Streifen.

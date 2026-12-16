@@ -25,7 +25,7 @@ const bvText = (bv) => [bv, bvInfo(bv).client].filter(Boolean).join(" ");
 const kwRange = (a, b) => { const x = isoWeek(a), y = isoWeek(b); return x === y ? `KW ${x}` : `KW ${x}–${y}`; };
 // Wert der gewählten Einheit; Soll in Tonnage = Soll-Stunden ÷ Standardfaktor
 const val = (o) => (unit === "t" ? o.t : o.h);
-const sollVal = (s) => (unit === "t" ? Math.round(s.h / K.FK_DEFAULT) : s.h);
+const sollVal = (s) => (unit === "t" ? s.t : s.h);
 
 /* ---------- Diagramm ---------- */
 function niceStep(max) { for (const s of [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000]) if (max / s <= 7) return s; return 10000; }
@@ -74,7 +74,7 @@ export function renderTerAusw(app) {
       <div class="aw-legend"><span><i class="aw-sw soll"></i>Soll</span><span><i class="aw-ln"></i>Ist</span><span><i class="aw-sw anf"></i>Anfragen</span><span><i class="aw-sw ver"></i>Verschiebung</span><span><i class="aw-ln sim"></i>Simulation</span></div>
       <div class="seg" role="group" aria-label="Einheit"><button type="button" data-u="h" class="${unit === "h" ? "on" : ""}">Stunden</button><button type="button" data-u="t" class="${unit === "t" ? "on" : ""}">Tonnage</button></div></div>
     <div class="aw-chart">${chartSvg(ser)}</div>
-    ${unit === "t" ? `<p class="muted aw-note">Soll in Tonnage = Soll-Stunden ÷ ${fk1(K.FK_DEFAULT)} h/t</p>` : ""}</div>`);
+    ${unit === "t" ? `<p class="muted aw-note">Soll in Tonnage: ${nf(A.sollStd() / K.FK_DEFAULT)} t je Woche (${nf(A.sollStd())} h ÷ ${fk1(K.FK_DEFAULT)}), Kürzung wie bei den Stunden</p>` : ""}</div>`);
   card.querySelector("#awPrev").onclick = () => { offset--; U.render(); };
   card.querySelector("#awNext").onclick = () => { offset++; U.render(); };
   const nw = card.querySelector("#awNow"); if (nw) nw.onclick = () => { offset = 0; U.render(); };
@@ -121,7 +121,7 @@ export function renderTerAusw(app) {
     ${ser.map((w) => {
       const s = sollVal(w.soll), tot = val(w.ist) + val(w.anf) + val(w.ver), d = tot - s;
       const sc = unit === "h" ? `<input type="text" inputmode="numeric" class="aw-in ${w.soll.hand ? "hand" : ""}" data-mo="${w.mo}" value="${nf(s)}" aria-label="Soll KW ${isoWeek(w.mo)}" />${w.soll.hand ? `<button type="button" class="aw-reset" data-mo="${w.mo}" title="zurück auf automatisch (${nf(w.soll.auto)} h)">Hand ↺</button>` : ""}` : nf(s);
-      return `<tr><td><b>KW ${isoWeek(w.mo)}</b> <span class="muted">${shortDate(w.mo)}</span></td><td class="aw-sc">${sc}</td><td class="aw-why muted">${h(w.soll.hand ? `automatisch: ${nf(w.soll.auto)}` : w.soll.why)}</td>
+      return `<tr><td><b>KW ${isoWeek(w.mo)}</b> <span class="muted">${shortDate(w.mo)}</span></td><td class="aw-sc">${sc}</td><td class="aw-why muted">${h(w.soll.hand ? `automatisch: ${nf(unit === "t" ? w.soll.autoT : w.soll.auto)}` : w.soll.why)}</td>
         <td>${nf(val(w.ist))}</td><td class="aw-x anf">${sg(val(w.anf))}</td><td class="aw-x ver">${sg(val(w.ver))}</td><td class="${d > 0 ? "aw-over" : "aw-ok"}">${d > 0 ? "+" : ""}${nf(d)}</td></tr>`;
     }).join("")}</tbody></table></div>
     <p class="muted aw-note">Soll überschreiben: Wert eintragen · „Hand ↺“ setzt auf den automatischen Wert zurück (Feiertag/Betriebsurlaub −20 % je Tag, Brückentag −10 %, Ferientag −3 %).</p></div>`);

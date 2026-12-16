@@ -114,7 +114,7 @@ async function dlfetch(url) {
     const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timer = ctl && setTimeout(() => ctl.abort(), attempt === 0 ? FIRST_WAIT : 30000);
     try { return await fetch(url, { cache: "no-store", signal: ctl ? ctl.signal : undefined }); }
-    catch (e) { if (attempt < 2) { await sleep(1000 * (attempt + 1)); continue; } throw new GraphError(0, "Keine Verbindung zu OneDrive"); }
+    catch (e) { if (attempt < 2) { await sleep(1000 * (attempt + 1)); continue; } throw new GraphError(0, "Keine Verbindung zum Server"); }
     finally { if (timer) clearTimeout(timer); }
   }
 }
@@ -134,7 +134,7 @@ async function gfetch(path, { method = "GET", body, headers = {} } = {}) {
       finally { if (timer) clearTimeout(timer); }
     } catch (e) {
       if (attempt < 2) { await sleep(1000 * (attempt + 1)); continue; }
-      throw new GraphError(0, "Keine Verbindung zu OneDrive");
+      throw new GraphError(0, "Keine Verbindung zum Server");
     }
     if (res.status === 401 && !force) { force = true; continue; }
     if ([429, 500, 502, 503, 504].includes(res.status) && attempt < 5) {
@@ -144,13 +144,13 @@ async function gfetch(path, { method = "GET", body, headers = {} } = {}) {
     }
     return res;
   }
-  throw new GraphError(0, "OneDrive antwortet nicht");
+  throw new GraphError(0, "Der Server antwortet nicht");
 }
 
 async function toError(res) {
   let msg = "";
   try { const j = await res.json(); msg = (j.error && j.error.message) || ""; } catch {}
-  return new GraphError(res.status, `OneDrive-Fehler ${res.status}${msg ? ": " + msg : ""}`);
+  return new GraphError(res.status, `Server-Fehler ${res.status}${msg ? ": " + msg : ""}`);
 }
 
 async function gjson(path, opts) {
@@ -164,7 +164,7 @@ const D = () => (ablage ? `/drives/${iid(ablage.driveId)}` : CONFIG.driveBase);
 // OneDrive-Kennungen kommen teils aus Datendateien -> nur gültige Zeichen zulassen
 function iid(id) {
   const v = String(id ?? "");
-  if (!/^[A-Za-z0-9!._-]{1,200}$/.test(v)) throw new GraphError(400, "Ungültige OneDrive-Kennung");
+  if (!/^[A-Za-z0-9!._-]{1,200}$/.test(v)) throw new GraphError(400, "Ungültige Kennung");
   return encodeURIComponent(v);
 }
 const enc = (name) => encodeURIComponent(name);

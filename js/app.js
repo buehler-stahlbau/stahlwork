@@ -350,7 +350,7 @@ async function openAnlage(a) {
   let rec = null;
   try { rec = await db.imgGet(a.id); } catch {}
   if (!(rec && rec.archive) && !(a.rid && od.isSignedIn() && navigator.onLine)) {
-    toast("Die Anlage liegt in OneDrive – zum Ansehen wird Netz gebraucht.", "warn", 6000);
+    toast("Die Anlage liegt online – zum Ansehen wird Netz gebraucht.", "warn", 6000);
     return;
   }
   setBusy("Anlage wird geladen …");
@@ -372,7 +372,7 @@ async function markAnlage(a) {
   let rec = null;
   try { rec = await db.imgGet(a.id); } catch {}
   if (!(rec && rec.archive) && !(a.rid && od.isSignedIn() && navigator.onLine)) {
-    toast("Die Anlage liegt in OneDrive – zum Markieren wird Netz gebraucht.", "warn", 6000);
+    toast("Die Anlage liegt online – zum Markieren wird Netz gebraucht.", "warn", 6000);
     return undefined;
   }
   setBusy("Anlage wird geladen …");
@@ -426,7 +426,7 @@ async function openViewer(id, rid) {
     const rec = await db.imgGet(id);
     let blob = rec && rec.archive;
     if (!blob && rid && od.isSignedIn() && navigator.onLine) blob = await od.downloadBlob(rid);
-    if (!blob && rid && !navigator.onLine) toast("Ohne Netz nur die Vorschau – das volle Foto liegt in OneDrive.", "info", 3500);
+    if (!blob && rid && !navigator.onLine) toast("Ohne Netz nur die Vorschau – das volle Foto liegt online.", "info", 3500);
     if (blob && modal.style.display !== "none") {
       const u = URL.createObjectURL(blob);
       im.onload = () => setTimeout(() => URL.revokeObjectURL(u), 1000);
@@ -553,7 +553,7 @@ async function guardSwitch(what, { block = true } = {}) {
 }
 async function leaveAblage({ block = true } = {}) {
   if (!(await guardSwitch("die gemeinsame Ablage verlassen", { block }))) return;
-  if (!confirm("Gemeinsame Ablage verlassen?\n\nStahlwork nutzt danach wieder das eigene OneDrive. Die Daten auf diesem Gerät werden dafür neu geladen.")) return;
+  if (!confirm("Gemeinsame Ablage verlassen?\n\nStahlwork nutzt danach wieder die eigene Ablage. Die Daten auf diesem Gerät werden dafür neu geladen.")) return;
   try { await od.deleteAblagePointer(); } catch (e) { console.warn("Merkzettel", e); }
   od.setAblage(null);
   try { localStorage.setItem("stahlwork-ablage-check", String(Date.now())); } catch {}
@@ -573,7 +573,7 @@ async function joinAblage(v, { fromLink = false } = {}) {
     if (own) { toast("Das ist der eigene Ordner – den Link brauchen nur die eingeladenen Kollegen.", "info", 7000); return false; }
   }
   if (!(await guardSwitch("die neue Ablage übernehmen"))) return false;
-  if (!confirm(`Gemeinsame Ablage von ${owner || "einem Kollegen"} verwenden?\n\nStahlwork arbeitet dann mit diesen Daten – auf allen eigenen Geräten. Was auf diesem Gerät noch nicht hochgeladen ist, wird verworfen (das eigene OneDrive bleibt unverändert).`)) return false;
+  if (!confirm(`Gemeinsame Ablage von ${owner || "einem Kollegen"} verwenden?\n\nStahlwork arbeitet dann mit diesen Daten – auf allen eigenen Geräten. Was auf diesem Gerät noch nicht hochgeladen ist, wird verworfen (die eigene Ablage bleibt unverändert).`)) return false;
   const ab = { driveId, itemId, owner: owner || "" };
   // im eigenen OneDrive merken -> Home-Bildschirm-App, andere Geräte finden die Ablage von selbst
   if (od.isSignedIn()) { try { await od.writeAblagePointer(ab); } catch (e) { console.warn("Merkzettel", e); } }
@@ -918,7 +918,7 @@ function renderSearch() {
   res.innerHTML = html;
   const ob = $("#srOlder", res);
   if (ob) ob.onclick = async () => {
-    if (!navigator.onLine || !od.isSignedIn()) { toast("Ältere Jahre brauchen Netz – sie liegen in OneDrive.", "warn", 4000); }
+    if (!navigator.onLine || !od.isSignedIn()) { toast("Ältere Jahre brauchen Netz – sie liegen online.", "warn", 4000); }
     ob.disabled = true; ob.textContent = "Lade ältere Jahre …";
     try { await Promise.all([rr.mon && monArchive.loadAll(), rr.kon && konArchive.loadAll()]); } catch (e) { console.warn(e); }
     renderSearch();
@@ -1063,8 +1063,8 @@ function updateSyncChip() {
   const titles = {
     off: "Daten liegen nur auf diesem Gerät",
     signedout: "Nicht angemeldet – klicken zum Anmelden",
-    syncing: "Synchronisierung mit OneDrive läuft …",
-    idle: "Alles mit OneDrive synchronisiert",
+    syncing: "Synchronisierung läuft …",
+    idle: "Alles synchronisiert",
     pending: `${s.pending} Änderung(en) warten auf Upload – klicken zum Synchronisieren`,
     offline: "Keine Internetverbindung – Änderungen werden später hochgeladen",
     error: "Fehler beim Synchronisieren: " + (s.message || ""),
@@ -1292,7 +1292,7 @@ function docsMeta(p) {
     n = p.summary.docs;
     last = Date.parse(p.summary.last) || 0;
   }
-  const cloud = p.docs === null ? `<span class="cloud-wrap" title="Inhalt liegt in OneDrive und wird beim Öffnen geladen"><svg class="ico cloud-hint" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.6A4 4 0 0 1 17 18H7z"/></svg></span>` : "";
+  const cloud = p.docs === null ? `<span class="cloud-wrap" title="Inhalt liegt online und wird beim Öffnen geladen"><svg class="ico cloud-hint" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.6A4 4 0 0 1 17 18H7z"/></svg></span>` : "";
   if (n === null) return `<span class="meta-line">${cloud}<span class="muted">Wird beim Öffnen geladen</span></span>`;
   return `<span class="meta-line">${cloud}<span class="muted">${n} ${n === 1 ? "Doku" : "Dokus"}${last ? " · zuletzt " + formatDateDE(last) : ""}</span></span>`;
 }
@@ -1758,7 +1758,7 @@ function renderArchive(app) {
       render();
     };
     $('[data-a="delete"]', row).onclick = async () => {
-      const extra = p.remote.folderId ? "\n\nDer Ordner wird auch in OneDrive gelöscht (landet im OneDrive-Papierkorb)." : "";
+      const extra = p.remote.folderId ? "\n\nDer Ordner wird auch in der Ablage gelöscht (landet dort im Papierkorb)." : "";
       if (!confirm(`Bauvorhaben „${p.number} ${p.title}“ endgültig löschen?${extra}`)) return;
       sync.tombBv(p); // für alle Geräte: BV gelöscht
       if (p.remote.folderId) {
@@ -1834,7 +1834,7 @@ function renderBvDetail(app, p) {
     const warnPdf = noPdf.length
       ? `\n\nAchtung: ${noPdf.length} Dokumentation(en) ohne aktuelles PDF:\n${noPdf.slice(0, 8).map((d) => "– " + (d.title || "Dokumentation")).join("\n")}${noPdf.length > 8 ? "\n– …" : ""}\nBitte vorher das PDF erstellen, wenn der Ordner auf den Server soll.`
       : "";
-    if (!confirm(`Bauvorhaben „${p.number} ${p.title}“ ins Archiv verschieben?\n\nDer Ordner liegt danach vollständig in OneDrive › ${CONFIG.appFolder} › ${CONFIG.rootFolder} › ${CONFIG.archiveFolder} und kann von dort auf den Server verschoben werden.${warnPdf}`)) return;
+    if (!confirm(`Bauvorhaben „${p.number} ${p.title}“ ins Archiv verschieben?\n\nDer Ordner liegt danach vollständig in der Ablage › ${CONFIG.appFolder} › ${CONFIG.rootFolder} › ${CONFIG.archiveFolder} und kann von dort auf den Server verschoben werden.${warnPdf}`)) return;
     moveLocal(p, "archive");
     p.statusAt = Date.now();
     if (p.remote.folderId) p.moveTo = "archive";
@@ -1860,7 +1860,7 @@ function renderBvDetail(app, p) {
       numEl.value = cur.number;
       return;
     }
-    const extra = cur.remote && cur.remote.folderId ? "\nDer Ordner in OneDrive wird automatisch umbenannt." : "";
+    const extra = cur.remote && cur.remote.folderId ? "\nDer Ordner in der Ablage wird automatisch umbenannt." : "";
     if (!confirm(`BV-Nummer von ${cur.number} auf ${v} ändern?${extra}`)) { numEl.value = cur.number; return; }
     const err = renumberProject(cur, v);
     if (err) { toast(err, "warn", 6000); numEl.value = cur.number; return; }
@@ -1962,10 +1962,10 @@ function renderProjectDetail(app, p, d) {
   // Inhalt liegt nur online
   if (p.docs === null) {
     $("#newD").disabled = true;
-    const c = el(`<div class="card"><p class="muted" id="loadMsg">Inhalt wird aus OneDrive geladen …</p></div>`);
+    const c = el(`<div class="card"><p class="muted" id="loadMsg">Inhalt wird geladen …</p></div>`);
     main.appendChild(c);
     if (!od.isSignedIn() || !navigator.onLine) {
-      $("#loadMsg").textContent = "Der Inhalt liegt nur in OneDrive. Bitte anmelden bzw. Internetverbindung herstellen.";
+      $("#loadMsg").textContent = "Der Inhalt liegt nur online. Bitte anmelden bzw. Internetverbindung herstellen.";
     } else if (!loadingProjects.has(p.id)) {
       loadingProjects.add(p.id);
       sync.loadProject(p).finally(() => {
@@ -2035,7 +2035,7 @@ async function deleteDoc(pid, did) {
   const p = findProject(pid);
   const d = p && p.docs.find((x) => x.id === did);
   if (!d) return;
-  const extra = d.remote && d.remote.folderId ? "\n\nDer Ordner in OneDrive (inkl. Fotos und PDF) wird ebenfalls gelöscht (OneDrive-Papierkorb)." : "";
+  const extra = d.remote && d.remote.folderId ? "\n\nDer Ordner in der Ablage (inkl. Fotos und PDF) wird ebenfalls gelöscht (Papierkorb)." : "";
   if (!confirm(`Dokumentation „${d.title}“ wirklich löschen?${extra}`)) return;
   p.docs = p.docs.filter((x) => x.id !== did);
   p.deletedDocs.push({ id: did, at: Date.now() });
@@ -2498,7 +2498,7 @@ async function markImage(img) {
   setBusy("Foto wird geladen …");
   let blob = null;
   try { blob = await fullPhoto(src); } finally { setBusy(null); }
-  if (!blob) { toast("Das Foto liegt in OneDrive – zum Markieren wird Netz gebraucht.", "warn", 6000); return null; }
+  if (!blob) { toast("Das Foto liegt online – zum Markieren wird Netz gebraucht.", "warn", 6000); return null; }
   const items = await editPhotoMarks(blob, src === img ? [] : img.mk || []);
   if (!items) return null;
   const when = idDate(src.id) || undefined; // markiertes Foto behält den Aufnahmezeitpunkt
@@ -2905,7 +2905,7 @@ async function exportImages(pid, did) {
   // markierte Fotos: auch das Original (gleicher Name ohne „markiert“, wie in OneDrive)
   for (const x of [...list]) if (x.img.orig && x.img.orig.id) list.push({ img: x.img.orig, label: x.label, orig: true });
   if (!list.length) { toast("Diese Doku hat keine Fotos.", "info"); return; }
-  if (await originalsOffline(list.map((x) => x.img))) { toast("„Bilder speichern“ braucht Netz – die Fotos liegen in voller Qualität in OneDrive.", "warn", 6000); return; }
+  if (await originalsOffline(list.map((x) => x.img))) { toast("„Bilder speichern“ braucht Netz – die Fotos liegen in voller Qualität online.", "warn", 6000); return; }
   const docDay = new Date(d.date || Date.now());
   for (const x of list) x.at = idDate(x.img.id) || docDay;
   list.sort((a, b) => a.at - b.at || a.label.localeCompare(b.label, "de", { numeric: true }) || (b.orig ? 1 : 0) - (a.orig ? 1 : 0));
@@ -2990,7 +2990,7 @@ async function exportPdf(pid, did) {
   const off = await originalsOffline(pdfEntries(d).flatMap((e) => e.images || []));
   if (off && !confirm(`Ohne Netz ${off === 1 ? "ist 1 Foto" : `sind ${off} Fotos`} nur als Vorschau auf dem Gerät – im PDF ${off === 1 ? "wäre es" : "wären sie"} unscharf.\n\nBesser mit Netz erstellen. Trotzdem jetzt erstellen?`)) return;
   const anlOff = await anlagenOffline(d);
-  if (anlOff && !confirm(`Ohne Netz ${anlOff === 1 ? "fehlt 1 PDF-Anlage" : `fehlen ${anlOff} PDF-Anlagen`} (${anlOff === 1 ? "liegt" : "liegen"} nur in OneDrive) – im PDF stünde nur der Verweis.\n\nBesser mit Netz erstellen. Trotzdem jetzt erstellen?`)) return;
+  if (anlOff && !confirm(`Ohne Netz ${anlOff === 1 ? "fehlt 1 PDF-Anlage" : `fehlen ${anlOff} PDF-Anlagen`} (${anlOff === 1 ? "liegt" : "liegen"} nur online) – im PDF stünde nur der Verweis.\n\nBesser mit Netz erstellen. Trotzdem jetzt erstellen?`)) return;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   await saveNow();
   setBusy("PDF wird erstellt …");
@@ -3033,7 +3033,7 @@ function openPdfPreview(blob, filename, shareText = "", stored = od.isConfigured
   const pages = $("#pdfPages");
   $("#pdfName").textContent = filename;
   $("#pdfSize").textContent = `${(blob.size / 1048576).toFixed(1)} MB` +
-    (stored ? " · wird in OneDrive abgelegt" : "");
+    (stored ? " · wird in der Ablage gespeichert" : "");
   modal.style.display = "block";
   document.body.style.overflow = "hidden";
   if (isTouch) {

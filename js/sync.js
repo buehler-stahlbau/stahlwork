@@ -910,7 +910,7 @@ async function refreshFolders(root, dataDir) {
   collect(archKids, "archive");
   // Schutz: OneDrive liefert plötzlich keinen einzigen BV-Ordner, obwohl das Gerät viele kennt (z. B. falsche Ablage)
   if (!found.length && allProjects().filter((p) => p.remote && p.remote.folderId).length >= 3) {
-    throw new Error("In OneDrive wurden keine BV-Ordner gefunden – Abgleich zur Sicherheit abgebrochen. Bitte Ablage in den Einstellungen prüfen.");
+    throw new Error("In der Ablage wurden keine BV-Ordner gefunden – Abgleich zur Sicherheit abgebrochen. Bitte Ablage in den Einstellungen prüfen.");
   }
   const byId = new Map(found.map((f) => [f.item.id, f]));
   const linked = new Set();
