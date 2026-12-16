@@ -17,7 +17,7 @@ import {
 } from "./store.js";
 import { loadPdfJs, inspectPdf, isPdfFile } from "./anlage.js";
 import { captureSignature } from "./signature.js";
-import { plField, setPl, loadPlNames } from "./pl.js";
+import { plField, setPl, loadPlNames, plName } from "./pl.js";
 import { captureFromWebcam, hasWebcam, isMobileDevice } from "./camera.js";
 import { contentCode, sigValid, validSignatures, normalizeCode, isSafeSig } from "./integrity.js";
 import { searchPlaces, geoValid, loadLeaflet, TILE_URL, TILE_ATTRIBUTION } from "./geo.js";
@@ -1890,7 +1890,7 @@ function renderBvDetail(app, p) {
   });
   showPlaceGeo(p);
   // Projektleiter: Nutzer der App oder freier Name (für alle änderbar, wie Bauherr und Ort)
-  $("#projPlBox", head).appendChild(plField({ id: "projPl", value: p.pl || "", mail: p.plMail || "", placeholder: "Nutzer der App oder freier Name" }, (name, mail) => {
+  $("#projPlBox", head).appendChild(plField({ id: "projPl", value: plName(p), mail: p.plMail || "", placeholder: "Nutzer der App oder freier Name" }, (name, mail) => {
     const cur = findProject(p.id);
     if (cur && setPl(cur, name, mail)) sync.schedule(1500);
   }));

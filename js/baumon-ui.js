@@ -10,6 +10,7 @@ import { buildPlanPdf } from "./baumon-pdf.js";
 import { HOL_SHORT, schoolHoliday } from "./plan-core.js";
 import { abwListHtml, wireAbwList } from "./abw-list.js";
 import * as T from "./bauter.js";
+import { plName } from "./pl.js";
 let monAbwAll = false; // Personal → Abwesenheit: alle statt der nächsten 14 Tage
 
 let U = null; // Hilfsfunktionen aus app.js: el, $, $$, go, render, schedule, account, projects
@@ -177,7 +178,7 @@ function upcomingCard(app, t) {
   const row = (m) => {
     const hit = U.findBV ? U.findBV(m.bvNumber) : null, p = hit ? hit.p : null;
     const when = m.von === m.bis ? `${M.wdName(m.von)} ${M.shortDate(m.von)}` : `${M.shortDate(m.von)}–${M.shortDate(m.bis)}`;
-    return `<div class="ter-up-row"><span class="ter-up-bar ${m.lief ? "l" : ""}"></span><div class="grow"><b><span class="bv-num">${h(m.bvNumber)}</span> ${h(p ? p.client || p.title : (T.planOf(m.bvNumber) || {}).baustelle || "")}</b>${p && p.place ? ` <span class="muted">· ${h(p.place)}</span>` : ""}${p && p.pl ? ` <span class="muted">· PL ${h(p.pl)}</span>` : ""}
+    return `<div class="ter-up-row"><span class="ter-up-bar ${m.lief ? "l" : ""}"></span><div class="grow"><b><span class="bv-num">${h(m.bvNumber)}</span> ${h(p ? p.client || p.title : (T.planOf(m.bvNumber) || {}).baustelle || "")}</b>${p && p.place ? ` <span class="muted">· ${h(p.place)}</span>` : ""}${p && p.pl ? ` <span class="muted">· PL ${h(plName(p))}</span>` : ""}
       <div class="muted">${h(when)}${m.lief ? " · Lieferung" : m.txt ? " · " + h(m.txt) : ""}</div></div>
       ${m.lief ? `<span class="muted ter-up-note">nicht in der Planung</span>` : editable() ? `<button type="button" class="secondary small" data-mid="${h(m.id)}">Einsatz anlegen</button>` : ""}</div>`;
   };

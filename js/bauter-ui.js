@@ -9,7 +9,7 @@ import * as K from "./bauter.js";
 import { addDays, mondayOf, isoWeek, wdName, shortDate, longDate, holiday, schoolHoliday, parseDay } from "./plan-core.js";
 import { escapeHtml as h, toast } from "./util.js";
 import { modal, siteField } from "./baumon-ui.js";
-import { plField, setPl, loadPlNames } from "./pl.js";
+import { plField, setPl, loadPlNames, plName } from "./pl.js";
 import { buildTerPdf } from "./bauter-pdf.js";
 
 let U = null; // Hilfsfunktionen aus app.js
@@ -416,7 +416,7 @@ export function openPlan(plan, preset = {}) {
   const setPlBox = (p) => {
     const slot = plRow.querySelector(".ter-pl");
     slot.innerHTML = "";
-    plBox = plField({ value: p ? p.pl || "" : "", mail: p ? p.plMail || "" : "", placeholder: "Nutzer der App oder freier Name" }, null);
+    plBox = plField({ value: plName(p), mail: p ? p.plMail || "" : "", placeholder: "Nutzer der App oder freier Name" }, null);
     if (ro) plBox.querySelector("input").disabled = true;
     slot.appendChild(plBox);
   };

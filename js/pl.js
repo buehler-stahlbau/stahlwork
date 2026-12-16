@@ -16,6 +16,15 @@ export function nameFromMail(mail) {
   const local = String(mail || "").split("@")[0];
   return local.split(/[._-]+/).filter(Boolean).map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join(" ");
 }
+// Namen von Nutzern der App einheitlich „Nachname, Vorname“ („Max Mustermann“ -> „Mustermann, Max“)
+export function lastFirst(name) {
+  const n = String(name || "").trim().replace(/\s+/g, " ");
+  if (n.includes(",")) return n.split(",").map((x) => x.trim()).filter(Boolean).join(", ");
+  const w = n.split(" ");
+  return w.length < 2 ? n : w[w.length - 1] + ", " + w.slice(0, -1).join(" ");
+}
+// angezeigter PL eines BV: Nutzer der App als „Nachname, Vorname“, freie Namen wie eingetragen
+export function plName(p) { return p && p.pl ? (p.plMail ? lastFirst(p.pl) : p.pl) : ""; }
 function me() { return String((od.getAccount && od.getAccount() || {}).username || "").toLowerCase(); }
 
 // Namen der Nutzer aus der Geräteliste (je Gerät meldet die App Anmeldename + Name) – einmal am Tag nachladen
@@ -39,7 +48,8 @@ export function plCandidates() {
   const st = S.state;
   const known = (st.plNames && st.plNames.names) || {};
   const out = new Map(); // Name (klein) -> { name, mail }
-  const add = (name, mail) => { const n = String(name || "").trim(); if (!n) return; const k = n.toLowerCase(); if (!out.has(k) || (mail && !out.get(k).mail)) out.set(k, { name: n, mail: mail || "" }); };
+  const used = new Set(); // Anmeldenamen schon in der Liste
+  const add = (name, mail) => { const n = String(name || "").trim(); if (!n || (mail && used.has(mail))) return; const k = n.toLowerCase(); if (!out.has(k) || (mail && !out.get(k).mail)) { out.set(k, { name: n, mail: mail || "" }); if (mail) used.add(mail); } };
   const mails = new Set();
   const d = st.rightsData || {};
   for (const m of Object.keys(d.users || {})) mails.add(String(m).toLowerCase());
@@ -50,9 +60,9 @@ export function plCandidates() {
   for (const m of mails) {
     if (!mailRe.test(m)) continue;
     const name = known[m] || (m === my && st.prefs && st.prefs.profile && st.prefs.profile.name) || nameFromMail(m);
-    add(name, m);
+    add(lastFirst(name), m);
   }
-  for (const p of allProjects()) if (p.pl) add(p.pl, p.plMail);
+  for (const p of allProjects()) if (p.pl) add(plName(p), p.plMail);
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name, "de", { sensitivity: "base" }));
 }
 
