@@ -1065,7 +1065,10 @@ export function modal(title, body, actions) {
     foot.appendChild(b);
   }
   wrap.querySelector("[data-x]").onclick = close;
-  wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
+  // nur schließen, wenn Drücken UND Loslassen außerhalb waren (nicht beim Markieren von Text, das außerhalb endet)
+  let downOut = false;
+  wrap.addEventListener("pointerdown", (e) => { downOut = e.target === wrap; });
+  wrap.addEventListener("click", (e) => { if (e.target === wrap && downOut) close(); downOut = false; });
   document.body.appendChild(wrap);
   document.body.classList.add("modal-open");
   return { wrap, close };

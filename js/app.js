@@ -1783,7 +1783,9 @@ function renderBvDetail(app, p) {
   const main = $(".bv-page", wrap);
   // Esc: gemeinsame Regel für Fenster (erst Ortsvorschläge, dann Fenster) über den Knopf [data-x]
   const closeBv = () => go(S.state.sparte === "doc" ? { bvPop: false } : { selectedProjectId: null, selectedDocId: null }, { scroll: false });
-  wrap.addEventListener("click", (e) => { if (e.target === wrap) closeBv(); });
+  let downOut = false; // nur schließen, wenn auch das Drücken außerhalb war (Text markieren)
+  wrap.addEventListener("pointerdown", (e) => { downOut = e.target === wrap; });
+  wrap.addEventListener("click", (e) => { if (e.target === wrap && downOut) closeBv(); downOut = false; });
   const head = el(`
     <div class="card">
       <div class="row">
