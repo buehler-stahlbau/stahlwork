@@ -67,7 +67,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, info
     const i = info(bv), plan = i.plan || {};
     const fs = K.sectionsOf(bv);
     return { bv, exc: (plan.exc || []).slice().sort(), dv: plan.dv || "", kz: plan.kz || "", auftrag: [i.client, i.place].filter(Boolean).join(", ") || i.label || "",
-      pl: (i.p && i.p.pl) || "", t: fs.reduce((a, f) => a + (f.t || 0), 0), parts: fs.map((f) => f.t || 0), leer: !fs.length && !K.montagenOf(bv).length };
+      pl: (i.p && i.p.pl) || "", t: fs.reduce((a, f) => a + (f.t || 0), 0), parts: fs.map((f) => f.t || 0), leer: K.waitsForDates(bv) || (!fs.length && !K.montagenOf(bv).length), neu: !!fs.length || !!K.montagenOf(bv).length };
   });
   font("bold", FS);
   const colW = (vals, min, max, bold = false) => { font(bold ? "bold" : "normal", FS); return Math.min(max, Math.max(min, ...vals.map((v) => tw(v)))) + 14; };
@@ -207,7 +207,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, info
       } else if (r.t || r.parts.length) { font("bold", FS, DARK); pdf.text(nf(r.t), cT.x + cT.w - 6, mid, { align: "right" }); }
       // Plan: Trennlinie zwischen den BV
       if (k) line(gx, ry, W - ML, ry, SEP, 1.2);
-      if (r.leer) { font("italic", 11, MUTED); pdf.text("noch ohne Termine", gx + 6, ry + rh / 2 + 4); }
+      if (r.leer) { font("italic", 11, MUTED); pdf.text(r.neu ? "noch ohne neue Termine" : "noch ohne Termine", gx + 6, ry + rh / 2 + 4); }
       const pad = Math.max(1.5, sub * 0.16), bh = sub - 2 * pad, rad = Math.min(3, bh / 2);
       const fs = K.sectionsOf(r.bv), ms = K.montagenOf(r.bv);
       // Fertigung (gleichzeitige Abschnitte: zwei schmale Spuren an den gemeinsamen Tagen)

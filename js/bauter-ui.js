@@ -51,8 +51,8 @@ export function rowsFor(days) {
   const empty = [], timed = [];
   for (const bv of bvs) {
     const xs = [...K.sectionsOf(bv), ...K.montagenOf(bv)];
-    if (!xs.length) empty.push(bv);
-    else if (xs.some((x) => x.bis >= a && x.von <= b)) timed.push(bv);
+    if (xs.some((x) => x.bis >= a && x.von <= b)) timed.push(bv);
+    else if (K.waitsForDates(bv) || !xs.length) empty.push(bv); // auch: wieder in die Planung geholt
   }
   return [...empty.sort(), ...timed.sort()];
 }
@@ -167,8 +167,9 @@ function gridHtml(days, bvs, ed) {
     const r = r0 + k * 2;
     const info = bvInfo(bv);
     const fs = K.sectionsOf(bv), ms = K.montagenOf(bv);
-    const leer = !fs.length && !ms.length;
-    html += `<div class="bv lh ${flashBv === bv ? "flash" : ""}" data-bv="${h(bv)}" style="grid-row:${r} / span 2" title="${h([bv, info.label].filter(Boolean).join(" "))}" role="button" tabindex="0"><div class="n"><span class="bv-num">${h(bv)}</span> <span>${h(info.client)}</span></div>${leer ? `<div class="neu">noch ohne Termine</div>` : ""}</div>`;
+    const leer = K.waitsForDates(bv) || (!fs.length && !ms.length);
+    const neu = !fs.length && !ms.length ? "noch ohne Termine" : "noch ohne neue Termine";
+    html += `<div class="bv lh ${flashBv === bv ? "flash" : ""}" data-bv="${h(bv)}" style="grid-row:${r} / span 2" title="${h([bv, info.label].filter(Boolean).join(" "))}" role="button" tabindex="0"><div class="n"><span class="bv-num">${h(bv)}</span> <span>${h(info.client)}</span></div>${leer ? `<div class="neu">${neu}</div>` : ""}</div>`;
     if (k) html += `<div class="rowline" style="grid-row:${r}"></div>`;
     if (ed) html += `<div class="lane f" data-bv="${h(bv)}" data-k="f" style="grid-row:${r}"></div><div class="lane m" data-bv="${h(bv)}" data-k="m" style="grid-row:${r + 1}"></div>`;
     if (leer && ed) {
@@ -353,7 +354,22 @@ export function openPlan(plan, preset = {}) {
     const v = site.value();
     setPlBox(projOf(v.bvNumber));
     const other = v.bvNumber && K.planOf(v.bvNumber);
-    if (other && (!plan || other.id !== plan.id)) toast(`${v.bvNumber} ist schon eingeplant.`, "info", 3500);
+    if (other && (!plan || other.id !== plan.id)) {
+      // schon eingeplant: immer dieselbe Zeile nutzen – nur vergangene Termine: wieder in die Planung holen
+      if (!ro && !plan && K.onlyPast(v.bvNumber)) {
+        if (confirm(`${bvText(v.bvNumber)} ist schon eingeplant – alle Termine liegen in der Vergangenheit (bis ${longDate(K.lastDate(v.bvNumber))}).\n\nWieder in die Planung holen (z. B. für einen weiteren Bauabschnitt)? EXC, DV, Kürzel und die bisherigen Termine bleiben erhalten.`)) {
+          K.put("plaene", { ...other, wieder: K.today() });
+          win.close();
+          openBVinTer(v.bvNumber);
+          return;
+        }
+      } else if (!plan) {
+        win.close();
+        openBVinTer(v.bvNumber);
+        toast(`${v.bvNumber} ist schon eingeplant – weitere Abschnitte und Montagen in dieser Zeile ergänzen (blauen / roten Streifen antippen).`, "info", 6000);
+        return;
+      } else toast(`${v.bvNumber} ist schon eingeplant.`, "info", 3500);
+    }
     if (kzAuto) kzIn.value = suggest();
     updKz();
   });
@@ -389,7 +405,7 @@ export function openPlan(plan, preset = {}) {
     { label: "Abbrechen", fn: () => {} },
     { label: "Speichern", cls: "primary", fn: () => save() },
   ];
-  modal(plan ? `BV in der Terminplanung · ${bvText(plan.bvNumber)}` : "BV einplanen", body, actions);
+  const win = modal(plan ? `BV in der Terminplanung · ${bvText(plan.bvNumber)}` : "BV einplanen", body, actions);
   if (!plan && !cur.bvNumber && !ro) setTimeout(() => siteIn.focus(), 50);
 }
 
@@ -518,7 +534,7 @@ export function openFert(f, preset = {}) {
   const add = body.querySelector(".ter-add");
   if (add) add.onclick = () => switchTo(() => {
     const lastBis = K.sectionsOf(bv).reduce((a, x) => (x.bis > a ? x.bis : a), "");
-    const v = lastBis ? nextWorkday(lastBis) : nextWorkday(addDays(K.today(), -1));
+    const t0 = nextWorkday(addDays(K.today(), -1)), v = lastBis && nextWorkday(lastBis) > t0 ? nextWorkday(lastBis) : t0;
     openFert(null, { bvNumber: bv, von: v, bis: v });
   });
   const actions = ro ? [{ label: "Schließen", fn: () => {} }] : [
@@ -542,7 +558,14 @@ export function openMont(m, preset = {}) {
   const ro = !editable();
   const bv = m ? m.bvNumber : preset.bvNumber || "";
   const d = m ? { ...m, extra: [...(m.extra || [])] } : { id: null, bvNumber: bv, von: preset.von || "", bis: preset.bis || preset.von || "", lief: false, txt: "", extra: [] };
+  // alle Montagen des BV als Auswahl (wie die Abschnitte der Fertigung), dazu „+ Montage“
+  const all = K.montagenOf(bv);
+  const idx = m ? all.findIndex((x) => x.id === m.id) : all.length;
+  let dirty = false;
+  const chip = (x, i) => `<button type="button" class="chip ${i === idx ? "on" : ""}" data-i="${i}">${x.lief ? "Lieferung" : "Montage"}${x.txt ? " · " + h(x.txt) : ""} · ${h(range(x.von, x.bis))}</button>`;
+  const chips = [...all.map(chip), ...(!m ? [`<button type="button" class="chip on" data-i="${idx}">neu</button>`] : [])];
   const body = U.el(`<div class="mon-form ter-form">
+    ${all.length ? `<div class="chips ter-monts">${chips.join("")}${!ro && m ? `<button type="button" class="chip ter-add">+ Montage</button>` : ""}</div>` : ""}
     <div class="grid2 tight"><div><label class="field-label">Von</label><input type="date" class="f-von" value="${h(d.von)}" ${ro ? "disabled" : ""} /></div>
       <div><label class="field-label">Bis</label><input type="date" class="f-bis" value="${h(d.bis)}" ${ro ? "disabled" : ""} /></div></div>
     <div class="ter-txt-box"><label class="field-label">Beschriftung <span class="ter-opt">(optional)</span></label><input type="text" class="f-txt" maxlength="60" value="${h(d.txt || "")}" placeholder="z. B. Halle, Stützen" ${ro ? "disabled" : ""} /></div>
@@ -590,7 +613,26 @@ export function openMont(m, preset = {}) {
     { label: "Abbrechen", fn: () => {} },
     { label: "Speichern", cls: "primary", fn: () => save() },
   ];
-  modal(`Montage · ${bvText(bv)}`, body, actions);
+  body.addEventListener("input", () => { dirty = true; });
+  body.addEventListener("change", () => { dirty = true; });
+  body.addEventListener("click", (e) => { if (e.target.closest(".ter-extra .chip")) dirty = true; });
+  const switchTo = (fn) => {
+    if (dirty && !ro) {
+      if (!confirm("Änderungen an dieser Montage übernehmen?")) return;
+      if (!save()) return;
+    }
+    win.close();
+    fn();
+  };
+  U.$$(".ter-monts .chip[data-i]", body).forEach((c) => {
+    c.onclick = () => { const i = Number(c.dataset.i); if (i === idx || !all[i]) return; switchTo(() => openMont(all[i])); };
+  });
+  const add = body.querySelector(".ter-monts .ter-add");
+  if (add) add.onclick = () => switchTo(() => {
+    const t0 = nextWorkday(addDays(K.today(), -1));
+    openMont(null, { bvNumber: bv, von: t0, bis: t0 });
+  });
+  const win = modal(`Montage · ${bvText(bv)}`, body, actions);
 }
 
 /* =========================================================
@@ -698,7 +740,7 @@ export function openBVinTer(bv, title) {
   const xs = [...K.sectionsOf(bv), ...K.montagenOf(bv)];
   const plan = K.planOf(bv);
   weekOffset = 0;
-  if (xs.length) {
+  if (xs.length && !K.waitsForDates(bv)) {
     const pick = xs.filter((x) => x.bis >= t).sort((a, b) => a.von.localeCompare(b.von))[0] || xs.sort((a, b) => b.bis.localeCompare(a.bis))[0];
     const day = pick.von <= t && pick.bis >= t ? t : pick.von > t ? pick.von : pick.bis;
     const w = Math.round((parseDay(mondayOf(day)) - parseDay(mondayOf(t))) / (7 * 86400000));

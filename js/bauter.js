@@ -64,7 +64,9 @@ function planEnd(bv) {
   }
   return e;
 }
-const ARCH_ENDS = { plaene: (r) => planEnd(r.bvNumber), fertigung: (r) => r.bis, montage: (r) => r.bis, betriebsurlaub: (r) => r.bis };
+// wieder in die Planung geholt (neuer Bauabschnitt): zählt ab diesem Tag als Ende
+const plEnd = (r) => { const e = planEnd(r.bvNumber), w = r.wieder || ""; return w > e ? w : e; };
+const ARCH_ENDS = { plaene: (r) => plEnd(r), fertigung: (r) => r.bis, montage: (r) => r.bis, betriebsurlaub: (r) => r.bis };
 let ARCH = null;
 ARCH = makeArchive({
   key: "bauter", format: "stahlwork-bauter-archiv", ends: ARCH_ENDS,
@@ -142,7 +144,17 @@ export function totalsOf(bv) {
   return { t: fs.reduce((a, f) => a + (f.t || 0), 0), h: fs.reduce((a, f) => a + (f.h || 0), 0), parts: fs.map((f) => f.t || 0) };
 }
 // „aktiv“ wie beim Archiv: noch ohne Termine oder letzter Termin innerhalb der letzten 12 Monate
-export function isActivePlan(p) { const e = planEnd(p.bvNumber); return !e || e >= ARCH.cutoff(); }
+export function isActivePlan(p) { const e = plEnd(p); return !e || e >= ARCH.cutoff(); }
+// Plan wartet auf Termine: noch gar keine oder – wieder in die Planung geholt – noch keine ab diesem Tag
+export function waitsForDates(bv) {
+  const p = planOf(bv);
+  if (!p) return false;
+  const xs = [...sectionsOf(bv), ...montagenOf(bv)];
+  return !xs.length || (!!p.wieder && !xs.some((x) => x.bis >= p.wieder));
+}
+// alle Termine vorbei (vor heute)?
+export function onlyPast(bv) { const xs = [...sectionsOf(bv), ...montagenOf(bv)]; return xs.length > 0 && !xs.some((x) => x.bis >= today()); }
+export function lastDate(bv) { return [...sectionsOf(bv), ...montagenOf(bv)].reduce((a, x) => (x.bis > a ? x.bis : a), ""); }
 export function activePlans() { const main = ter().data.plaene; return Object.values(main).filter(isActivePlan); }
 // Kürzel bei einem anderen aktiven BV schon vergeben?
 export function kzTaken(kz, bv) {
@@ -323,7 +335,7 @@ function cleanRecord0(kind, r) {
   switch (kind) {
     case "plaene": return { ...base, bvNumber: bv(r.bvNumber), baustelle: s(r.baustelle),
       exc: Array.isArray(r.exc) ? [...new Set(r.exc.map(Number).filter((x) => x >= 1 && x <= 4))].sort() : [],
-      dv: DV.includes(r.dv) ? r.dv : "", kz: /^[A-Z]{2}$/.test(String(r.kz || "")) ? r.kz : "" };
+      dv: DV.includes(r.dv) ? r.dv : "", kz: /^[A-Z]{2}$/.test(String(r.kz || "")) ? r.kz : "", wieder: day(r.wieder) };
     case "fertigung": {
       const lock = {};
       if (r.lock && typeof r.lock === "object" && !Array.isArray(r.lock)) for (const [mo, v] of Object.entries(r.lock)) if (DAY_RE.test(mo) && v && typeof v === "object") lock[mo] = { t: num(v.t), h: num(v.h) };

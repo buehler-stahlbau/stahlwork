@@ -89,6 +89,8 @@ BauTer/
   und Monat, Feiertage BW, Ferien, Betriebsurlaub. PDF DIN A0 quer (4 bis 32 Wochen).
   Ein Plan gilt als aktiv, solange er keine Termine hat oder der letzte Termin nicht älter als 12 Monate ist
   (sonst Archiv, wie BauKon). Dasselbe BV von zwei Geräten gleichzeitig eingeplant: der zuletzt gespeicherte Plan gilt.
+  Je BV immer eine Zeile: weitere Abschnitte/Montagen über „+ Abschnitt“ bzw. „+ Montage“ im Fenster oder den Streifen.
+  Liegen alle Termine in der Vergangenheit, holt „+ BV einplanen“ das BV wieder in die Planung (`wieder` im Plan).
   BauMon-Übersicht: „Demnächst laut Terminplanung“ (laufende Woche + 2 Wochen, nur BV ohne Einsatz).
 - **Projektleiter** (seit 3.37): Grunddatum des BV in `_BV/bauvorhaben.json` (`pl`, `plMail`, `plAt` mit eigenem
   Zeitpunkt), änderbar im BV-Fenster und in BauTer. Wer als PL eingetragen wird, bekommt das BV als Favorit und einen Hinweis.
