@@ -232,7 +232,8 @@
     .ter-head-btns .ph-l, .ter-card .ph-l { display: none; }
     @media (max-width: 600px){ .ter-head-btns .pc-l { display: none; } .ter-head-btns .ph-l { display: inline; } }
     .tp-legend { display: flex; gap: 14px; align-items: center; font-size: .78rem; color: var(--brand-gray-500); flex-wrap: wrap; margin-right: 6px; }
-    .tp-legend i { display: inline-block; width: 18px; height: 9px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+    .tp-legend span { display: inline-flex; align-items: center; line-height: 1; white-space: nowrap; } /* Farbfeld und Text auf einer Höhe */
+    .tp-legend i { display: block; flex: 0 0 auto; width: 18px; height: 9px; border-radius: 2px; margin-right: 5px; }
     .tp-legend .lg-f { background: var(--ter-fert); } .tp-legend .lg-m { background: var(--ter-mont); }
     .tp-legend .lg-l { background: repeating-linear-gradient(135deg, rgba(203,49,48,.85) 0 3px, rgba(203,49,48,.2) 3px 6px); border: 1px dashed var(--ter-mont); }
     .tp-legend .lg-fer { background: var(--ter-fer); } .tp-legend .lg-hol { background: var(--ter-hol); }
