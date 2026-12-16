@@ -302,12 +302,23 @@ function enableBarDrag(g, days) {
     if (!st.touch) try { g.setPointerCapture(st.pid); } catch {}
     update(st.x0);
   };
+  // Wochenende, Feiertage, Betriebsurlaub werden beim Verschieben / Länge ändern immer ausgespart (Fertigung und Montage):
+  // Verschieben behält die Zahl der Arbeitstage, ein Rand auf einem freien Tag rückt auf den nächsten Arbeitstag in Zugrichtung
+  const snap = (d, dir) => { for (let n = 0; n < 60 && !K.isWorkday(d); n++) d = addDays(d, dir < 0 ? -1 : 1); return d; };
+  const workdays = (a, b) => { let n = 0; for (let d = a, k = 0; d <= b && k < 800; d = addDays(d, 1), k++) if (K.isWorkday(d)) n++; return n; };
   const update = (x) => {
     const di = colAt(x, st.cs) - st.i0, r = st.rec;
     let von = r.von, bis = r.bis;
-    if (st.mode === "move") { von = addDays(r.von, di); bis = addDays(r.bis, di); }
-    else if (st.mode === "start") { von = addDays(r.von, di); if (von > bis) von = bis; }
-    else { bis = addDays(r.bis, di); if (bis < von) bis = von; }
+    if (di && st.mode === "move") {
+      const n = workdays(r.von, r.bis);
+      if (!n) { von = addDays(r.von, di); bis = addDays(r.bis, di); } // nur einzeln ergänzte freie Tage: wie gezogen
+      else {
+        von = snap(addDays(r.von, di), di);
+        bis = von;
+        for (let k = 1, c = 0; k < n && c < 800; c++) { bis = addDays(bis, 1); if (K.isWorkday(bis)) k++; }
+      }
+    } else if (di && st.mode === "start") { von = snap(addDays(r.von, di), di); if (von > bis) von = bis; }
+    else if (di && st.mode === "end") { bis = snap(addDays(r.bis, di), di); if (bis < von) bis = von; }
     Object.assign(st, { von, bis, di });
     const gr = g.getBoundingClientRect(), br = st.bar.getBoundingClientRect(), cs = st.cs, n = days.length;
     const ia = von < days[0] ? 0 : von > days[n - 1] ? n - 1 : days.indexOf(von);
@@ -330,9 +341,9 @@ function enableBarDrag(g, days) {
     if (!commit || (s0.von === r.von && s0.bis === r.bis)) return;
     if (s0.kind === "fertigung") {
       const next = { ...r, von: s0.von, bis: s0.bis, lock: { ...(r.lock || {}) } };
-      if (s0.mode === "move" && s0.di) { // festgehaltene Wochen wandern mit
-        const lk = {};
-        for (const [mo, v] of Object.entries(next.lock)) lk[mondayOf(addDays(mo, s0.di))] = v;
+      if (s0.mode === "move" && s0.von !== r.von) { // festgehaltene Wochen wandern mit
+        const lk = {}, sh = Math.round((parseDay(s0.von) - parseDay(r.von)) / 86400000);
+        for (const [mo, v] of Object.entries(next.lock)) lk[mondayOf(addDays(mo, sh))] = v;
         next.lock = lk;
       }
       if (!K.weeksOf({ ...next, lock: {} }).some((w) => w.at)) { toast("Im Zeitraum liegt kein Arbeitstag.", "warn"); return; }
@@ -342,7 +353,8 @@ function enableBarDrag(g, days) {
       K.put("fertigung", next);
       toast(`Fertigung ${bvText(r.bvNumber)}: ${longDate(next.von)} – ${longDate(next.bis)}`, "info", 2500);
     } else {
-      const ex = (r.extra || []).map((d) => (s0.mode === "move" ? addDays(d, s0.di) : d));
+      // einzeln ergänzte freie Tage: beim Verschieben entfallen (am neuen Ort aktiv wieder ergänzen), beim Länge ändern bleiben sie im Zeitraum
+      const ex = s0.mode === "move" ? (workdays(r.von, r.bis) ? [] : (r.extra || []).map((d) => addDays(d, s0.di))) : (r.extra || []);
       const next = { ...r, von: s0.von, bis: s0.bis, extra: ex.filter((d) => d >= s0.von && d <= s0.bis) };
       let any = false;
       for (let x = next.von, n = 0; x <= next.bis && n < 400; x = addDays(x, 1), n++) if (K.isMontageDay(next, x)) { any = true; break; }
