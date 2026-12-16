@@ -25,7 +25,6 @@ let flashBv = null; // nach dem Öffnen aus dem BV: Zeile kurz hervorheben
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const nf = (n) => Math.round(Number(n) || 0).toLocaleString("de-DE");
-const isPhone = () => window.matchMedia("(max-width: 600px)").matches;
 const range = (a, b) => (a === b ? `${wdName(a)} ${shortDate(a)}` : `${shortDate(a)}–${shortDate(b)}`);
 const ICO_PREV = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>`;
 const ICO_NEXT = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`;
@@ -113,13 +112,6 @@ export function renderTerPlan(app) {
   U.$$(".bv", g).forEach((el) => { el.onclick = () => { const p = K.planOf(el.dataset.bv); openPlan(p, p ? {} : { bvNumber: el.dataset.bv, baustelle: bvInfo(el.dataset.bv).label }); }; });
   U.$$(".b.f", g).forEach((el) => { el.onclick = () => { if (performance.now() - barDragEnd > 300) openFert(K.get("fertigung", el.dataset.fid)); }; });
   U.$$(".b.m, .b.l", g).forEach((el) => { el.onclick = () => { if (performance.now() - barDragEnd > 300) openMont(K.get("montage", el.dataset.mid)); }; });
-  U.$$(".ghost", g).forEach((el) => {
-    el.onclick = () => {
-      const d = K.isWorkday(t) ? t : nextWorkday(t);
-      if (el.dataset.k === "f") openFert(null, { bvNumber: el.dataset.bv, von: d, bis: d });
-      else openMont(null, { bvNumber: el.dataset.bv, von: d, bis: d });
-    };
-  });
   U.$$(".day", g).forEach((el) => {
     el.onclick = () => {
       const d = days[Number(el.dataset.i)];
@@ -165,29 +157,15 @@ function gridHtml(days, bvs, ed) {
     html += `<div class="col ${cls}" style="grid-column:${C(i)};grid-row:${r0} / ${r0 + nRows}"></div>`;
   });
   if (!bvs.length) html += `<div class="tp-empty" style="grid-row:${r0} / span 2"><span>${K.list("plaene").length ? "In diesem Zeitraum keine Termine." : ed ? "Noch kein BV eingeplant – oben „+ BV einplanen“." : "Noch kein BV eingeplant."}</span></div>`;
-  const phone = isPhone();
   bvs.forEach((bv, k) => {
     const r = r0 + k * 2;
     const info = bvInfo(bv);
     const fs = K.sectionsOf(bv), ms = K.montagenOf(bv);
     const leer = K.waitsForDates(bv) || (!fs.length && !ms.length);
     const neu = !fs.length && !ms.length ? "noch ohne Termine" : "noch ohne neue Termine";
-    html += `<div class="bv lh ${flashBv === bv ? "flash" : ""}" data-bv="${h(bv)}" style="grid-row:${r} / span 2" title="${h([bv, info.label].filter(Boolean).join(" "))}" role="button" tabindex="0"><div class="n"><span class="bv-num">${h(bv)}</span> <span>${h(info.client)}</span></div>${leer ? `<div class="neu">${neu}</div>` : ""}</div>`;
+    html += `<div class="bv lh ${flashBv === bv ? "flash" : ""}" data-bv="${h(bv)}" style="grid-row:${r} / span 2" title="${h([bv, info.label].filter(Boolean).join(" "))}" role="button" tabindex="0"><div class="n"><span class="bv-num">${h(bv)}</span> <span>${h(info.client)}</span></div>${leer ? `<div class="neu"><span class="nl">${neu}</span><span class="ns">ohne Termine</span></div>` : ""}</div>`;
     if (k) html += `<div class="rowline" style="grid-row:${r}"></div>`;
     if (ed) html += `<div class="lane f" data-bv="${h(bv)}" data-k="f" style="grid-row:${r}"></div><div class="lane m" data-bv="${h(bv)}" data-k="m" style="grid-row:${r + 1}"></div>`;
-    if (leer && ed) {
-      // Knöpfe nur über Arbeitstagen (nicht über Wochenende, Feiertag, Betriebsurlaub – sonst wirken sie wie Termine dort)
-      // in der laufenden Woche (Sa/So: in der nächsten) möglichst ab heute, sonst weiter vorn in der Woche bzw. später
-      const ti = Math.max(0, days.indexOf(t)), span = phone ? 4 : 3;
-      const wk = ti - (ti % 7) + (ti % 7 >= 5 ? 7 : 0);
-      const ok = (i) => i >= 0 && i + span <= days.length && days.slice(i, i + span).every((d) => K.isWorkday(d));
-      let a = -1;
-      for (let i = Math.min(Math.max(ti, wk), wk + 5 - span); i >= wk && a < 0; i--) if (ok(i)) a = i;
-      for (let i = wk; a < 0 && i + span <= days.length; i++) if (ok(i)) a = i;
-      if (a < 0) a = ti;
-      html += `<button type="button" class="ghost f" data-k="f" data-bv="${h(bv)}" style="grid-column:${C(a)} / span ${span};grid-row:${r}">+ Fertigung</button><button type="button" class="ghost m" data-k="m" data-bv="${h(bv)}" style="grid-column:${C(a)} / span ${span};grid-row:${r + 1}">+ Montage</button>`;
-      if (!phone && a + span + 14 <= days.length) html += `<div class="ghost-hint" style="grid-column:${C(a + span)} / span 14;grid-row:${r} / span 2">oder im blauen / roten Streifen eines Tages tippen bzw. ziehen</div>`;
-    }
     // Fertigung: nur an Arbeitstagen; gleichzeitige Abschnitte an den gemeinsamen Tagen als zwei schmale Spuren
     fs.forEach((f, fi) => {
       if (f.bis < days[0] || f.von > days[last]) return;
@@ -494,7 +472,7 @@ export function openPlan(plan, preset = {}) {
       } else if (!plan) {
         win.close();
         openBVinTer(v.bvNumber);
-        toast(`${v.bvNumber} ist schon eingeplant – weitere Abschnitte und Montagen in dieser Zeile ergänzen (blauen / roten Streifen antippen).`, "info", 6000);
+        toast(`${v.bvNumber} ist schon eingeplant – weitere Abschnitte und Montagen in dieser Zeile im blauen / roten Streifen ergänzen.`, "info", 6000);
         return;
       } else toast(`${v.bvNumber} ist schon eingeplant.`, "info", 3500);
     }
