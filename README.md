@@ -30,7 +30,8 @@ vendor/               jsPDF 2.5.1, MSAL Browser 2.39.0, pdf.js 3.11, Leaflet 1.9
 
 ```
 _BV/
-  bauvorhaben.json                   Grunddaten aller BV (Nummer, Bauherr, Ort, Kartenposition, Status)
+  bauvorhaben.json                   Liste aller BV (maßgeblich ab 3.38): Nummer, Bauherr, Ort, Kartenposition,
+                                     Status, PL, BauDoc-Ordner; „del“ = gelöschte BV
 BauDoc/
   _daten/                            nur für die App – nicht anfassen
     bv-<Ordner-ID>.json              Texte + Struktur je BV
@@ -54,10 +55,20 @@ BauTer/
   mit je einer Zeile pro Modul (BauDoc/BauTer/BauKon/BauMon – nur mit dem jeweiligen Recht).
 - **BauDoc** zeigt nur die eigenen Favoriten; über das Suchfeld sind auch andere
   BV erreichbar („Weitere Bauvorhaben“).
-- **_BV/bauvorhaben.json** (seit 3.34): Grundlage für alle Module, Schlüssel = ID des BV-Ordners
-  in BauDoc. Übergang: Welche BV es gibt, bestimmen weiter die BV-Ordner in BauDoc (ältere
-  App-Versionen kennen nur diese); bei Bauherr/Ort/Position gilt die neueste Angabe. Findet die App
-  in BauDoc plötzlich keinen BV-Ordner mehr, bricht sie den Abgleich ab, statt BV zu entfernen.
+- **_BV/bauvorhaben.json** (seit 3.34, **ab 3.38 allein maßgeblich**): Welche BV es gibt, steht nur hier;
+  die BauDoc-Ordner folgen. Schlüssel = feste Kennung (ältere BV: ID ihres BauDoc-Ordners, neue: `bv-…`).
+  - Neues BV entsteht zuerst hier; den BauDoc-Ordner legt die App erst mit der ersten Doku an (`folder`).
+  - Abgleich je Feldgruppe, die neuere Änderung gilt: Nummer/Bauherr/Ort/Position (`changedAt`, Dreiwege),
+    Status (`statusAt`), PL (`plAt`), Ordner (`folderAt`).
+  - Gelöscht (in der App): Eintrag in `del` (400 Tage), damit kein Gerät das BV wieder anlegt. Liegen auf einem
+    Gerät noch nicht hochgeladene Dokus/Fotos, holt es das BV zurück (nichts geht verloren).
+  - BauMon/BauKon/BauTer-Nutzer ohne BauDoc lesen nur diese Datei, nicht die BauDoc-Ordner.
+  - Ordner (nur Geräte mit BauDoc-Recht, beim vollständigen Abgleich): von Hand angelegte Ordner werden nicht
+    übernommen (einmalig bei der Umstellung schon: `migrated`); von Hand umbenannte werden zurückbenannt; liegt ein
+    Ordner nicht passend zum Status, wird er verschoben. Fehlt ein Ordner, wird direkt nachgesehen: archiviertes BV
+    (auf den Server verschoben) entfällt bei allen, Prüfcodes bleiben; aktives BV bleibt, Ordner kommt mit der
+    nächsten Doku neu. Findet die App gar keinen BV-Ordner, bricht sie den Abgleich ab.
+  - Nach dem Live-Gang von 3.38 die Mindestversion setzen (ältere Versionen kennen nur die Ordner).
 - **BV-Bezeichnung in BauMon/BauKon** folgt BauDoc – übernommen erst beim Abgleich, auf den frisch
   mit OneDrive zusammengeführten Stand (nie auf einen veralteten lokalen, sonst gingen Änderungen
   anderer Geräte verloren). Ein Fehler im BauDoc-Abgleich hält BauMon/BauKon nicht auf.

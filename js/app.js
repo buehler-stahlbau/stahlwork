@@ -1745,6 +1745,7 @@ function renderArchive(app) {
       </div>`);
     $('[data-a="restore"]', row).onclick = () => {
       moveLocal(p, "active");
+      p.statusAt = Date.now();
       if (p.remote.folderId) p.moveTo = "active";
       // wer wiederherstellt, arbeitet daran -> bei ihm immer Favorit (andere Nutzer unverändert)
       if (!p.fav) { p.fav = true; favoritesChanged(); }
@@ -1755,6 +1756,7 @@ function renderArchive(app) {
     $('[data-a="delete"]', row).onclick = async () => {
       const extra = p.remote.folderId ? "\n\nDer Ordner wird auch in OneDrive gelöscht (landet im OneDrive-Papierkorb)." : "";
       if (!confirm(`Bauvorhaben „${p.number} ${p.title}“ endgültig löschen?${extra}`)) return;
+      sync.tombBv(p); // für alle Geräte: BV gelöscht
       if (p.remote.folderId) {
         S.state.remote.pendingFolderDeletes.push(p.remote.folderId);
         // gelöschtes BV auch aus der Prüfcode-Übersicht und der Karte nehmen
@@ -1830,6 +1832,7 @@ function renderBvDetail(app, p) {
       : "";
     if (!confirm(`Bauvorhaben „${p.number} ${p.title}“ ins Archiv verschieben?\n\nDer Ordner liegt danach vollständig in OneDrive › ${CONFIG.appFolder} › ${CONFIG.rootFolder} › ${CONFIG.archiveFolder} und kann von dort auf den Server verschoben werden.${warnPdf}`)) return;
     moveLocal(p, "archive");
+    p.statusAt = Date.now();
     if (p.remote.folderId) p.moveTo = "archive";
     touchProject(p);
     toast(`${p.number} archiviert.`, "info", 2500);

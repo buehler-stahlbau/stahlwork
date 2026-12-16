@@ -218,8 +218,8 @@ export function saveSoon() {
 export function hasPendingSave() { return saveTimer !== null; }
 
 /* ---------- Änderungen markieren ---------- */
-// Zeitpunkt der letzten eigenen Änderung an Bauherr/Ort/Kartenposition je BV (für „neueste Angabe gewinnt“)
-export function bvSnap(p) { const g = p.geo; return JSON.stringify([p.client || "", p.place || "", g ? [g.lat, g.lon, g.place] : null]); }
+// Zeitpunkt der letzten eigenen Änderung an Nummer/Bauherr/Ort/Kartenposition je BV (für „neueste Angabe gewinnt“)
+export function bvSnap(p) { const g = p.geo; return JSON.stringify([p.number || "", p.client || "", p.place || "", g ? [g.lat, g.lon, g.place] : null]); }
 export function touchProject(p) {
   const st = S.state;
   if (!st.bvEdits || typeof st.bvEdits !== "object") st.bvEdits = {};

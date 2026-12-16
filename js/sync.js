@@ -18,7 +18,7 @@
 
    Regeln:
    - Lokale Änderungen werden immer hochgeladen.
-   - Die Liste aller Bauvorhaben wird immer geladen (nur Ordnernamen).
+   - Die Liste aller Bauvorhaben steht in _BV/bauvorhaben.json (ab 3.38 allein maßgeblich).
    - Favoriten: Inhalt + alle Bilder werden auf dem Gerät gehalten.
    - Andere Bauvorhaben: Inhalt nur beim Öffnen, Bilder nur als
      Vorschau; Archivbilder werden nach dem Hochladen vom Gerät gelöscht.
@@ -28,7 +28,7 @@ import * as db from "./db.js";
 import { CONFIG, APP_VERSION } from "./config.js";
 import {
   S, saveNow, allProjects, ownProject, findByNumber, isActive, moveLocal, uniqueProjectId, setTitleParts, bvSnap,
-  removeProjectLocal, normalizeProject, imagesOfDoc, imagesOfProject, anlagenOfDoc, origsOfDoc, filesOfDoc, filesOfProject,
+  removeProjectLocal, normalizeProject, splitTitle, imagesOfDoc, imagesOfProject, anlagenOfDoc, origsOfDoc, filesOfDoc, filesOfProject,
 } from "./store.js";
 import { sanitizeName, projectLabel, sleep, isoDay, newId } from "./util.js";
 import { makeThumb } from "./images.js";
@@ -400,10 +400,13 @@ async function syncAll(full) {
   // die Inhalte von BauDoc (Dokus, Fotos, PDFs, Favoriten) nur mit BauDoc-Recht
   if (anyModule(rights) || rights.admin) {
     // Fehler hier dürfen den Abgleich von BauMon/BauKon nicht verhindern
-    let docOk = true;
-    try { firstError = await syncBauDoc(full, !!rights.doc); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauDoc", e); firstError = e; docOk = false; }
-    // Grunddaten aller BV zusätzlich in <App-Ordner>/_BV/bauvorhaben.json (Grundlage für alle Module) – nur nach vollständigem BauDoc-Abgleich
-    if (docOk) try { await syncBvIndex(full); } catch (e) { if (e && e.authRequired) throw e; console.warn("_BV", e); if (!firstError) firstError = e; }
+    // 1) BV-Liste (_BV, allein maßgeblich), 2) BauDoc (Ordner, Dokus, Favoriten), 3) BV-Liste erneut, falls sich
+    //    dabei etwas geändert hat (neuer Ordner, ausgelagertes Archiv-BV) – kostet nichts, wenn nicht
+    let bvOk = true;
+    try { await syncBvIndex(full); } catch (e) { if (e && e.authRequired) throw e; console.warn("_BV", e); firstError = e; bvOk = false; }
+    let docOk = bvOk;
+    try { const e = await syncBauDoc(full && bvOk, !!rights.doc); if (e && !firstError) firstError = e; } catch (e) { if (e && e.authRequired) throw e; console.warn("BauDoc", e); if (!firstError) firstError = e; docOk = false; }
+    if (bvOk) try { await syncBvIndex(false); } catch (e) { if (e && e.authRequired) throw e; console.warn("_BV", e); if (!firstError) firstError = e; }
     // als Projektleiter neu zugewiesene BV: einmal als Favorit (Hinweis in BauDoc); Favoriten beim nächsten Abgleich speichern
     let plNew = false;
     if (docOk) try { plNew = plFavorites(!!rights.doc).length > 0; } catch (e) { console.warn("PL", e); }
@@ -477,7 +480,7 @@ async function syncBauDoc(full, withContent = true) {
   }
 
   if (full && withContent) await od.primeChildren(dataDir.id);
-  if (full) await refreshListing(root, dataDir);
+  if (full && withContent) await refreshFolders(root, dataDir);
   // persönliche Einstellungen (Signatur, Microsoft-Profil, Favoriten) für jedes Modul
   if (full || S.state.prefs.dirty) await syncPrefs(root, dataDir);
   const outbox = withContent ? await outboxSafe() : [];
@@ -485,6 +488,7 @@ async function syncBauDoc(full, withContent = true) {
   // ohne BauDoc-Recht: nur neue/geänderte BV (z. B. aus BauMon angelegt) – keine Dokus/Fotos laden
   const targets = !withContent ? allProjects().filter((p) => p.dirty || p.moveTo) : allProjects().filter((p) =>
     p.dirty || p.moveTo || p.pendingDeletes.length || hasUnuploaded(p) ||
+    (full && p.remote.folderId && p.remote.baseName && p.remote.baseName !== folderNameFor(p)) || // Ordnername an die BV-Liste anpassen
     outbox.some((o) => o.projectId === p.id) ||
     p.id === sel || // geöffnetes Bauvorhaben immer aktuell halten (1 kleine Abfrage)
     (full && p.fav && isActive(p)) ||
@@ -525,101 +529,198 @@ async function syncBauDoc(full, withContent = true) {
   return firstError;
 }
 
-/* ---------- Grunddaten aller BV: <App-Ordner>/_BV/bauvorhaben.json ----------
-   Je BV (Schlüssel = feste OneDrive-ID des BV-Ordners in BauDoc): Nummer, Bauherr, Ort, Kartenposition, Status.
-   Übergang: Die BV-Ordner in BauDoc bleiben maßgeblich dafür, welche BV es gibt (ältere App-Versionen lesen
-   nur diese). Bauherr/Ort/Position werden je Feld abgeglichen (Dreiwege: lokal, OneDrive, zuletzt gemeinsamer
-   Stand) – so gehen Änderungen anderer Geräte nicht verloren. Einträge ohne BV-Ordner werden entfernt. */
+/* ---------- Bauvorhaben-Liste: <App-Ordner>/_BV/bauvorhaben.json (ab 3.38 allein maßgeblich) ----------
+   Welche BV es gibt, steht nur hier – die Ordner in BauDoc folgen. Schlüssel je BV: feste Kennung
+   (ältere BV: ID ihres BauDoc-Ordners, neue: „bv-…“). Je BV: Nummer, Bauherr, Ort, Kartenposition, Status,
+   Projektleiter, BauDoc-Ordner (folder; leer = noch keine Doku, Ordner wird erst dann angelegt).
+   Abgleich je Feldgruppe, die neuere Änderung gilt: Nummer/Bauherr/Ort/Position (changedAt, Dreiwege mit dem
+   zuletzt gemeinsamen Stand), Status (statusAt), PL (plAt), Ordner (folderAt).
+   Gelöschte BV stehen unter „del“ (Kennung -> Zeitpunkt), damit kein Gerät sie wieder anlegt; ein Gerät mit noch
+   nicht hochgeladenen Dokus/Fotos holt das BV zurück (nichts geht verloren). */
 const BV_FILE = "bauvorhaben.json";
-let bvListOk = false; // BV-Liste in dieser Sitzung vollständig aus OneDrive gelesen
+const TOMB_MS = 400 * 24 * 3600e3;
+let bvListOk = false;   // BV-Liste in dieser Sitzung aus OneDrive gelesen
 let bvFollowUp = false; // angepasste Bezeichnung muss noch in Ordnername/Datendatei
+let bvMigrated = true;  // Liste enthält bereits alle BV-Ordner (einmalige Übernahme bei der Umstellung auf 3.38)
+let bvAdopted = false;  // in dieser Sitzung: alle BV-Ordner übernommen (vollständige Ordnerliste, nur mit BauDoc-Recht)
+const KEY_PREFIX = "bv-";
+export function bvKeyOf(p) {
+  if (!p.bvKey) p.bvKey = (p.remote && p.remote.folderId) || KEY_PREFIX + newId();
+  return p.bvKey;
+}
+// BV in der App gelöscht: für alle Geräte vermerken
+export function tombBv(p) {
+  if (!p || p.own || !p.bvKey) return;
+  S.state.bvDel = { ...(S.state.bvDel || {}), [p.bvKey]: Date.now() };
+}
 function bvRecord(p) {
   return {
     number: p.number, client: p.client || "", place: p.place || "",
     geo: geoValid(p) ? { lat: p.geo.lat, lon: p.geo.lon, place: p.geo.place, label: p.geo.label || "" } : null,
-    status: isActive(p) ? "active" : "archive",
-    // Projektleiter (ab 3.37): Name, Anmeldename (wenn Nutzer der App) und Zeitpunkt der Änderung
+    status: isActive(p) ? "active" : "archive", statusAt: Number(p.statusAt) || 0,
     pl: p.pl || "", plMail: p.plMail || "", plAt: Number(p.plAt) || 0,
+    folder: (p.remote && p.remote.folderId) || "", folderAt: Number(p.remote && p.remote.folderAt) || 0,
   };
 }
-function cleanBvRecord(r) {
+function cleanBvRecord(r, key) {
   if (!r || typeof r !== "object") return null;
   return {
     ...r, // unbekannte Felder (neuere App-Versionen) bleiben erhalten
     number: String(r.number || ""), client: String(r.client || ""), place: String(r.place || ""),
-    geo: cleanGeo(r.geo), status: r.status === "archive" ? "archive" : "active",
+    geo: cleanGeo(r.geo), status: r.status === "archive" ? "archive" : "active", statusAt: Number(r.statusAt) || 0,
     pl: String(r.pl || "").slice(0, 80), plMail: /^[^@\s]{1,80}@[^@\s]{1,120}$/.test(String(r.plMail || "")) ? String(r.plMail).toLowerCase() : "", plAt: Number(r.plAt) || 0,
+    // bis 3.37 war der Schlüssel die Ordner-ID
+    folder: typeof r.folder === "string" ? r.folder : (key && !key.startsWith(KEY_PREFIX) ? key : ""), folderAt: Number(r.folderAt) || 0,
   };
 }
 const sameJ = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+// Ordner fehlt / wurde ersetzt: Doku-Ordner und Fotos neu hochladen (Inhalte auf dem Gerät bleiben)
+function resetFolder(p, folderId, at) {
+  p.remote = folderId ? { folderId, baseName: null, etag: null, folderAt: at } : { folderAt: at };
+  for (const d of p.docs || []) {
+    d.remote = {};
+    for (const img of filesOfDoc(d)) delete img.rid;
+  }
+  p.pendingDeletes = [];
+  if ((p.docs || []).length) { p.dirty = true; p.rev = (p.rev || 0) + 1; }
+  else p.docs = folderId ? null : []; // nichts auf dem Gerät: Inhalt ggf. aus dem neuen Ordner laden
+}
+function projectFromRecord(key, R) {
+  const p = {
+    id: uniqueProjectId(R.number), number: R.number, title: "", fav: false,
+    docs: R.folder ? null : [], deletedDocs: [], pendingDeletes: [], moveTo: null,
+    remote: R.folder ? { folderId: R.folder, baseName: null, etag: null, folderAt: R.folderAt } : { folderAt: R.folderAt },
+    updatedAt: 0, rev: 0, dirty: false, bvKey: key, statusAt: R.statusAt,
+    pl: R.pl, plMail: R.plMail, plAt: R.plAt, geo: R.geo,
+  };
+  setTitleParts(p, R.client, R.place);
+  normalizeProject(p);
+  (R.status === "archive" ? S.state.archivedProjects : S.state.projects).push(p);
+  return p;
+}
+// Doku-Inhalte auf diesem Gerät, die noch nicht in OneDrive sind
+const hasLocalWork = (p) => hasUnuploaded(p) || (!!p.dirty && (p.docs || []).length > 0);
+
 async function syncBvIndex(full) {
   const st = S.state;
   if (!st.bvBase || typeof st.bvBase !== "object") st.bvBase = {};
   const base = st.bvBase;
-  const local = allProjects().filter((p) => p.remote && p.remote.folderId);
-  const localIds = new Set(local.map((p) => p.remote.folderId));
-  // geändert: ein BV weicht vom gemeinsamen Stand ab oder ist weggefallen (Ordner gelöscht/ausgelagert)
-  const localChanged = local.some((p) => !sameJ(pick(bvRecord(p)), base[p.remote.folderId])) || Object.keys(base).some((fid) => !localIds.has(fid));
-  if (!full && !localChanged) return;
+  const local = allProjects();
+  for (const p of local) bvKeyOf(p);
+  const localKeys = new Set(local.map((p) => p.bvKey));
+  const pendingDel = { ...(st.bvDel || {}) };
+  // geändert: ein BV weicht vom gemeinsamen Stand ab, ist neu oder wurde gelöscht
+  const localChanged = Object.keys(pendingDel).length || local.some((p) => !sameJ(pick(bvRecord(p)), base[p.bvKey])) || Object.keys(base).some((k) => !localKeys.has(k));
+  const migrate = !bvMigrated && bvAdopted;
+  if (!full && !localChanged && !migrate) return;
   const app = await od.getAppFolder();
   const dir = await od.ensureFolder(app.id, CONFIG.bvFolder || "_BV");
   for (let attempt = 0; attempt < 4; attempt++) {
-    const remote = await od.getJson(dir.id, BV_FILE, { ifChanged: !localChanged && st.bvETag ? st.bvETag : null });
-    if (remote && remote.unchanged) return;
+    const remote = await od.getJson(dir.id, BV_FILE, { ifChanged: !localChanged && !migrate && st.bvETag ? st.bvETag : null });
+    if (remote && remote.unchanged) { bvListOk = true; return; }
     const data = remote && remote.data && typeof remote.data === "object" ? remote.data : {};
     const bv = data.bv && typeof data.bv === "object" && !Array.isArray(data.bv) ? { ...data.bv } : {};
-    let write = !remote;
+    const del = data.del && typeof data.del === "object" && !Array.isArray(data.del) ? { ...data.del } : {};
+    bvMigrated = !!data.migrated || migrate;
+    let write = !remote || (migrate && !data.migrated);
+    const now = Date.now();
+    // in der App gelöscht
+    for (const [k, at] of Object.entries(pendingDel)) {
+      if (bv[k]) delete bv[k];
+      if (!(Number(del[k]) >= at)) del[k] = at;
+      write = true;
+    }
+    for (const [k, at] of Object.entries(del)) if (!(Number(at) > now - TOMB_MS)) { delete del[k]; write = true; }
     const nb = {}; // neuer gemeinsamer Stand – erst nach erfolgreichem Schreiben übernehmen
-    const ids = new Set();
-    for (const p of local) {
-      const fid = p.remote.folderId;
-      ids.add(fid);
+    const byKey = new Map(local.map((p) => [p.bvKey, p]));
+    const seen = new Set();
+    for (const k of Object.keys(bv)) {
+      const R = cleanBvRecord(bv[k], k);
+      if (!R || !/^\d{5}$/.test(R.number)) continue;
+      let p = byKey.get(k);
+      if (p && !allProjects().includes(p)) p = null; // inzwischen entfernt
+      if (!p) { p = projectFromRecord(k, R); seen.add(k); nb[k] = pick(R); continue; }
+      seen.add(k);
       const L = bvRecord(p);
-      const R = cleanBvRecord(bv[fid]);
-      const B = base[fid] || null;
-      if (!R) { const e0 = (st.bvEdits || {})[p.id]; bv[fid] = { ...L, changedAt: (e0 && e0.at) || Date.now(), updatedAt: Date.now() }; nb[fid] = pick(L); write = true; continue; }
-      // Bauherr, Ort und Kartenposition: haben beide Seiten seit dem letzten gemeinsamen Stand geändert,
-      // gilt die neueste Angabe (Zeitpunkt der Änderung); sonst die geänderte Seite
+      const B = base[k] || null;
       const next = { ...R };
-      const info = (x) => x ? [x.client, x.place, x.geo] : null;
+      // 1) Nummer, Bauherr, Ort, Kartenposition: haben beide Seiten seit dem letzten gemeinsamen Stand geändert,
+      //    gilt die neueste Angabe (Zeitpunkt der Änderung); sonst die geänderte Seite
+      const info = (x) => x ? [x.number, x.client, x.place, x.geo] : null;
       const edit = (st.bvEdits || {})[p.id];
-      const lAt = edit && edit.snap === bvSnap(p) ? edit.at : 0; // 0 = Änderung kam von außen (z. B. Ordner umbenannt)
+      const lAt = edit && edit.snap === bvSnap(p) ? edit.at : 0;
       const rAt = Number(R.changedAt) || 0;
       const lChanged = B ? !sameJ(info(L), info(B)) : !!p.dirty || !R.client;
       const rChanged = B ? !sameJ(info(R), info(B)) : !lChanged;
       const takeLocal = lChanged && (!rChanged || lAt >= rAt);
       if (sameJ(info(L), info(R))) { /* gleich */ }
       else if (takeLocal) {
-        next.client = L.client; next.place = L.place; next.geo = L.geo || (L.place === R.place ? R.geo : null);
-        next.changedAt = lAt || Date.now();
+        next.number = L.number; next.client = L.client; next.place = L.place; next.geo = L.geo || (L.place === R.place ? R.geo : null);
+        next.changedAt = lAt || now;
       } else if (R.client) {
-        if (L.client !== R.client || L.place !== R.place) {
-          setTitleParts(p, R.client, R.place);
-          // Ordnername/Datendatei hier ggf. noch mit der älteren Angabe -> beim nächsten Abgleich nachziehen
-          if (folderNameFor(p) !== p.remote.baseName) { p.dirty = true; p.rev = (p.rev || 0) + 1; bvFollowUp = true; }
-        }
+        if (L.number !== R.number && /^\d{5}$/.test(R.number)) p.number = R.number;
+        if (L.client !== R.client || L.place !== R.place) setTitleParts(p, R.client, R.place);
         if (R.geo && R.geo.place === p.place) { if (!sameJ(L.geo, R.geo)) { p.geo = R.geo; st.mapDirty = true; } }
+        // Ordnername/Datendatei noch mit der älteren Angabe -> beim nächsten Abgleich nachziehen
+        if (p.remote.folderId && folderNameFor(p) !== p.remote.baseName) { p.dirty = true; p.rev = (p.rev || 0) + 1; bvFollowUp = true; }
         if (edit) edit.snap = bvSnap(p); // übernommener Stand ist keine eigene Änderung
       }
-      // Projektleiter: die neuere Änderung gilt (eigener Zeitstempel, unabhängig von Bauherr/Ort)
-      const lPl = Number(p.plAt) || 0, rPl = Number(R.plAt) || 0;
-      if (lPl > rPl) { next.pl = p.pl || ""; next.plMail = p.plMail || ""; next.plAt = lPl; }
-      else if (rPl > lPl) { p.pl = R.pl; p.plMail = R.plMail; p.plAt = rPl; }
-      // Nummer und Status folgen dem BV-Ordner (Übergang: ältere Versionen kennen nur die Ordner)
-      next.number = L.number; next.status = L.status;
-      if (!sameJ(pickAt(next), pickAt(R))) { next.updatedAt = Date.now(); bv[fid] = next; write = true; }
-      nb[fid] = pick(next);
+      // 2) Status (aktiv/Archiv): die neuere Änderung gilt
+      if (L.status !== R.status) {
+        const lS = L.statusAt, rS = R.statusAt;
+        const localWins = lS > rS || (lS === rS && !!B && L.status !== B.status && R.status === B.status);
+        if (localWins) { next.status = L.status; next.statusAt = lS; }
+        else { moveLocal(p, R.status); p.statusAt = rS; } // den Ordner verschiebt das Gerät, das geändert hat
+      }
+      // 3) Projektleiter: die neuere Änderung gilt
+      if (L.plAt > R.plAt) { next.pl = L.pl; next.plMail = L.plMail; next.plAt = L.plAt; }
+      else if (R.plAt > L.plAt) { p.pl = R.pl; p.plMail = R.plMail; p.plAt = R.plAt; }
+      // 4) BauDoc-Ordner: die neuere Angabe gilt (angelegt, ersetzt, entfernt)
+      if (L.folder !== R.folder) {
+        if (L.folderAt > R.folderAt || (L.folderAt === R.folderAt && L.folder && !R.folder)) { next.folder = L.folder; next.folderAt = L.folderAt; }
+        else resetFolder(p, R.folder, R.folderAt);
+      }
+      if (!sameJ(pickAt(next), pickAt(R))) { next.updatedAt = now; bv[k] = next; write = true; }
+      nb[k] = pick(next);
     }
-    // Einträge ohne BV-Ordner (gelöscht/ausgelagert) entfernen – nur mit vollständiger BV-Liste
-    if (full && bvListOk) {
-      for (const fid of Object.keys(bv)) if (!ids.has(fid)) { delete bv[fid]; write = true; }
+    // BV nur auf diesem Gerät: neu (auch offline angelegt) – oder anderswo gelöscht
+    for (const p of [...allProjects()]) {
+      const k = p.bvKey;
+      if (seen.has(k)) continue;
+      if (del[k] !== undefined && !hasLocalWork(p)) { await removeProjectLocal(p); continue; }
+      delete del[k]; // gelöscht, aber hier liegen noch Dokus/Fotos -> BV bleibt
+      const L = bvRecord(p);
+      const e0 = (st.bvEdits || {})[p.id];
+      bv[k] = { ...L, changedAt: (e0 && e0.at) || now, statusAt: L.statusAt || now, updatedAt: now };
+      nb[k] = pick(bv[k]);
+      seen.add(k);
+      write = true;
     }
-    const commit = () => { st.bvBase = nb; };
+    // gleiche Nummer zweimal (zwei Geräte haben gleichzeitig angelegt): das BV ohne Ordner und ohne Dokus entfällt
+    const byNum = new Map();
+    for (const p of allProjects()) { const a = byNum.get(p.number) || []; a.push(p); byNum.set(p.number, a); }
+    for (const list of byNum.values()) {
+      if (list.length < 2) continue;
+      list.sort((a, b) => (b.remote.folderId ? 1 : 0) - (a.remote.folderId ? 1 : 0) || String(a.bvKey).localeCompare(String(b.bvKey)));
+      for (const p of list.slice(1)) {
+        if (p.remote.folderId || (p.docs || []).length || hasLocalWork(p)) continue;
+        if (list[0].fav !== p.fav && p.fav) list[0].fav = true;
+        delete bv[p.bvKey]; delete nb[p.bvKey]; del[p.bvKey] = now; write = true;
+        await removeProjectLocal(p);
+      }
+    }
+    const commit = () => {
+      st.bvBase = nb;
+      const left = { ...(st.bvDel || {}) };
+      for (const k of Object.keys(pendingDel)) if (left[k] === pendingDel[k]) delete left[k];
+      st.bvDel = left;
+      bvListOk = true;
+    };
     if (!write) { st.bvETag = remote && remote.eTag; commit(); return; }
     const res = await od.putJson(dir.id, BV_FILE, {
-      ...data, format: "stahlwork-bv", version: 1, savedAt: new Date().toISOString(),
-      hinweis: "Grunddaten aller Bauvorhaben (Nummer, Bauherr, Ort, Kartenposition, Status, Projektleiter). Schlüssel = ID des BV-Ordners in BauDoc.",
-      bv,
+      ...data, format: "stahlwork-bv", version: 2, migrated: bvMigrated, savedAt: new Date().toISOString(),
+      hinweis: "Liste aller Bauvorhaben (maßgeblich ab Stahlwork 3.38): Nummer, Bauherr, Ort, Kartenposition, Status, Projektleiter, BauDoc-Ordner. del = gelöschte BV.",
+      bv, del,
     }, remote ? remote.eTag : null);
     if (res.conflict) continue; // anderes Gerät war schneller -> neu lesen und zusammenführen
     st.bvETag = res.eTag;
@@ -629,7 +730,10 @@ async function syncBvIndex(full) {
   throw new Error("Bauvorhaben-Liste: gleichzeitige Änderung – wird erneut versucht");
 }
 // nur die abgeglichenen Felder (ohne updatedAt und unbekannte Felder)
-function pick(r) { return r ? { number: r.number, client: r.client, place: r.place, geo: r.geo || null, status: r.status, pl: r.pl || "", plMail: r.plMail || "", plAt: Number(r.plAt) || 0 } : null; }
+function pick(r) {
+  return r ? { number: r.number, client: r.client, place: r.place, geo: r.geo || null, status: r.status, statusAt: Number(r.statusAt) || 0,
+    pl: r.pl || "", plMail: r.plMail || "", plAt: Number(r.plAt) || 0, folder: r.folder || "", folderAt: Number(r.folderAt) || 0 } : null;
+}
 // geänderte Felder inkl. Zeitpunkt (für den Vergleich, ob geschrieben werden muss)
 const pickAt = (r) => ({ ...pick(r), changedAt: r.changedAt || 0 });
 
@@ -784,14 +888,16 @@ async function ensureOwnFolder(p, root) {
   p.remote = { folderId: f.id, baseName: f.name, etag: null };
 }
 
-/* Liste aller Bauvorhaben aus OneDrive (nur Ordnernamen) */
-async function refreshListing(root, dataDir) {
-  const st = S.state;
+/* BauDoc-Ordner den BV zuordnen (nur mit BauDoc-Recht, beim vollständigen Abgleich). Welche BV es gibt, bestimmt
+   allein die BV-Liste (_BV); von Hand angelegte Ordner werden nicht übernommen (außer einmalig bei der Umstellung).
+   Fehlt ein Ordner, wird direkt nachgesehen (ein Aussetzer von OneDrive löscht nichts):
+   - archiviertes BV (z. B. auf den Server verschoben): BV entfällt, Prüfcodes bleiben
+   - aktives BV: BV bleibt, der Ordner wird bei der nächsten Doku neu angelegt */
+async function refreshFolders(root, dataDir) {
   const kids = await od.listChildren(root.id);
   od.primeFrom(root.id, kids);
   const arch = kids.find((k) => k.folder && k.name === CONFIG.archiveFolder);
   const archKids = arch ? await od.listChildren(arch.id) : [];
-
   const found = [];
   const collect = (list, loc) => {
     for (const k of list) {
@@ -801,74 +907,55 @@ async function refreshListing(root, dataDir) {
   };
   collect(kids, "active");
   collect(archKids, "archive");
-  const foundIds = new Set(found.map((f) => f.item.id));
-  // Schutz: OneDrive liefert plötzlich keinen einzigen BV-Ordner, obwohl das Gerät viele kennt
-  // (z. B. falscher/neu angelegter Ordner) -> nichts löschen, Abgleich abbrechen
+  // Schutz: OneDrive liefert plötzlich keinen einzigen BV-Ordner, obwohl das Gerät viele kennt (z. B. falsche Ablage)
   if (!found.length && allProjects().filter((p) => p.remote && p.remote.folderId).length >= 3) {
-    bvListOk = false;
-    throw new Error("In OneDrive wurden keine Bauvorhaben gefunden – Abgleich zur Sicherheit abgebrochen. Bitte Ablage in den Einstellungen prüfen.");
+    throw new Error("In OneDrive wurden keine BV-Ordner gefunden – Abgleich zur Sicherheit abgebrochen. Bitte Ablage in den Einstellungen prüfen.");
   }
-
-  for (const f of found) {
-    let p = allProjects().find((x) => x.remote && x.remote.folderId === f.item.id) || findByNumber(f.number);
-    if (!p) {
-      p = {
-        id: uniqueProjectId(f.number), number: f.number, title: f.title, fav: false,
-        docs: null, deletedDocs: [], pendingDeletes: [], moveTo: null,
-        remote: { folderId: f.item.id, baseName: f.item.name, etag: null },
-        updatedAt: 0, rev: 0, dirty: false,
-      };
-      normalizeProject(p);
-      (f.loc === "archive" ? st.archivedProjects : st.projects).push(p);
+  const byId = new Map(found.map((f) => [f.item.id, f]));
+  const linked = new Set();
+  for (const p of [...allProjects()]) {
+    const fid = p.remote && p.remote.folderId;
+    if (!fid) continue;
+    const f = byId.get(fid);
+    if (f) {
+      linked.add(fid);
+      p.remote.baseName = f.item.name; // tatsächlicher Name – weicht er ab, benennt syncProject um
+      const loc = isActive(p) ? "active" : "archive";
+      if (!p.moveTo && loc !== f.loc) p.moveTo = loc; // Ordner liegt nicht passend zum Status
       continue;
     }
-    if (p.remote.folderId !== f.item.id) {
-      if (p.remote.folderId && foundIds.has(p.remote.folderId)) {
-        // zwei Ordner mit derselben BV-Nummer (zwei Geräte haben gleichzeitig angelegt):
-        // alle Geräte einigen sich auf denselben Ordner (kleinste ID); ein leerer zweiter Ordner wird entfernt
-        const canon = [p.remote.folderId, f.item.id].sort()[0];
-        const hasDocs = (p.docs || []).some((d) => d.remote && d.remote.folderId);
-        if (canon === f.item.id && !hasDocs && f.loc === (isActive(p) ? "active" : "archive")) {
-          const old = p.remote.folderId;
-          p.remote = { folderId: f.item.id, baseName: f.item.name, etag: null };
-          try {
-            if (!(await od.listChildren(old)).length) {
-              await od.deleteItem(old);
-              const df = await od.getChild(dataDir.id, dataFileName({ remote: { folderId: old } }));
-              if (df) await od.deleteItem(df.id);
-            }
-          } catch (e) { console.warn("doppelter Ordner", e); }
-        }
-        continue;
-      }
-      p.remote = { folderId: f.item.id, baseName: f.item.name, etag: null };
-    }
-    if (p.remote.baseName !== f.item.name && !p.dirty) {
-      p.remote.baseName = f.item.name;
-      if (p.docs === null) { p.number = f.number; p.title = f.title; delete p.client; delete p.place; normalizeProject(p); }
-      else if (p.number !== f.number && !findByNumber(f.number)) p.number = f.number; // auf anderem Gerät umnummeriert
-    }
-    const loc = isActive(p) ? "active" : "archive";
-    if (!p.moveTo && loc !== f.loc) moveLocal(p, f.loc);
-  }
-
-  // Ordner in OneDrive gelöscht?
-  for (const p of allProjects()) {
-    if (!p.remote.folderId || foundIds.has(p.remote.folderId)) continue;
-    if (p.dirty || hasUnuploaded(p)) {
-      // Lokale Änderungen vorhanden -> neu anlegen statt löschen
-      p.remote = {};
-      for (const d of p.docs || []) {
-        d.remote = {};
-        for (const img of filesOfDoc(d)) delete img.rid;
-      }
-      p.dirty = true;
-    } else {
-      if (!isActive(p)) await forgetMovedArchive(p, dataDir);
+    const it = await od.getItem(fid); // fehlt er wirklich?
+    if (it) { linked.add(fid); continue; } // liegt woanders (von Hand verschoben): unverändert lassen
+    if (!isActive(p)) {
+      await forgetMovedArchive(p, dataDir);
+      tombBv(p);
       await removeProjectLocal(p);
+    } else {
+      resetFolder(p, null, Date.now());
     }
   }
-  bvListOk = true;
+  // BV ohne Ordner: vorhandenen Ordner mit derselben Nummer zuordnen
+  for (const p of allProjects()) {
+    if (p.remote.folderId) continue;
+    const f = found.find((x) => x.number === p.number && !linked.has(x.item.id));
+    if (!f) continue;
+    linked.add(f.item.id);
+    const docs = p.docs;
+    resetFolder(p, f.item.id, Date.now());
+    p.remote.baseName = f.item.name;
+    if (!(docs || []).length) p.docs = null; // Inhalt aus dem Ordner laden
+  }
+  // einmalig bei der Umstellung auf 3.38: BV-Ordner, die noch nicht in der Liste stehen, übernehmen
+  if (!bvMigrated) {
+    for (const f of found) {
+      if (linked.has(f.item.id) || findByNumber(f.number)) continue;
+      const s = splitTitle(f.title);
+      const p = projectFromRecord(f.item.id, { number: f.number, client: s.client, place: s.place, geo: null, status: f.loc, statusAt: 0,
+        pl: "", plMail: "", plAt: 0, folder: f.item.id, folderAt: 0 });
+      p.remote.baseName = f.item.name;
+    }
+    bvAdopted = true;
+  }
 }
 
 // Zurückgeholter Ordner: Doku-Ordner und Fotos über ihre Namen neu zuordnen
@@ -925,13 +1012,21 @@ async function syncProject(p, root, dataDir, outbox) {
   // 1) Projektordner
   if (p.own) await ensureOwnFolder(p, root);
   if (!p.remote.folderId) {
+    // noch keine Doku: kein Ordner nötig (das BV steht in der BV-Liste)
+    if (!p.own && !(p.docs || []).length && !outbox.some((o) => o.projectId === p.id)) {
+      const rev0 = p.rev;
+      if (p.docs === null) p.docs = [];
+      p.moveTo = null;
+      if (p.rev === rev0) p.dirty = false;
+      return;
+    }
     const parent = isActive(p) ? root : await ensureArchive(root);
     const existing = (await od.listChildren(parent.id)).find((k) => {
       const m = k.folder && k.name.match(FOLDER_RE);
       return m && m[1] === p.number;
     });
     const f = existing || (await od.createFolder(parent.id, folderNameFor(p), "fail"));
-    p.remote = { folderId: f.id, baseName: f.name, etag: null };
+    p.remote = { folderId: f.id, baseName: f.name, etag: null, folderAt: Date.now() };
     p.moveTo = null;
   }
 
