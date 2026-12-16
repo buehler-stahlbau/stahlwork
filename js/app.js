@@ -33,6 +33,7 @@ import { initKonUI, renderKonStart, renderKonPlan, renderKonPersonal, searchKon,
 import { canEdit as konCanEdit } from "./baukon.js";
 import { archive as terArchive, canEdit as terCanEdit } from "./bauter.js";
 import { initTerUI, renderTerPlan, openBVinTer, terInfo } from "./bauter-ui.js";
+import { initAuswUI, renderTerAusw } from "./bauter-ausw-ui.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -663,7 +664,7 @@ window.addEventListener("scroll", () => { if (!toTopRaf) toTopRaf = requestAnima
 
 const MON_VIEWS_UI = ["mon", "monplan", "monbuehnen", "monpersonal"];
 const KON_VIEWS_UI = ["konplan", "kon", "konpersonal"];
-const TER_VIEWS_UI = ["terplan"]; // BauTer: nur der Reiter Planung
+const TER_VIEWS_UI = ["terplan", "terausw"]; // BauTer: Planung, Auswertung (nur mit „bearbeiten“)
 // Modul öffnet mit dem ersten Reiter (Planung)
 // „Bauvorhaben“ (bv) ist der gemeinsame Bereich aller Module: Liste, Karte, Archiv – jeder darf ihn nutzen
 const START_VIEW = { bv: "bvlist", doc: "projects", mon: "monplan", kon: "konplan", ter: "terplan" };
@@ -698,6 +699,7 @@ function renderInner() {
   }
   // Ansicht passt nicht zum Modul (z. B. nach dem Wechsel) -> Startansicht des Moduls
   if (S.state.view !== "settings" && !VIEWS_OF[S.state.sparte].includes(S.state.view)) S.state.view = START_VIEW[S.state.sparte];
+  if (S.state.view === "terausw" && !terCanEdit()) S.state.view = "terplan"; // Auswertung nur mit „BauTer bearbeiten“
   updateHeader();
   const st = S.state;
 
@@ -719,7 +721,7 @@ function renderInner() {
     else if (st.view === "kon") renderKonStart(app);
     else renderKonPlan(app);
   }
-  else if (st.sparte === "ter") renderTerPlan(app);
+  else if (st.sparte === "ter") { if (st.view === "terausw") renderTerAusw(app); else renderTerPlan(app); }
   else {
     const { p, d } = ctx();
     if (p) { renderProjectDetail(app, p, d); if (st.bvPop && !p.own) renderBvDetail(app, p); } // „BV-Daten“: Fenster über den Dokus
@@ -745,6 +747,7 @@ function updateHeader() {
     tabKon: "kon",
     tabKonPersonal: "konpersonal",
     tabTerPlan: "terplan",
+    tabTerAusw: "terausw",
   };
   const inSettings = st.view === "settings"; // spartenübergreifend: Stahlwork-Logo, keine Reiter
   document.body.classList.toggle("sparte-bv", st.sparte === "bv" && !inSettings);
@@ -752,6 +755,7 @@ function updateHeader() {
   document.body.classList.toggle("sparte-mon", st.sparte === "mon");
   document.body.classList.toggle("sparte-kon", st.sparte === "kon");
   document.body.classList.toggle("sparte-ter", st.sparte === "ter");
+  document.body.classList.toggle("ter-edit", st.sparte === "ter" && terCanEdit());
   document.body.classList.toggle("view-settings", inSettings); // Einstellungen gehören zu keiner Sparte
   // oben rechts: Logo der aktuellen Sparte, in den Einstellungen das Stahlwork-Logo
   const sp = SPARTEN.find((x) => x.id === st.sparte) || SPARTEN[0];
@@ -3194,14 +3198,14 @@ function renderRightsCard(app) {
       ${RIGHT_MODS.map(([k]) => cell(rw, k)).join("")}${rw.admin ? `<td class="r-on">${ICO_OK}</td>` : `<td class="r-off">–</td>`}</tr>`;
   };
   const card = el(`<div class="card rights-card"><div class="r-head"><h3 class="section-title">Benutzer und Rechte</h3><button type="button" class="secondary small" id="rNew">+ Benutzer</button></div>
-    <p class="muted">${ab ? `Gemeinsame Ablage von ${h(ab.owner || "")}.` : "Die Daten liegen im eigenen OneDrive (Ordner Stahlwork). Hier wird festgelegt, wer sie mit Stahlwork nutzen darf."} Wer hier nicht steht, hat keinen Zugriff.</p>
+    <p class="muted">${ab ? `Gemeinsame Ablage von ${h(ab.owner || "")}.` : "Die Daten liegen in der eigenen Ablage. Hier wird festgelegt, wer sie mit Stahlwork nutzen darf."} Wer hier nicht steht, hat keinen Zugriff.</p>
     ${tam ? `<div class="r-tamper"><p class="error-text small-note">Die Rechte-Datei wurde außerhalb der App geändert${tam.by ? ` (von ${h(tam.by)})` : ""}${tam.at ? `, ${h(formatDateTimeDE(new Date(tam.at)))}` : ""}. Diese Änderung gilt nicht – es gilt weiter die letzte Fassung des Besitzers bzw. eines Admins${tam.restored ? "; sie wurde wiederhergestellt" : ""}.</p><button type="button" class="secondary small" id="rTamOk">OK</button></div>` : ""}
     <div class="r-scroll"><table class="r-table"><thead><tr><th>Benutzer</th>${RIGHT_MODS.map(([, l]) => `<th>${l}</th>`).join("")}<th>Admin</th></tr></thead>
       <tbody>${row(me, true)}${users.map(([mail]) => row(mail, false)).join("")}</tbody></table></div>
     <p class="muted small-note r-legend">Zeile antippen zum Bearbeiten · BauTer: <span class="r-ico">${ICO_EYE}</span> lesen, <span class="r-ico">${ICO_PEN}</span> bearbeiten</p>
     <div class="r-invite"><p class="muted">Einladen: Person mit „+ Benutzer“ eintragen, dann diesen Link schicken. Sie öffnet ihn einmal und meldet sich an.</p>
       <button type="button" class="secondary" id="rLink">Einladungslink kopieren</button></div>
-    <p class="muted small-note">Admins dürfen Benutzer und Rechte verwalten; ihre Module bekommen sie wie alle anderen über die Häkchen. Die Rechte-Datei können nur der Besitzer der Ablage und Admins ändern – Änderungen von anderen (z. B. direkt in OneDrive) werden nicht übernommen.</p>
+    <p class="muted small-note">Admins dürfen Benutzer und Rechte verwalten; ihre Module bekommen sie wie alle anderen über die Häkchen. Die Rechte-Datei können nur der Besitzer der Ablage und Admins ändern – Änderungen von anderen (z. B. außerhalb der App) werden nicht übernommen.</p>
     ${!ab ? `<details class="r-join"><summary>Einladung von einem Kollegen erhalten?</summary>
         <p class="muted">Einladungslink hier einfügen – z. B. in der App auf dem Home-Bildschirm, wenn sich der Link dort nicht öffnen lässt.</p>
         <div class="row"><input type="url" id="rJoin" placeholder="https://…?ablage=…" autocomplete="off"><button type="button" class="primary small" id="rJoinBtn">Beitreten</button></div></details>` : ""}
@@ -3221,7 +3225,7 @@ function renderRightsCard(app) {
   const save = (...ops) => { st.rightsOps = [...(st.rightsDirty ? st.rightsOps || [] : []), ...ops]; st.rightsDirty = true; saveSoon(); sync.schedule(500); render(); };
   const remove = async (mail) => {
     if (!confirm(`${mail} entfernen?\n\nDie Person hat danach keinen Zugriff mehr auf Stahlwork-Daten.`)) return false;
-    try { await sync.unshare(mail); } catch (e) { toast("OneDrive-Freigabe konnte nicht entfernt werden: " + (e.message || e) + (ab ? " – bitte den Besitzer der Ablage bitten, sie im OneDrive zu entfernen." : " – bitte im OneDrive prüfen."), "warn", 9000); }
+    try { await sync.unshare(mail); } catch (e) { toast("Freigabe konnte nicht entfernt werden: " + (e.message || e) + (ab ? " – bitte den Besitzer der Ablage bitten, sie zu entfernen." : " – bitte die Freigabe prüfen."), "warn", 9000); }
     save({ mail, del: true });
   };
   // Fenster zum Anlegen (mail = null) und Bearbeiten – eigene Zeile: nur die Module
@@ -3257,7 +3261,7 @@ function renderRightsCard(app) {
         if (adm && !confirm(`${m} zum Admin machen?\n\nAdmins dürfen Benutzer und Rechte verwalten (auch weitere Admins ernennen).`)) return false;
         // Ordner Stahlwork für die Person freigeben (Bearbeiten) – als Admin in der gemeinsamen Ablage nur, wenn OneDrive es erlaubt
         sync.share(m).then(() => toast(`${m}: Ordner Stahlwork freigegeben. Jetzt den Einladungslink schicken.`, "info", 6000))
-          .catch((e) => toast("Freigabe im OneDrive nicht möglich: " + (e.message || e) + (ab ? " – bitte den Besitzer der Ablage bitten, den Ordner Stahlwork für die Person freizugeben (Bearbeiten)." : " – bitte den Ordner Stahlwork selbst für die Person freigeben (Bearbeiten)."), "warn", 10000));
+          .catch((e) => toast("Freigabe nicht möglich: " + (e.message || e) + (ab ? " – bitte den Besitzer der Ablage bitten, den Ordner Stahlwork für die Person freizugeben (Bearbeiten)." : " – bitte den Ordner Stahlwork selbst für die Person freigeben (Bearbeiten)."), "warn", 10000));
         save({ mail: m, user: { ...mods, own: true }, ...(adm ? { admin: true } : {}) });
         return;
       }
@@ -3291,7 +3295,7 @@ function renderSettings(app) {
   if (!od.isConfigured()) {
     odHtml = `
       <p><strong>Noch nicht eingerichtet.</strong> Stahlwork speichert derzeit nur auf diesem Gerät.</p>
-      <p class="muted">Für OneDrive muss die App bei Microsoft registriert und die Anwendungs-ID in <code>js/config.js</code> eingetragen werden (siehe README).</p>`;
+      <p class="muted">Für die Anmeldung muss die App bei Microsoft registriert und die Anwendungs-ID in <code>js/config.js</code> eingetragen werden (siehe README).</p>`;
   } else if (!od.isSignedIn()) {
     odHtml = `
       <p>Nicht angemeldet.${s.message ? ` <span class="muted">(${h(s.message)})</span>` : ""}</p>
@@ -3303,7 +3307,7 @@ function renderSettings(app) {
       <p>Angemeldet als <strong>${h(acc.name || acc.username)}</strong><br><span class="muted">${h(acc.username || "")}</span></p>
       ${s.kind === "signedout" ? `<div class="auth-expired"><p><strong>Anmeldung abgelaufen.</strong> Es wird gerade nicht synchronisiert – Änderungen bleiben auf dem Gerät und werden nach dem Anmelden hochgeladen.</p>
         <button class="primary" id="relogin" type="button">Neu anmelden</button></div>` : ""}
-      <p class="muted">Ablage: ${od.getAblage() ? `gemeinsame Ablage von ${h(od.getAblage().owner || "Kollege")} › ${h(CONFIG.appFolder)}` : `eigenes OneDrive › ${h(CONFIG.appFolder)}`}<br>
+      <p class="muted">Ablage: ${od.getAblage() ? `gemeinsame Ablage von ${h(od.getAblage().owner || "Kollege")} › ${h(CONFIG.appFolder)}` : `eigene Ablage › ${h(CONFIG.appFolder)}`}<br>
         Zuletzt synchronisiert: ${s.lastSync ? formatDateTimeDE(s.lastSync) : "–"}<br>
         Ausstehend: ${s.pending}${s.kind === "error" ? `<br><span class="error-text">Fehler: ${h(s.message)}</span>` : ""}</p>
       <div class="row wrap">
@@ -3315,7 +3319,7 @@ function renderSettings(app) {
   }
 
   app.appendChild(el(`<div class="page-head"><h1>Einstellungen</h1></div>`));
-  app.appendChild(el(`<div class="card"><h3 class="section-title">Konto &amp; OneDrive</h3>${odHtml}</div>`));
+  app.appendChild(el(`<div class="card"><h3 class="section-title">Konto &amp; Ablage</h3>${odHtml}</div>`));
   if (od.isConfigured() && od.isSignedIn()) renderRightsCard(app);
   // E-Mail-Signatur für Mails aus der App (z. B. Bühnen abmelden) – je Konto, auf allen Geräten
   // Das Feld zeigt immer die Signatur, die verwendet wird: automatisch (aus dem Microsoft-Profil) oder die selbst geänderte.
@@ -3372,8 +3376,8 @@ function renderSettings(app) {
   if (wipeBtn) wipeBtn.onclick = async () => {
     const pending = sync.status.pending;
     const warn = pending
-      ? `\n\nACHTUNG: ${pending} Änderung(en) sind noch NICHT in OneDrive und gehen dabei verloren!`
-      : "\n\nIn OneDrive bleibt alles erhalten.";
+      ? `\n\nACHTUNG: ${pending} Änderung(en) sind noch NICHT hochgeladen und gehen dabei verloren!`
+      : "\n\nIn der Ablage bleibt alles erhalten.";
     if (!confirm(`Alle App-Daten von diesem Gerät löschen und abmelden?${warn}`)) return;
     await resetLocal();
     try { const dbs = await caches.keys(); await Promise.all(dbs.filter((k) => k.startsWith("baudoc-") || k.startsWith("stahlwork-")).map((k) => caches.delete(k))); } catch {}
@@ -3428,7 +3432,7 @@ async function checkAccount() {
   if (st.accountId && st.accountId !== id && allProjects().length) {
     const ok = confirm(
       `Angemeldet als ${acc.username}.\n\nAuf diesem Gerät liegen noch Daten eines anderen Kontos. ` +
-      `Sollen diese lokalen Daten entfernt werden? (In OneDrive bleibt alles erhalten.)\n\n` +
+      `Sollen diese lokalen Daten entfernt werden? (In der Ablage bleibt alles erhalten.)\n\n` +
       `Abbrechen = Daten behalten`
     );
     if (ok) await resetLocal();
@@ -3523,7 +3527,7 @@ async function storageRescue(err) {
   app.innerHTML = `<div class="card boot-fail"><h3>Gerätespeicher antwortet nicht</h3>
     <p>Safari öffnet gerade den Speicher dieser App nicht (${h(msg)}). Das liegt an Safari, nicht an den Daten.</p>
     <p class="muted">Am besten: App ganz schließen (vom unteren Rand hochwischen und Stahlwork wegschieben) und neu öffnen – oder das iPhone neu starten.</p>
-    <p class="muted">Oder sofort weiterarbeiten: „Ohne Gerätespeicher starten“ lädt die Daten nach dem Anmelden aus OneDrive. Es wird <strong>nichts gelöscht</strong> – der bisherige Stand bleibt auf dem Gerät erhalten.</p>
+    <p class="muted">Oder sofort weiterarbeiten: „Ohne Gerätespeicher starten“ lädt die Daten nach dem Anmelden aus der Ablage. Es wird <strong>nichts gelöscht</strong> – der bisherige Stand bleibt auf dem Gerät erhalten.</p>
     <div class="row wrap"><button class="primary" type="button" id="freshStart">Ohne Gerätespeicher starten</button>
     <button class="secondary" type="button" id="retryDb">Nochmal versuchen</button></div>
     <details class="muted" style="margin-top:12px"><summary>Weitere Möglichkeit</summary>
@@ -3579,7 +3583,7 @@ async function offerNewDb(msg) {
   if (probe.ok) {
     app.innerHTML = `<div class="card boot-fail"><h3>Gerätespeicher öffnet nicht</h3>
       <p>Safari öffnet den bisherigen Speicher dieser Seite nicht mehr (${h(msg)}). Ein neuer Speicher funktioniert.</p>
-      <p class="muted">Mit dem neuen Speicher startet Stahlwork leer und lädt die Bauvorhaben nach dem Anmelden aus OneDrive.
+      <p class="muted">Mit dem neuen Speicher startet Stahlwork leer und lädt die Bauvorhaben nach dem Anmelden aus der Ablage.
       Der alte Speicher wird <strong>nicht gelöscht</strong> – Änderungen, die dort noch nicht hochgeladen sind, bleiben erhalten.</p>
       <div class="row wrap"><button class="primary" type="button" id="useNewDb">Mit neuem Speicher starten</button>
       <button class="secondary" type="button" id="retryDb">Nochmal versuchen</button></div></div>`;
@@ -3588,7 +3592,7 @@ async function offerNewDb(msg) {
     app.innerHTML = `<div class="card boot-fail"><h3>Gerätespeicher nicht verfügbar</h3>
       <p>Safari erlaubt dieser Seite gerade gar keinen Gerätespeicher (${h(msg)}; Test: ${h(probe.why || "")}).</p>
       <p class="muted">Abhilfe: iPhone neu starten. Hilft das nicht: Einstellungen › Apps › Safari › Erweitert › Website-Daten › „github.io“ löschen
-      (danach lädt Stahlwork alles aus OneDrive; nur noch nicht Hochgeladenes geht verloren).</p>
+      (danach lädt Stahlwork alles aus der Ablage; nur noch nicht Hochgeladenes geht verloren).</p>
       <button class="secondary" type="button" id="retryDb">Nochmal versuchen</button></div>`;
   }
   $("#retryDb").onclick = () => location.replace(location.pathname + location.search);
@@ -3681,6 +3685,7 @@ function versionMismatch() {
     try { await db.outboxPut({ id: "konpdf:" + name, kon: true, name, blob }); } catch { return false; }
     await sync.updateOutboxCount(); sync.schedule(800); return true;
   }, schedule: () => sync.schedule(2000), account: () => od.getAccount(), createBV: quickCreateBV, openMail, findBV: (n) => { const p = findByNumber(n); return p ? { p, archived: S.state.archivedProjects.includes(p) } : null; }, placeSuggest: (input, list, cb) => attachPlaceSuggest(input, list, cb), projects: () => S.state.projects.slice().sort((a, b) => a.number.localeCompare(b.number)) });
+  initAuswUI({ el, $, $$, go, render, schedule: () => sync.schedule(2000) });
   initTerUI({ el, $, $$, go, render, busy: setBusy, openPdf: openPdfPreview, storeTerPdf: async (blob, name) => {
     // Terminplan in OneDrive ablegen (BauTer/Terminplan); nur wer BauTer bearbeiten darf
     if (!od.isConfigured() || !od.getAccount() || !terCanEdit()) return false;

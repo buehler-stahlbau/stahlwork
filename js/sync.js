@@ -38,6 +38,7 @@ import { syncMon } from "./baumon.js";
 import { syncKon } from "./baukon.js";
 import { plFavorites } from "./pl.js";
 import { syncTer, canEdit as terCanEdit } from "./bauter.js";
+import { syncAusw } from "./bauter-ausw.js";
 
 const ARCHIVE_FILE = "Stahlwork-Daten.json"; // im archivierten BV-Ordner: alle Daten des BV
 const CODE_INDEX = "pruefcodes.json";        // _daten: Prüfcodes archivierter/ausgelagerter BV
@@ -417,7 +418,7 @@ async function syncAll(full) {
   // BauMon (eigene Datei)
   if (rights.mon) { try { await syncMon({ full, names }); await syncMonPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauMon", e); if (!firstError) firstError = e; } }
   // BauTer (eigene Datei) – auch für BauMon (Hinweis „Demnächst laut Terminplanung“, nur lesen)
-  if (rights.ter || rights.mon) { try { await syncTer({ full, names }); await syncTerPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauTer", e); if (!firstError) firstError = e; } }
+  if (rights.ter || rights.mon) { try { await syncTer({ full, names }); if (terCanEdit()) await syncAusw({ full }); await syncTerPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauTer", e); if (!firstError) firstError = e; } }
   // BauKon (eigene Datei)
   if (rights.kon) { try { await syncKon({ full, names }); await syncKonPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauKon", e); if (!firstError) firstError = e; } }
   outboxCount = (await outboxSafe()).length;

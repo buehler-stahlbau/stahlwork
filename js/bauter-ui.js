@@ -32,7 +32,7 @@ const ICO_LOCK = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect 
 const ICO_OPEN = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>`;
 
 // Angaben zum BV aus den Bauvorhaben (Bauherr, Ort, PL); ohne BV: Bezeichnung aus dem Plan
-function bvInfo(bv) {
+export function bvInfo(bv) {
   const plan = K.planOf(bv);
   const hit = bv && U.findBV ? U.findBV(bv) : null;
   const p = hit ? hit.p : null;

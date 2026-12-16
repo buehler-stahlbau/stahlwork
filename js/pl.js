@@ -26,6 +26,14 @@ export function lastFirst(name) {
 }
 // angezeigter PL eines BV: Nutzer der App als „Nachname, Vorname“, freie Namen wie eingetragen
 export function plName(p) { return p && p.pl ? (p.plMail ? lastFirst(p.pl) : p.pl) : ""; }
+// kurz für den Terminplan (PDF): „Nachname V.“ – freie Namen ohne Komma bleiben, wie sie eingetragen sind
+export function plShort(p) {
+  const n = plName(p);
+  const i = n.indexOf(",");
+  if (i < 0) return n;
+  const first = n.slice(i + 1).trim();
+  return n.slice(0, i).trim() + (first ? " " + first.charAt(0).toUpperCase() + "." : "");
+}
 function me() { return String((od.getAccount && od.getAccount() || {}).username || "").toLowerCase(); }
 
 // Namen der Nutzer aus der Geräteliste (je Gerät meldet die App Anmeldename + Name) – einmal am Tag nachladen

@@ -10,7 +10,7 @@ import { pdfSafe, ensureLogo, logoRatio } from "./pdf.js";
 import { formatDateTimeDE } from "./util.js";
 import { creatorName } from "./store.js";
 import { getAccount } from "./onedrive.js";
-import { plName } from "./pl.js";
+import { plShort } from "./pl.js";
 
 const RED = [202, 50, 45], DARK = [40, 40, 38], GRAY = [71, 70, 66], MUTED = [110, 109, 104], LINE = [222, 222, 219], WEEK = [143, 141, 135];
 // gleiche Farben wie in der App (index.html, .tp)
@@ -68,7 +68,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
     const i = info(bv), plan = i.plan || {};
     const fs = K.sectionsOf(bv);
     return { bv, exc: (plan.exc || []).slice().sort(), dv: plan.dv || "", kz: plan.kz || "", auftrag: [i.client, i.place].filter(Boolean).join(", ") || i.label || "",
-      pl: plName(i.p), t: fs.reduce((a, f) => a + (f.t || 0), 0), parts: fs.map((f) => f.t || 0), leer: K.waitsForDates(bv) || (!fs.length && !K.montagenOf(bv).length), neu: !!fs.length || !!K.montagenOf(bv).length };
+      pl: plShort(i.p), t: fs.reduce((a, f) => a + (f.t || 0), 0), parts: fs.map((f) => f.t || 0), leer: K.waitsForDates(bv) || (!fs.length && !K.montagenOf(bv).length), neu: !!fs.length || !!K.montagenOf(bv).length };
   });
   font("bold", FS);
   const colW = (vals, min, max, bold = false) => { font(bold ? "bold" : "normal", FS); return Math.min(max, Math.max(min, ...vals.map((v) => tw(v)))) + 14; };

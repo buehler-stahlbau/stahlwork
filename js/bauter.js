@@ -76,7 +76,7 @@ ARCH = makeArchive({
   clean: (kind, r) => cleanRecord(kind, r), state: () => ter(), canEdit: () => canEdit(), folder: () => dataDir(),
 });
 export const archive = ARCH;
-async function dataDir() {
+export async function dataDir() {
   const appDir = await od.getAppFolder();
   const dir = await od.ensureFolder(appDir.id, CONFIG.terFolder || "BauTer");
   return od.ensureFolder(dir.id, CONFIG.dataFolder);

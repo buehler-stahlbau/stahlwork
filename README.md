@@ -101,6 +101,12 @@ BauTer/
   und Monat, Feiertage BW, Ferien, Betriebsurlaub. PDF DIN A0 quer (4 bis 32 Wochen; Spalten EXC+DV, PL und leere Spalte „Farbe“ wählbar).
   Ein Plan gilt als aktiv, solange er keine Termine hat oder der letzte Termin nicht älter als 12 Monate ist
   (sonst Archiv, wie BauKon). Dasselbe BV von zwei Geräten gleichzeitig eingeplant: der zuletzt gespeicherte Plan gilt.
+  Reiter „Auswertung“ (seit 3.39, nur mit „BauTer bearbeiten“): Säulen = Soll-Stunden je Woche (Standard 2.100 h;
+  automatisch −20 % je Feiertag/Betriebsurlaubstag, −10 % Brückentag, −3 % je Ferientag BW; je Woche von Hand
+  überschreibbar), Linie = Ist laut Planung, darauf die Simulation: Anfragen (schraffiert, Tonnage × Faktor über einen
+  Zeitraum) und Verschiebungen einzelner oder aller Abschnitte eines BV um ± Wochen (türkis) – jeweils anhakbar,
+  die Planung selbst bleibt unverändert. Umschalter Stunden/Tonnage (Soll in t = Soll-h ÷ 7,0).
+  Eigene Datei `BauTer/_daten/auswertung.json` (ältere Versionen kennen sie nicht und überschreiben sie daher nicht).
   Angezeigt werden alle BV mit Terminen ab dem ersten angezeigten Tag (auch spätere – Zeile dann leer); links die Gesamttonnage.
   Je BV immer eine Zeile: weitere Abschnitte/Montagen über „+ Abschnitt“ bzw. „+ Montage“ im Fenster oder den Streifen.
   Liegen alle Termine in der Vergangenheit, holt „+ BV einplanen“ das BV wieder in die Planung (`wieder` im Plan).
