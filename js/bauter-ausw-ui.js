@@ -116,7 +116,10 @@ export function renderTerAusw(app) {
 
   // Tabelle je Woche
   const u = unit === "t" ? "t" : "h";
-  const tab = U.el(`<div class="card aw-tab"><div class="aw-lh"><h3>Je Woche</h3><label class="aw-std">Soll Standard <input type="text" inputmode="numeric" class="aw-in" id="awStd" value="${nf(A.sollStd())}" /> h</label></div>
+  const nHand = ser.filter((w) => w.soll.hand).length;
+  const open = weekOpen();
+  const tab = U.el(`<div class="card aw-tab${open ? " open" : ""}"><button type="button" class="aw-fold" aria-expanded="${open}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><h3>Je Woche</h3><span class="muted">Soll, Ist und Differenz${nHand ? ` · ${nHand} von Hand` : ""}</span></button>
+    <div class="aw-body"><div class="aw-lh"><label class="aw-std">Soll Standard <input type="text" inputmode="numeric" class="aw-in" id="awStd" value="${nf(A.sollStd())}" /> h</label></div>
     <div class="aw-tw"><table><thead><tr><th>Woche</th><th>Soll (${u})</th><th class="aw-why">Grund</th><th>Ist</th><th class="aw-x">Anfragen</th><th class="aw-x">Verschieb.</th><th>Diff.</th></tr></thead><tbody>
     ${ser.map((w) => {
       const s = sollVal(w.soll), tot = val(w.ist) + val(w.anf) + val(w.ver), d = tot - s;
@@ -124,7 +127,8 @@ export function renderTerAusw(app) {
       return `<tr><td><b>KW ${isoWeek(w.mo)}</b> <span class="muted">${shortDate(w.mo)}</span></td><td class="aw-sc">${sc}</td><td class="aw-why muted">${h(w.soll.hand ? `automatisch: ${nf(unit === "t" ? w.soll.autoT : w.soll.auto)}` : w.soll.why)}</td>
         <td>${nf(val(w.ist))}</td><td class="aw-x anf">${sg(val(w.anf))}</td><td class="aw-x ver">${sg(val(w.ver))}</td><td class="${d > 0 ? "aw-over" : "aw-ok"}">${d > 0 ? "+" : ""}${nf(d)}</td></tr>`;
     }).join("")}</tbody></table></div>
-    <p class="muted aw-note">Soll überschreiben: Wert eintragen · „Hand ↺“ setzt auf den automatischen Wert zurück (Feiertag/Betriebsurlaub −20 % je Tag, Brückentag −10 %, Ferientag −3 %).</p></div>`);
+    <p class="muted aw-note">Soll überschreiben: Wert eintragen · „Hand ↺“ setzt auf den automatischen Wert zurück (Feiertag/Betriebsurlaub −20 % je Tag, Brückentag −10 %, Ferientag −3 %).</p></div></div>`);
+  tab.querySelector(".aw-fold").onclick = () => { const o = !tab.classList.contains("open"); tab.classList.toggle("open", o); tab.querySelector(".aw-fold").setAttribute("aria-expanded", o); weekOpen(o); };
   const parse = (s) => { const x = Number(String(s).replace(/\./g, "").replace(",", ".")); return Number.isFinite(x) && x >= 0 ? Math.round(x) : null; };
   tab.querySelector("#awStd").onchange = (e) => { const x = parse(e.target.value); if (x != null && x > 0) { A.setSollStd(x); changed(); } else e.target.value = nf(A.sollStd()); };
   U.$$("input[data-mo]", tab).forEach((inp) => {
@@ -137,6 +141,12 @@ export function renderTerAusw(app) {
   });
   U.$$(".aw-reset", tab).forEach((b) => { b.onclick = () => { A.setSoll(b.dataset.mo, null); changed(); }; });
   app.appendChild(tab);
+}
+
+// „Je Woche“ auf-/zugeklappt: je Gerät gemerkt, Standard zu
+function weekOpen(v) {
+  try { if (v === undefined) return localStorage.getItem("terAuswWeeks") === "1"; localStorage.setItem("terAuswWeeks", v ? "1" : "0"); } catch { /* ohne Speicher: zu */ }
+  return false;
 }
 
 /* ---------- Fenster „Anfrage“ ---------- */

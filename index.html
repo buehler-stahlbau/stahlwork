@@ -345,6 +345,9 @@
     .aw-add { margin-top: 8px; } .aw-sum { margin-top: 8px; padding: 7px 10px; border-radius: 8px; background: rgba(214,162,28,.14); color: #6b4f00; font-size: .84rem; }
     .aw-tab .aw-std { font-size: .85rem; color: var(--brand-gray-700); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
     .aw-tab input.aw-in { width: 74px; flex: 0 0 auto; text-align: right; min-height: 30px; padding: 2px 7px; font-variant-numeric: tabular-nums; } .aw-in.hand { border-color: var(--brand-primary); background: var(--brand-primary-soft); }
+    .aw-fold { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 2px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; flex-wrap: wrap; } .aw-fold h3 { margin: 0; } .aw-fold .muted { font-size: .82rem; }
+    .aw-fold .ico { width: 18px; height: 18px; align-self: center; transition: transform .15s; } .aw-tab.open .aw-fold .ico { transform: rotate(90deg); }
+    .aw-tab .aw-body { display: none; margin-top: 8px; } .aw-tab.open .aw-body { display: block; }
     .aw-tw { overflow-x: auto; } .aw-tab table { border-collapse: collapse; width: 100%; font-size: .84rem; }
     .aw-tab th { text-align: left; font-size: .74rem; color: var(--brand-gray-500); font-weight: 600; padding: 4px 6px; white-space: nowrap; }
     .aw-tab td { padding: 3px 6px; border-top: 1px solid var(--brand-gray-100); font-variant-numeric: tabular-nums; white-space: nowrap; }
