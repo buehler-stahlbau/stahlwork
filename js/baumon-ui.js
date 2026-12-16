@@ -703,10 +703,9 @@ function openPlanPdf() {
   const body = U.el(`<div class="mon-form">
     <div class="grid2"><div><label class="field-label">von KW</label><select class="f-from">${opts(cur)}</select></div>
     <div><label class="field-label">bis KW</label><select class="f-to">${opts(M.addDays(cur, 14))}</select></div></div>
-    <p class="muted pdf-range-info"></p>
-    <label class="opt-row"><input type="checkbox" class="f-pdf-abw"> <span>+ Abwesenheit</span></label>
-    <label class="opt-row"><input type="checkbox" class="f-pdf-list"> <span>+ Detailansicht Einsätze</span></label>
-    <p class="muted small-note">Ohne Abwesenheit steht unten je Tag die Zahl der Abwesenden.</p></div>`);
+    <label class="switch-row ter-farbe"><input type="checkbox" class="f-pdf-abw" /><span class="switch"></span><span class="t"><b>Abwesenheit</b><small>ausgeschaltet: unten je Tag nur die Zahl der Abwesenden</small></span></label>
+    <label class="switch-row ter-farbe"><input type="checkbox" class="f-pdf-list" /><span class="switch"></span><span class="t"><b>Detailansicht Einsätze</b><small>Liste aller Einsätze mit Monteuren und Bühnen</small></span></label>
+    <p class="muted pdf-range-info"></p></div>`);
   const from = body.querySelector(".f-from"), to = body.querySelector(".f-to"), info = body.querySelector(".pdf-range-info");
   const upd = () => {
     const maxTo = M.addDays(from.value, 28);
@@ -714,7 +713,7 @@ function openPlanPdf() {
     if (to.value < from.value) to.value = from.value;
     if (to.value > maxTo) to.value = maxTo;
     const n = Math.round((M.parseDay(to.value) - M.parseDay(from.value)) / (7 * 86400000)) + 1;
-    info.textContent = n > 5 ? `${n} Wochen – bitte höchstens 5 Wochen wählen.` : `${n} Woche${n > 1 ? "n" : ""} · A3 quer.`;
+    info.textContent = n > 5 ? `${n} Wochen – bitte höchstens 5 Wochen wählen.` : `${n} Woche${n > 1 ? "n" : ""} · DIN A3 quer (1 bis 5 Wochen möglich).`;
     info.classList.toggle("error-text", n > 5);
     return n;
   };

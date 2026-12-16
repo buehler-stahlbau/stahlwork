@@ -1001,7 +1001,7 @@ function openKonPdf() {
     if (to.value < minTo) to.value = minTo;
     if (to.value > maxTo) to.value = maxTo;
     const n = Math.round((parseDay(to.value) - parseDay(from.value)) / (7 * 86400000)) + 1;
-    info.textContent = `${n} Wochen · A3 quer (3 bis 7 Wochen möglich).`;
+    info.textContent = `${n} Wochen · DIN A3 quer (3 bis 7 Wochen möglich).`;
     return n;
   };
   from.onchange = upd; to.onchange = upd; upd();

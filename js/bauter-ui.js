@@ -82,7 +82,7 @@ export function renderTerPlan(app) {
   const last = days.length - 1;
   app.appendChild(U.el(`<div class="page-head"><h1>Terminplanung</h1>${ed ? `<div class="row ter-head-btns">
     <button class="secondary" id="terBU" type="button" title="Betriebsurlaub"><span class="pc-l">Betriebsurlaub</span><span class="ph-l">BU</span></button>
-    <button class="primary" id="terNew" type="button"><span class="pc-l">+ BV einplanen</span><span class="ph-l">+ BV</span></button></div>` : ""}</div>`));
+    <button class="primary" id="terNew" type="button"><span class="pc-l">+ BV einplanen</span><span class="ph-l">+ BV</span></button></div>` : `<span class="ro-hint">nur Leserecht</span>`}</div>`));
   const bb = U.$("#terBU"); if (bb) bb.onclick = () => openBU(null);
   const nb = U.$("#terNew"); if (nb) nb.onclick = () => openPlan(null);
 
@@ -819,8 +819,8 @@ function openTerPdf() {
     <div class="grid2"><div><label class="field-label">von KW</label><select class="f-from">${opts(cur)}</select></div>
     <div><label class="field-label">bis KW</label><select class="f-to">${opts(addDays(cur, 24 * 7))}</select></div></div>
     <label class="switch-row ter-farbe"><input type="checkbox" class="f-klasse" checked /><span class="switch"></span><span class="t"><b>Spalten „EXC“ und „DV“</b><small>Ausführungsklasse und Deklarationsverfahren</small></span></label>
-    <label class="switch-row ter-farbe"><input type="checkbox" class="f-farbe" /><span class="switch"></span><span class="t"><b>Spalte „Farbe“</b><small>leer, zum Eintragen von Hand</small></span></label>
     <label class="switch-row ter-farbe"><input type="checkbox" class="f-pl" checked /><span class="switch"></span><span class="t"><b>Spalte „PL“</b><small>Projektleiter</small></span></label>
+    <label class="switch-row ter-farbe"><input type="checkbox" class="f-farbe" /><span class="switch"></span><span class="t"><b>Spalte „Farbe“</b><small>leer, zum Eintragen von Hand</small></span></label>
     <p class="muted pdf-range-info"></p></div>`);
   const from = body.querySelector(".f-from"), to = body.querySelector(".f-to"), info = body.querySelector(".pdf-range-info");
   const upd = () => {
