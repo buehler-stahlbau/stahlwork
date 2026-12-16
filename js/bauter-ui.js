@@ -103,13 +103,16 @@ export function renderTerPlan(app) {
   sc.innerHTML = gridHtml(days, bvs, ed);
   const g = sc.querySelector(".tp");
   app.appendChild(card);
+  if (ed) app.appendChild(U.el(`<p class="muted center">${"ontouchstart" in window
+    ? "Antippen: öffnen · freier Tag im blauen / roten Streifen: neu · kurz halten + ziehen: verschieben · Rand ziehen: Länge"
+    : "Freier Tag im blauen / roten Streifen: neu (mit gedrückter Maus über mehrere Tage ziehen: Zeitraum) · Balken ziehen: verschieben · Rand ziehen: Länge ändern"}</p>`));
   const flashed = flashBv;
   flashBv = null;
 
   // Klicks
   U.$$(".bv", g).forEach((el) => { el.onclick = () => { const p = K.planOf(el.dataset.bv); openPlan(p, p ? {} : { bvNumber: el.dataset.bv, baustelle: bvInfo(el.dataset.bv).label }); }; });
-  U.$$(".b.f", g).forEach((el) => { el.onclick = () => openFert(K.get("fertigung", el.dataset.fid)); });
-  U.$$(".b.m, .b.l", g).forEach((el) => { el.onclick = () => openMont(K.get("montage", el.dataset.mid)); });
+  U.$$(".b.f", g).forEach((el) => { el.onclick = () => { if (performance.now() - barDragEnd > 300) openFert(K.get("fertigung", el.dataset.fid)); }; });
+  U.$$(".b.m, .b.l", g).forEach((el) => { el.onclick = () => { if (performance.now() - barDragEnd > 300) openMont(K.get("montage", el.dataset.mid)); }; });
   U.$$(".ghost", g).forEach((el) => {
     el.onclick = () => {
       const d = K.isWorkday(t) ? t : nextWorkday(t);
@@ -126,7 +129,7 @@ export function renderTerPlan(app) {
       if (hol || fer) toast(`${wdName(d)} ${shortDate(d)}: ${[hol, fer ? fer + " (Schulferien BW)" : ""].filter(Boolean).join(" · ")}`, "info", 2500);
     };
   });
-  if (ed) enableLanes(g, days);
+  if (ed) { enableLanes(g, days); enableBarDrag(g, days); }
 
   // Scrollposition wiederherstellen (nach einer Änderung) bzw. zum hervorgehobenen BV
   if (keep) { const k0 = keep; keep = null; requestAnimationFrame(() => { sc.scrollLeft = k0.x; window.scrollTo(0, k0.y); }); }
@@ -286,6 +289,131 @@ function enableLanes(g, days) {
     const i = colAt(ev.clientX, rects());
     open(lane.dataset.k, lane.dataset.bv, i, i);
   });
+}
+
+/* ---------- Balken ziehen (wie BauMon): Mitte = verschieben, Rand = Länge ändern ----------
+   Maus: sofort ziehen (ab 4 px). Finger: kurz halten (0,35 s), dann ziehen – normales Wischen scrollt. */
+let barDragEnd = 0;
+function enableBarDrag(g, days) {
+  const rects = () => [...g.querySelectorAll(".day")].map((c) => c.getBoundingClientRect());
+  const colAt = (x, cs) => { for (let i = 0; i < cs.length; i++) if (x < cs[i].right) return i; return cs.length - 1; };
+  const ghost = U.el(`<div class="tp-drag" hidden><span></span></div>`);
+  g.appendChild(ghost);
+  let st = null;
+  const recOf = (bar) => (bar.dataset.fid ? ["fertigung", K.get("fertigung", bar.dataset.fid)] : ["montage", K.get("montage", bar.dataset.mid)]);
+  // Rand: nur am ersten / letzten sichtbaren Stück des Eintrags und nur, wenn Beginn / Ende im Zeitraum liegt
+  const modeAt = (bar, kind, rec, x, grip) => {
+    const sel = kind === "fertigung" ? `.b.f[data-fid="${CSS.escape(rec.id)}"]` : `.b[data-mid="${CSS.escape(rec.id)}"]`;
+    const ps = [...g.querySelectorAll(sel)].map((el) => el.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+    const r = bar.getBoundingClientRect();
+    if (ps.length && Math.abs(r.left - ps[0].left) < 1 && x - r.left <= grip && rec.von >= days[0]) return "start";
+    if (ps.length && Math.abs(r.right - ps[ps.length - 1].right) < 1 && r.right - x <= grip && rec.bis <= days[days.length - 1]) return "end";
+    return "move";
+  };
+  const start = (bar, x, y, touch, pid) => {
+    const [kind, rec] = recOf(bar);
+    if (!rec) return;
+    const cs = rects();
+    st = { bar, kind, rec, cs, mode: modeAt(bar, kind, rec, x, touch ? 14 : 7), x0: x, y0: y, i0: colAt(x, cs), von: rec.von, bis: rec.bis, di: 0, active: false, touch, pid, timer: null };
+    if (touch) st.timer = setTimeout(() => { if (st) activate(); }, 350);
+  };
+  const activate = () => {
+    st.active = true;
+    st.bar.classList.add("dragging");
+    if (st.touch && navigator.vibrate) try { navigator.vibrate(15); } catch {}
+    if (!st.touch) try { g.setPointerCapture(st.pid); } catch {}
+    update(st.x0);
+  };
+  const update = (x) => {
+    const di = colAt(x, st.cs) - st.i0, r = st.rec;
+    let von = r.von, bis = r.bis;
+    if (st.mode === "move") { von = addDays(r.von, di); bis = addDays(r.bis, di); }
+    else if (st.mode === "start") { von = addDays(r.von, di); if (von > bis) von = bis; }
+    else { bis = addDays(r.bis, di); if (bis < von) bis = von; }
+    Object.assign(st, { von, bis, di });
+    const gr = g.getBoundingClientRect(), br = st.bar.getBoundingClientRect(), cs = st.cs, n = days.length;
+    const ia = von < days[0] ? 0 : von > days[n - 1] ? n - 1 : days.indexOf(von);
+    const ib = bis < days[0] ? 0 : bis > days[n - 1] ? n - 1 : days.indexOf(bis);
+    Object.assign(ghost.style, { left: `${cs[ia].left - gr.left + 1}px`, width: `${Math.max(6, cs[ib].right - cs[ia].left - 2)}px`, top: `${br.top - gr.top}px`, height: `${br.height}px` });
+    ghost.className = "tp-drag " + (st.kind === "fertigung" ? "f" : "m");
+    ghost.querySelector("span").textContent = `${wdName(von)} ${shortDate(von)} – ${wdName(bis)} ${shortDate(bis)}`;
+    ghost.hidden = false;
+  };
+  const finish = (commit) => {
+    if (!st) return;
+    clearTimeout(st.timer);
+    const s0 = st;
+    st = null;
+    ghost.hidden = true;
+    s0.bar.classList.remove("dragging");
+    if (!s0.active) return;
+    barDragEnd = performance.now();
+    const r = s0.rec;
+    if (!commit || (s0.von === r.von && s0.bis === r.bis)) return;
+    if (s0.kind === "fertigung") {
+      const next = { ...r, von: s0.von, bis: s0.bis, lock: { ...(r.lock || {}) } };
+      if (s0.mode === "move" && s0.di) { // festgehaltene Wochen wandern mit
+        const lk = {};
+        for (const [mo, v] of Object.entries(next.lock)) lk[mondayOf(addDays(mo, s0.di))] = v;
+        next.lock = lk;
+      }
+      if (!K.weeksOf({ ...next, lock: {} }).some((w) => w.at)) { toast("Im Zeitraum liegt kein Arbeitstag.", "warn"); return; }
+      next.lock = K.cleanLocks(next);
+      const sum = K.weeksSum(K.weeksOf(next));
+      if (Object.keys(next.lock).length && (sum.t !== (next.t || 0) || sum.h !== (next.h || 0))) { next.lock = {}; toast("Festgehaltene Wochen passten nicht mehr – neu verteilt.", "info", 4000); }
+      K.put("fertigung", next);
+      toast(`Fertigung ${bvText(r.bvNumber)}: ${longDate(next.von)} – ${longDate(next.bis)}`, "info", 2500);
+    } else {
+      const ex = (r.extra || []).map((d) => (s0.mode === "move" ? addDays(d, s0.di) : d));
+      const next = { ...r, von: s0.von, bis: s0.bis, extra: ex.filter((d) => d >= s0.von && d <= s0.bis) };
+      let any = false;
+      for (let x = next.von, n = 0; x <= next.bis && n < 400; x = addDays(x, 1), n++) if (K.isMontageDay(next, x)) { any = true; break; }
+      if (!any) { toast("Im Zeitraum liegt kein Montagetag.", "warn"); return; }
+      K.put("montage", next);
+      toast(`${next.lief ? "Lieferung" : "Montage"} ${bvText(r.bvNumber)}: ${longDate(next.von)} – ${longDate(next.bis)}`, "info", 2500);
+    }
+    changed();
+  };
+  // Maus: Zeiger am Rand = Länge ändern
+  g.addEventListener("pointermove", (ev) => {
+    if (st || ev.pointerType !== "mouse") return;
+    const bar = ev.target.closest(".b");
+    if (!bar) return;
+    const [kind, rec] = recOf(bar);
+    bar.style.cursor = rec && modeAt(bar, kind, rec, ev.clientX, 7) !== "move" ? "ew-resize" : "";
+  });
+  g.addEventListener("pointerdown", (ev) => {
+    if (ev.pointerType === "touch" || ev.button !== 0) return;
+    const bar = ev.target.closest(".b");
+    if (!bar) return;
+    start(bar, ev.clientX, ev.clientY, false, ev.pointerId);
+    if (st) ev.preventDefault(); // Zeiger erst beim Ziehen festhalten – sonst kommt der Klick (Fenster öffnen) nicht am Balken an
+  });
+  g.addEventListener("pointermove", (ev) => {
+    if (!st || st.touch || ev.pointerId !== st.pid) return;
+    if (!st.active) { if (Math.hypot(ev.clientX - st.x0, ev.clientY - st.y0) < 4) return; activate(); }
+    update(ev.clientX);
+  });
+  g.addEventListener("pointerup", (ev) => { if (st && !st.touch && ev.pointerId === st.pid) finish(true); });
+  g.addEventListener("pointercancel", () => { if (st && !st.touch) finish(false); });
+  // Finger: kurz halten, dann ziehen
+  g.addEventListener("touchstart", (ev) => {
+    if (ev.touches.length !== 1) { finish(false); return; }
+    const bar = ev.target.closest(".b");
+    if (!bar) return;
+    const t = ev.touches[0];
+    start(bar, t.clientX, t.clientY, true, "touch");
+  }, { passive: true });
+  g.addEventListener("touchmove", (ev) => {
+    if (!st || !st.touch) return;
+    const t = ev.touches[0];
+    if (!st.active) { if (Math.hypot(t.clientX - st.x0, t.clientY - st.y0) > 8) { clearTimeout(st.timer); st = null; } return; } // Wischen = Scrollen
+    ev.preventDefault();
+    update(t.clientX);
+  }, { passive: false });
+  g.addEventListener("touchend", () => { if (st && st.touch) finish(true); });
+  g.addEventListener("touchcancel", () => { if (st && st.touch) finish(false); });
+  g.addEventListener("contextmenu", (ev) => { if (st) ev.preventDefault(); });
 }
 
 /* =========================================================
