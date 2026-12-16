@@ -168,11 +168,11 @@ export const sectionsFor = (v) => K.sectionsOf(v.bvNumber).filter((f) => !v.fid 
 const addWeeks = (out, f, sign) => { for (const w of K.weeksOf(f)) if (w.at) { const o = out[w.mo] || (out[w.mo] = { t: 0, h: 0 }); o.t += sign * w.t; o.h += sign * w.h; } };
 export function anfrageSection(a) { return { von: a.von, bis: a.bis, t: a.t, h: Math.round(a.t * a.fk), lock: {} }; }
 // je Woche (Montag) ab start: { mo, soll, ist, anf, ver } – jeweils { t, h }
-export function series(start, n) {
+export function series(start, n, { anf: withAnf = true, ver: withVer = true } = {}) {
   const ist = K.weekTotals([...new Set(K.list("fertigung").map((f) => f.bvNumber).filter(Boolean))]);
   const anf = {}, ver = {};
-  for (const a of list("anfragen")) if (a.on && a.von && a.bis && a.von <= a.bis) addWeeks(anf, anfrageSection(a), 1);
-  for (const v of list("verschiebung")) if (v.on && v.wo) for (const f of sectionsFor(v)) { addWeeks(ver, f, -1); addWeeks(ver, shifted(f, v.wo), 1); }
+  if (withAnf) for (const a of list("anfragen")) if (a.on && a.von && a.bis && a.von <= a.bis) addWeeks(anf, anfrageSection(a), 1);
+  if (withVer) for (const v of list("verschiebung")) if (v.on && v.wo) for (const f of sectionsFor(v)) { addWeeks(ver, f, -1); addWeeks(ver, shifted(f, v.wo), 1); }
   const z = { t: 0, h: 0 };
   return Array.from({ length: n }, (_, i) => {
     const mo = addDays(mondayOf(start), i * 7);

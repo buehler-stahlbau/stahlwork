@@ -3704,7 +3704,7 @@ function versionMismatch() {
     try { await db.outboxPut({ id: "konpdf:" + name, kon: true, name, blob }); } catch { return false; }
     await sync.updateOutboxCount(); sync.schedule(800); return true;
   }, schedule: () => sync.schedule(2000), account: () => od.getAccount(), createBV: quickCreateBV, openMail, findBV: (n) => { const p = findByNumber(n); return p ? { p, archived: S.state.archivedProjects.includes(p) } : null; }, placeSuggest: (input, list, cb) => attachPlaceSuggest(input, list, cb), projects: () => S.state.projects.slice().sort((a, b) => a.number.localeCompare(b.number)) });
-  initAuswUI({ el, $, $$, go, render, schedule: () => sync.schedule(2000) });
+  initAuswUI({ el, $, $$, go, render, busy: setBusy, openPdf: openPdfPreview, schedule: () => sync.schedule(2000) });
   initTerUI({ el, $, $$, go, render, busy: setBusy, openPdf: openPdfPreview, storeTerPdf: async (blob, name) => {
     // Terminplan in OneDrive ablegen (BauTer/Terminplan); nur wer BauTer bearbeiten darf
     if (!od.isConfigured() || !od.getAccount() || !terCanEdit()) return false;

@@ -549,9 +549,9 @@ export function openFert(f, preset = {}) {
     <p class="ter-hint ter-total"></p>
     <div class="grid2 tight"><div><label class="field-label">Von</label><input type="date" class="f-von" value="${h(d.von)}" ${ro ? "disabled" : ""} /></div>
       <div><label class="field-label">Bis</label><input type="date" class="f-bis" value="${h(d.bis)}" ${ro ? "disabled" : ""} /></div></div>
-    <div class="grid2 tight"><div><label class="field-label">Tonnage Abschnitt</label><span class="ter-unit"><input type="number" class="f-t" min="0" step="1" inputmode="numeric" value="${d.t || ""}" placeholder="0" ${ro ? "disabled" : ""} /><span>t</span></span></div>
-      <div><label class="field-label">Faktor</label><span class="ter-unit"><input type="text" class="f-fk" inputmode="decimal" maxlength="6" value="${fkTxt(d.fk)}" ${ro ? "disabled" : ""} /><span>h/t</span></span></div></div>
-    <p class="ter-hint ter-hsum"></p>
+    <div class="grid3 tight"><div><label class="field-label">Tonnage</label><span class="ter-unit"><input type="number" class="f-t" min="0" step="1" inputmode="numeric" value="${d.t || ""}" placeholder="0" ${ro ? "disabled" : ""} /><span>t</span></span></div>
+      <div><label class="field-label">Faktor</label><span class="ter-unit"><input type="text" class="f-fk" inputmode="decimal" maxlength="6" value="${fkTxt(d.fk)}" ${ro ? "disabled" : ""} /><span>h/t</span></span></div>
+      <div><label class="field-label">Stunden</label><span class="ter-unit"><input type="text" class="f-hs" readonly tabindex="-1" aria-label="Stunden (Tonnage × Faktor)" /><span>h</span></span></div></div>
     <label class="field-label">Beschriftung <span class="ter-opt">(optional)</span></label><input type="text" class="f-txt" maxlength="60" value="${h(d.txt || "")}" placeholder="z. B. Halle, Vordach, Treppe" ${ro ? "disabled" : ""} />
     <div class="ter-wk-head"><b>Je Woche</b><span class="ter-hint">nach Arbeitstagen verteilt · ab 10 Arbeitstagen erste Woche ohne Tonnage (Anlauf)</span></div>
     <table class="ter-wk"><thead><tr><th>Woche</th><th>Tonnage</th><th>Stunden</th><th></th></tr></thead><tbody></tbody><tfoot></tfoot></table>
@@ -580,7 +580,7 @@ export function openFert(f, preset = {}) {
       // Symbol nur bei Wechsel tauschen: sonst geht ein Tipp verloren, der gerade ein Eingabefeld verlässt
       if (lb && (lb.dataset.on !== String(w.locked) || !lb.firstChild)) { lb.dataset.on = String(w.locked); lb.innerHTML = w.locked ? ICO_LOCK : ICO_OPEN; lb.classList.toggle("on", w.locked); lb.title = w.locked ? "festgehalten – antippen zum Lösen" : "festhalten"; lb.setAttribute("aria-label", lb.title); }
     }
-    $(".ter-hsum").innerHTML = `Stunden Abschnitt <b>${nf(d.h)} h</b>${hCalc ? ` (${nf(d.t)} t × ${fkTxt(d.fk)})` : ""}`;
+    $(".f-hs").value = nf(d.h);
     const s = K.weeksSum(ws);
     tfoot.innerHTML = ws.some((w) => w.at) ? `<tr><td>Summe</td><td>${nf(s.t)} t</td><td>${nf(s.h)} h</td><td></td></tr>` : "";
     const off = ws.some((w) => w.at) && (s.t !== num(d.t) || s.h !== num(d.h));

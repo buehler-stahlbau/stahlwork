@@ -9,6 +9,7 @@ import { addDays, mondayOf, isoWeek, shortDate } from "./plan-core.js";
 import { escapeHtml as h, toast } from "./util.js";
 import { modal } from "./baumon-ui.js";
 import { bvInfo } from "./bauter-ui.js";
+import { buildAuswPdf } from "./bauter-ausw-pdf.js";
 
 let U = null;
 export function initAuswUI(helpers) { U = helpers; }
@@ -72,12 +73,14 @@ export function renderTerAusw(app) {
       ${offset ? `<button type="button" class="secondary small" id="awNow">Heute</button>` : ""}</div>
       <span class="grow"></span>
       <div class="aw-legend"><span><i class="aw-sw soll"></i>Soll</span><span><i class="aw-ln"></i>Ist</span><span><i class="aw-sw anf"></i>Anfragen</span><span><i class="aw-sw ver"></i>Verschiebung</span><span><i class="aw-ln sim"></i>Simulation</span></div>
-      <div class="seg" role="group" aria-label="Einheit"><button type="button" data-u="h" class="${unit === "h" ? "on" : ""}">Stunden</button><button type="button" data-u="t" class="${unit === "t" ? "on" : ""}">Tonnage</button></div></div>
+      <div class="seg" role="group" aria-label="Einheit"><button type="button" data-u="h" class="${unit === "h" ? "on" : ""}">Stunden</button><button type="button" data-u="t" class="${unit === "t" ? "on" : ""}">Tonnage</button></div>
+      <button type="button" class="secondary small g-pdf" id="awPdf">PDF</button></div>
     <div class="aw-chart">${chartSvg(ser)}</div>
     ${unit === "t" ? `<p class="muted aw-note">Soll in Tonnage: ${nf(A.sollStd() / K.FK_DEFAULT)} t je Woche (${nf(A.sollStd())} h ÷ ${fk1(K.FK_DEFAULT)}), Kürzung wie bei den Stunden</p>` : ""}</div>`);
   card.querySelector("#awPrev").onclick = () => { offset--; U.render(); };
   card.querySelector("#awNext").onclick = () => { offset++; U.render(); };
   const nw = card.querySelector("#awNow"); if (nw) nw.onclick = () => { offset = 0; U.render(); };
+  card.querySelector("#awPdf").onclick = () => openAuswPdf(start);
   U.$$(".seg [data-u]", card).forEach((b) => { b.onclick = () => { unit = b.dataset.u; U.render(); }; });
   app.appendChild(card);
 
@@ -149,13 +152,57 @@ function weekOpen(v) {
   return false;
 }
 
+/* ---------- PDF: Zeitraum wie im Terminplan, Anfragen/Verschiebung wählbar ---------- */
+function openAuswPdf(cur) {
+  const weeks = Array.from({ length: 60 }, (_, i) => addDays(cur, (i - 12) * 7));
+  const yr = cur.slice(0, 4), now = mondayOf(K.today());
+  const label = (mo) => { const so = addDays(mo, 6); return `KW ${isoWeek(mo)} · ${shortDate(mo)}–${shortDate(so)}${so.slice(0, 4) !== yr ? so.slice(0, 4) : ""}${mo === now ? " (aktuell)" : ""}`; };
+  const opts = (sel) => weeks.map((mo) => `<option value="${mo}" ${mo === sel ? "selected" : ""}>${h(label(mo))}</option>`).join("");
+  const body = U.el(`<div class="mon-form">
+    <div class="grid2"><div><label class="field-label">von KW</label><select class="f-from">${opts(cur)}</select></div>
+    <div><label class="field-label">bis KW</label><select class="f-to">${opts(addDays(cur, (WEEKS - 1) * 7))}</select></div></div>
+    <label class="switch-row ter-farbe"><input type="checkbox" class="f-anf" checked /><span class="switch"></span><span class="t"><b>Anfragen</b><small>angehakte Anfragen, nicht beauftragt</small></span></label>
+    <label class="switch-row ter-farbe"><input type="checkbox" class="f-ver" checked /><span class="switch"></span><span class="t"><b>Verschiebung</b><small>angehakte Verschiebungen, nur Simulation</small></span></label>
+    <p class="muted pdf-range-info"></p></div>`);
+  const from = body.querySelector(".f-from"), to = body.querySelector(".f-to"), info = body.querySelector(".pdf-range-info");
+  const upd = () => {
+    const minTo = addDays(from.value, 3 * 7), maxTo = addDays(from.value, 31 * 7);
+    for (const o of to.options) o.disabled = o.value < minTo || o.value > maxTo;
+    if (to.value < minTo) to.value = minTo;
+    if (to.value > maxTo) to.value = maxTo;
+    const n = Math.round((new Date(to.value) - new Date(from.value)) / (7 * 86400000)) + 1;
+    info.textContent = `${n} Wochen · ${unit === "t" ? "Tonnage" : "Stunden"} · DIN A3 quer (4 bis 32 Wochen möglich).`;
+    return n;
+  };
+  from.onchange = upd; to.onchange = upd; upd();
+  modal("Auslastung als PDF", body, [
+    { label: "Abbrechen", fn: () => {} },
+    { label: "PDF erstellen", cls: "primary", fn: () => {
+      const n = upd();
+      const anf = body.querySelector(".f-anf").checked, ver = body.querySelector(".f-ver").checked;
+      (async () => {
+        U.busy("PDF wird erstellt …");
+        try {
+          const { blob, filename } = await buildAuswPdf({ start: from.value, weeks: n, unit, anf, ver, bvText });
+          U.busy(null);
+          U.openPdf(blob, filename, "", false);
+        } catch (e) {
+          U.busy(null);
+          toast("PDF konnte nicht erstellt werden: " + (e.message || e), "error", 8000);
+        }
+      })();
+    } },
+  ]);
+}
+
 /* ---------- Fenster „Anfrage“ ---------- */
 function openAnfrage(a) {
   const d = a ? { ...a } : { id: null, name: "", t: 0, fk: K.FK_DEFAULT, von: "", bis: "", on: true };
   const body = U.el(`<div class="mon-form ter-form">
     <label class="field-label">Bezeichnung</label><input type="text" class="f-name" maxlength="60" value="${h(d.name)}" placeholder="z. B. Hallenneubau Musterstadt" />
-    <div class="grid2 tight"><div><label class="field-label">Tonnage</label><span class="ter-unit"><input type="number" class="f-t" min="0" step="1" inputmode="numeric" value="${d.t || ""}" placeholder="0" /><span>t</span></span></div>
-      <div><label class="field-label">Faktor</label><span class="ter-unit"><input type="text" class="f-fk" inputmode="decimal" maxlength="6" value="${fk1(d.fk)}" /><span>h/t</span></span></div></div>
+    <div class="grid3 tight"><div><label class="field-label">Tonnage</label><span class="ter-unit"><input type="number" class="f-t" min="0" step="1" inputmode="numeric" value="${d.t || ""}" placeholder="0" /><span>t</span></span></div>
+      <div><label class="field-label">Faktor</label><span class="ter-unit"><input type="text" class="f-fk" inputmode="decimal" maxlength="6" value="${fk1(d.fk)}" /><span>h/t</span></span></div>
+      <div><label class="field-label">Stunden</label><span class="ter-unit"><input type="text" class="f-hs" readonly tabindex="-1" aria-label="Stunden (Tonnage × Faktor)" /><span>h</span></span></div></div>
     <div class="grid2 tight"><div><label class="field-label">Fertigung von</label><input type="date" class="f-von" value="${h(d.von)}" /></div>
       <div><label class="field-label">bis</label><input type="date" class="f-bis" value="${h(d.bis)}" /></div></div>
     <p class="ter-hint aw-prev"></p></div>`);
@@ -170,8 +217,10 @@ function openAnfrage(a) {
   const prev = () => {
     read();
     const ws = d.von && d.bis ? K.weeksOf(A.anfrageSection(d)).filter((w) => w.at) : [];
-    $(".aw-prev").innerHTML = `<b>${nf(d.t * d.fk)} h</b> (${nf(d.t)} t × ${fk1(d.fk)})${ws.length ? " · " + ws.map((w) => `KW ${w.kw}: ${nf(w.t)} t`).join(" · ") : ""}`;
+    $(".f-hs").value = nf(d.t * d.fk);
+    $(".aw-prev").textContent = ws.map((w) => `KW ${w.kw}: ${nf(w.t)} t`).join(" · ");
   };
+  body.addEventListener("input", (e) => { if (e.target.classList.contains("f-t") || e.target.classList.contains("f-fk")) { const t = Math.max(0, Math.round(Number($(".f-t").value) || 0)), fk = K.fkRound($(".f-fk").value); if (fk) $(".f-hs").value = nf(t * fk); } });
   body.addEventListener("change", (e) => { if (e.target.classList.contains("f-fk")) e.target.value = fk1(K.fkRound(e.target.value) || d.fk); prev(); });
   prev();
   const save = () => {
