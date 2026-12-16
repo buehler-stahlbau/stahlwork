@@ -463,9 +463,8 @@ export function openPlan(plan, preset = {}) {
     const v = site.value();
     const kz = kzIn.value.trim().toUpperCase();
     const dup = kz && K.kzTaken(kz, v.bvNumber || cur.bvNumber);
-    kzIn.classList.toggle("err", !!dup);
-    kzHint.className = dup ? "ter-err-s ter-kz-hint" : "ter-hint ter-kz-hint";
-    kzHint.textContent = dup ? `schon vergeben: ${bvText(dup.bvNumber)}` : kzAuto && kz && !ro ? "automatischer Vorschlag" : "";
+    kzHint.className = "ter-hint ter-kz-hint";
+    kzHint.textContent = dup ? `auch bei: ${bvText(dup.bvNumber)}` : kzAuto && kz && !ro ? "automatischer Vorschlag" : "";
   };
   kzIn.value = kzAuto && !ro ? suggest() : cur.kz;
   kzIn.addEventListener("input", () => { kzIn.value = kzIn.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2); kzAuto = false; updKz(); });
@@ -503,8 +502,9 @@ export function openPlan(plan, preset = {}) {
     if (other && (!plan || other.id !== plan.id)) { toast(`${v.bvNumber} ist schon eingeplant.`, "warn"); return false; }
     const kz = kzIn.value.trim().toUpperCase();
     if (kz && !/^[A-Z]{2}$/.test(kz)) { toast("Kürzel: 2 Buchstaben.", "warn"); kzIn.focus(); return false; }
-    const dup = kz && K.kzTaken(kz, v.bvNumber);
-    if (dup) { toast(`Kürzel ${kz} ist schon vergeben: ${bvText(dup.bvNumber)}`, "warn", 4000); kzIn.focus(); return false; }
+    // gleiches Kürzel bei mehreren BV ist erlaubt (wird in der Fertigung so verwendet) – nur bei neuer Eingabe einmal nachfragen
+    const dup = kz && kz !== ((plan && plan.kz) || "") && K.kzTaken(kz, v.bvNumber);
+    if (dup && !confirm(`Kürzel ${kz} gibt es schon bei ${bvText(dup.bvNumber)}.\n\nTrotzdem verwenden?`)) { kzIn.focus(); return false; }
     K.put("plaene", { ...(plan || {}), bvNumber: v.bvNumber, baustelle: hit.p.title || v.baustelle || "", exc: cur.exc, dv: cur.dv, kz });
     // anderes BV gewählt: Fertigung und Montage ziehen mit
     if (plan && plan.bvNumber && plan.bvNumber !== v.bvNumber) {

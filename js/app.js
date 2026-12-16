@@ -34,7 +34,6 @@ import { canEdit as konCanEdit } from "./baukon.js";
 import { archive as terArchive, canEdit as terCanEdit } from "./bauter.js";
 import { initTerUI, renderTerPlan, openBVinTer, terInfo } from "./bauter-ui.js";
 import { initAuswUI, renderTerAusw } from "./bauter-ausw-ui.js";
-import { openImport as openTerImport } from "./bauter-import.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -1431,27 +1430,6 @@ async function quickCreateBV({ num, client, place, geo }) {
   favoritesChanged();
   sync.schedule(1500);
   return { p };
-}
-
-// BV beim Import anlegen: ohne Rückfragen, nicht als Favorit; Kartenposition nur bei eindeutigem Ort (sonst in BW eindeutig)
-async function importCreateBV({ bv, client, place }) {
-  if (findByNumber(bv)) return findByNumber(bv);
-  let geo = null;
-  if (place && navigator.onLine) {
-    try {
-      const res = await searchPlaces(place);
-      const bw = (res || []).filter((r) => /Baden-Württemberg/.test(r.ctx || ""));
-      const one = res && res.length === 1 ? res[0] : bw.length === 1 ? bw[0] : null;
-      if (one) geo = placeToGeo(one);
-    } catch (e) { console.warn("Ortssuche", e); }
-  }
-  const p = newProject(bv, client || bv, place || "");
-  p.fav = false;
-  if (geo) { p.geo = geo; S.state.mapDirty = true; }
-  S.state.projects.push(p);
-  touchProject(p);
-  favoritesChanged();
-  return p;
 }
 
 function toggleFav(p) {
@@ -3376,14 +3354,6 @@ function renderSettings(app) {
     <textarea id="mailSig" rows="${auto ? 14 : 6}" placeholder="Max Mustermann&#10;Montageleitung&#10;Friedrich Bühler GmbH &amp; Co. KG&#10;Tel. …"></textarea>
     <div class="row"><p class="muted small-note grow" id="sigState"></p><button type="button" class="secondary small" id="sigReset" hidden>Automatische wiederherstellen</button></div></div></div>`);
   if (showSig) app.appendChild(sigCard);
-  // Terminplanung importieren (einmalige Übernahme) – wer BauTer bearbeiten darf
-  if (terCanEdit() && (!od.isConfigured() || od.isSignedIn())) {
-    const ic = el(`<div class="card"><h3 class="section-title">Terminplanung importieren</h3>
-      <p class="muted">Übernimmt eine vorbereitete Import-Datei (.json) in die Terminplanung: Termine, EXC/DV/Kürzel, Projektleiter und fehlende Bauvorhaben. Bauvorhaben, die schon Termine haben, bleiben unverändert. Vor dem Übernehmen kommt eine Vorschau.</p>
-      <div class="row"><label class="secondary small file-btn">Import-Datei wählen …<input type="file" id="terImpFile" accept=".json,application/json" /></label></div></div>`);
-    $("#terImpFile", ic).onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) openTerImport(f, { findBV: (n) => findByNumber(n), createBV: importCreateBV, busy: setBusy, done: () => { sync.schedule(1500); render(); } }); };
-    app.appendChild(ic);
-  }
   const sigEl = $("#mailSig", sigCard), sigState = $("#sigState", sigCard), sigReset = $("#sigReset", sigCard);
   // erst auf Knopfdruck anzeigen/bearbeiten
   const sigBody = $(".sig-body", sigCard), sigToggle = $("#sigToggle", sigCard), sigShort = $("#sigShort", sigCard);
