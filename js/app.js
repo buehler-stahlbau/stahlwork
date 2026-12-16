@@ -3047,7 +3047,7 @@ function openPdfPreview(blob, filename, shareText = "", stored = od.isConfigured
     // jedes Mal ein frischer Rahmen: Laden einer Adresse in einen vorhandenen Rahmen legt einen eigenen
     // Verlaufseintrag an – dann bräuchte „Schließen“ zwei Klicks
     const nf = frame.cloneNode(false);
-    nf.src = lastPdf.url;
+    nf.src = lastPdf.url + "#view=Fit"; // immer ganze Seite ins Fenster einpassen (sonst merkt sich der Betrachter z. B. die Größe des A0-Plans)
     frame.replaceWith(nf);
   }
   try { history.pushState({ ...navState(), pdf: true }, ""); } catch {}

@@ -252,7 +252,8 @@ export function renderMonPlan(app) {
   const t = M.today();
   const zoom = m.zoom;
   // Kopf wie auf den anderen Reitern (gleiche Höhe) – Ansichts-Schalter sitzt oben in der Karte
-  app.appendChild(U.el(`<div class="page-head"><h1>Planung</h1>${editable() ? `<button class="primary" id="monNew" type="button">+ Einsatz</button>` : ""}</div>`));
+  app.appendChild(U.el(`<div class="page-head"><h1>Planung</h1>${editable() ? `<div class="row ter-head-btns"><button class="secondary" id="monPlanBU" type="button" title="Betriebsurlaub"><span class="pc-l">Betriebsurlaub</span><span class="ph-l">BU</span></button><button class="primary" id="monNew" type="button">+ Einsatz</button></div>` : ""}</div>`));
+  { const pbu = U.$("#monPlanBU"); if (pbu) pbu.onclick = () => openBetriebsurlaub(); }
   const nb = U.$("#monNew");
   if (nb) nb.onclick = () => openEinsatz(null, { von: t, bis: t });
 
@@ -324,11 +325,11 @@ export function renderMonPlan(app) {
       <span class="g-range">KW ${M.isoWeek(days[0])}–${M.isoWeek(days[20])}</span>
       <button type="button" class="icon-btn" id="wkNext" aria-label="Eine Woche später" title="Eine Woche später"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       ${weekOffset ? `<button type="button" class="secondary small" id="wkNow">Heute</button>` : ""}</div>
-      <span class="grow"></span><button type="button" class="secondary small g-pdf" id="planPdf">PDF</button><div class="seg" role="group" aria-label="Ansicht">
+      <span class="grow"></span><div class="seg" role="group" aria-label="Ansicht">
       <button type="button" class="${zoom === "kompakt" ? "on" : ""}" data-zoom="kompakt">Kompakt</button>
       <button type="button" class="${zoom === "personal" ? "on" : ""}" data-zoom="personal">Personal</button>
       <button type="button" class="${zoom === "buehnen" ? "on" : ""}" data-zoom="buehnen">Bühnen</button>
-    </div></div>
+    </div><button type="button" class="secondary small g-pdf" id="planPdf">PDF</button></div>
     <div class="g-scroll"><div class="gantt ${zoom === "kompakt" ? "wochen" : "tage"} det-${zoom}" style="--days:21"></div></div></div>`);
   U.$$("[data-zoom]", card).forEach((b) => { b.onclick = () => { m.zoom = b.dataset.zoom; U.render(); }; });
   card.querySelector("#planPdf").onclick = () => openPlanPdf();

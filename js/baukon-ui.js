@@ -26,6 +26,9 @@ let flashBv = null; // nach dem Öffnen aus Suche/Karte: Balken dieses BV kurz h
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const ABW_LABEL = { ...K.ABW_TYPES, feiertag: "Feiertag", frei: "frei (Teilzeit)" };
+// Legende oben in der Planung (wie BauTer)
+const KON_LEGEND = [["#d6d5d1", "Stahlbau"], ["#ecc0ba", "Rohbau"], ["#a9d4b4", "Urlaub"], ["#f3a632", "Krank"], ["#d3e8b8", "Ausgleich"], ["#f5e6a0", "Schule"], ["#c4aae8", "Schulung"], ["#cfe3f3", "Teilzeit"], ["#8fb3dc", "Feiertag"], ["var(--ter-fer)", "Ferien"]]
+  .map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("");
 const ABW_ONE = { ...K.ABW_SHORT, feiertag: "FT", frei: "T" }; // T = Teilzeit-frei
 
 /* =========================================================
@@ -156,7 +159,8 @@ export function renderKonPlan(app) {
   K.archive.need(days[0]); // weiter als 12 Monate zurück: ältere Jahre im Hintergrund laden
   const last = days.length - 1;
   const t = K.today();
-  app.appendChild(U.el(`<div class="page-head"><h1>Planung</h1>${editable() ? `<button class="primary" id="konNew" type="button">+ Zuteilung</button>` : ""}</div>`));
+  app.appendChild(U.el(`<div class="page-head"><h1>Planung</h1>${editable() ? `<div class="row ter-head-btns"><button class="secondary" id="konPlanBU" type="button" title="Betriebsurlaub"><span class="pc-l">Betriebsurlaub</span><span class="ph-l">BU</span></button><button class="primary" id="konNew" type="button">+ Zuteilung</button></div>` : ""}</div>`));
+  const pbu = U.$("#konPlanBU"); if (pbu) pbu.onclick = () => openBetriebsurlaub();
   const nb = U.$("#konNew");
   if (nb) nb.onclick = () => openZut(null, { von: K.nextWeekday(t) });
   const people = K.sortedKonstrukteure();
@@ -173,7 +177,7 @@ export function renderKonPlan(app) {
       <span class="g-range">KW ${isoWeek(days[0])}–${isoWeek(days[last])}</span>
       <button type="button" class="icon-btn" id="kwNext" aria-label="Eine Woche später" title="Eine Woche später"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       ${weekOffset ? `<button type="button" class="secondary small" id="kwNow">Heute</button>` : ""}</div>
-      <span class="grow"></span><button type="button" class="secondary small g-pdf" id="konPdf">PDF</button></div>
+      <span class="grow"></span><div class="tp-legend">${KON_LEGEND}</div><button type="button" class="secondary small g-pdf" id="konPdf">PDF</button></div>
     <div class="g-scroll"><div class="gantt kon" style="--days:${days.length}"></div></div></div>`);
   card.querySelector("#kwPrev").onclick = () => { weekOffset--; U.render(); };
   card.querySelector("#kwNext").onclick = () => { weekOffset++; U.render(); };

@@ -174,7 +174,7 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
         if (n) pdf.text(pre + rest.slice(0, n) + (n < rest.length ? post : ""), x0 + 3, y + 10.5);
         rest = rest.slice(n).replace(/^\s+/, "");
       });
-      font("bold", 7, DARK);
+      font("normal", 7, DARK);
       for (let i = s; i <= e; i++) {
         const c = (z.codes || {})[days[i]];
         if (c) pdf.text(c, colX(i) + cw / 2, y + L1 + 7.5, { align: "center" });
@@ -186,7 +186,7 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
       if (!run) return;
       const x0 = colX(run.s) + 1, x1 = colX(run.e + 1) - 1;
       fill(KON_COLORS[run.typ]); bar(x0, x1);
-      font("bold", 7, DARK);
+      font("normal", 7, DARK);
       const t = SHORT[run.typ]; // nur Kürzel (Legende erklärt sie)
       pdf.text(fit(t, x1 - x0 - 4), (x0 + x1) / 2, y + ROW / 2 + 2.5, { align: "center" });
       run = null;
