@@ -68,7 +68,7 @@ export function segs(von, bis, ok, days) {
   return out;
 }
 const fertTitle = (f) => `Fertigung ${longDate(f.von)} – ${longDate(f.bis)} · ${nf(f.t)} t · ${nf(f.h)} h${f.txt ? " · " + f.txt : ""}`;
-const montTitle = (m) => `${m.lief ? "Nur Lieferung" : "Montage"} ${longDate(m.von)} – ${longDate(m.bis)}${m.txt ? " · " + m.txt : ""}`;
+const montTitle = (m) => `${m.lief ? "Lieferung" : "Montage"} ${longDate(m.von)} – ${longDate(m.bis)}${m.txt ? " · " + m.txt : ""}`;
 
 /* =========================================================
    Planung
@@ -128,7 +128,7 @@ export function renderTerPlan(app) {
   else if (flashed) requestAnimationFrame(() => { const el = g.querySelector(".bv.flash"); if (el) el.scrollIntoView({ block: "center" }); });
 }
 
-const LEGEND = `<span><i class="lg-f"></i>Fertigung</span><span><i class="lg-m"></i>Montage</span><span><i class="lg-l"></i>nur Lieferung</span><span><i class="lg-fer"></i>Ferien</span><span><i class="lg-hol"></i>Feiertag</span><span><i class="lg-bu"></i>Betriebsurlaub</span>`;
+const LEGEND = `<span><i class="lg-f"></i>Fertigung</span><span><i class="lg-m"></i>Montage</span><span><i class="lg-l"></i>Lieferung</span><span><i class="lg-fer"></i>Ferien</span><span><i class="lg-hol"></i>Feiertag</span><span><i class="lg-bu"></i>Betriebsurlaub</span>`;
 function nextWorkday(d) { let x = addDays(d, 1); for (let n = 0; n < 60 && !K.isWorkday(x); n++) x = addDays(x, 1); return x; }
 
 function gridHtml(days, bvs, ed) {
@@ -156,7 +156,7 @@ function gridHtml(days, bvs, ed) {
     const cls = [i % 7 >= 5 ? "we" : "", bu[i] ? "bu" : "", hols[i] ? "hol" : "", i % 7 === 0 ? "wk" : "", d === t ? "today" : ""].join(" ");
     html += `<div class="col ${cls}" style="grid-column:${C(i)};grid-row:${r0} / ${r0 + nRows}"></div>`;
   });
-  if (!bvs.length) html += `<div class="tp-empty" style="grid-row:${r0} / span 2"><span>${K.list("plaene").length ? "In diesem Zeitraum keine Termine." : ed ? "Noch kein BV eingeplant – oben „+ BV einplanen“." : "Noch kein BV eingeplant."}</span></div>`;
+  if (!bvs.length) html += `<div class="tp-empty" style="grid-row:${r0} / span 2"><span>${K.list("plaene").length ? "In diesem Zeitraum keine Termine." : ed ? "Noch kein BV eingeplant –<br>oben „+ BV einplanen“." : "Noch kein BV eingeplant."}</span></div>`;
   bvs.forEach((bv, k) => {
     const r = r0 + k * 2;
     const info = bvInfo(bv);

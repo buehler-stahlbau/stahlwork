@@ -1,6 +1,6 @@
 /* =========================================================
    BauTer – Terminplan als PDF (DIN A0 quer, wird geplottet)
-   Links die Tabelle: Auftrags-Nr. | (EXC | DV) | Kürzel | Auftrag (Bauherr, Ort) | (Farbe) | (PL) | Tonnage,
+   Links die Tabelle: BV-Nr. | (EXC | DV) | Kürzel | Auftrag (Bauherr, Ort) | (Farbe) | (PL) | Tonnage,
    rechts der Plan wie in der App: oben blau Fertigung, unten rot Montage, Wochenzahlen in den Sa/So-Zellen,
    unten die Summen je Woche und je Monat. Die Zeilen füllen die Seite (feste Schriftgrößen).
 ========================================================= */
@@ -72,7 +72,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
   font("bold", FS);
   const colW = (vals, min, max, bold = false) => { font(bold ? "bold" : "normal", FS); return Math.min(max, Math.max(min, ...vals.map((v) => tw(v)))) + 14; };
   const cols = [
-    { key: "nr", head: ["Auftrags-", "nr."], w: colW(recs.map((r) => r.bv), 44, 80, true) },
+    { key: "nr", head: ["BV-Nr."], w: colW(recs.map((r) => r.bv), 44, 80, true) },
     ...(klasse ? [{ key: "exc", head: ["EXC"], w: colW(recs.map((r) => (r.exc.length ? "EXC " + r.exc.join("+") : "")), 40, 120) },
       { key: "dv", head: ["DV"], w: colW(recs.map((r) => r.dv), 26, 50) }] : []),
     { key: "kz", head: ["Kürzel"], w: colW(recs.map((r) => r.kz), 40, 60, true) },
@@ -227,7 +227,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
           }
         }
       });
-      // Montage / nur Lieferung
+      // Montage / Lieferung
       for (const m of ms) {
         if (m.bis < days[0] || m.von > end) continue;
         segs(m.von, m.bis, (d) => K.isMontageDay(m, d), days).forEach(([a, b], i) => {
@@ -299,7 +299,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
     const leg = (paint, t) => { paint(lx, ly - 9, 22, 11); font("normal", 12, GRAY); pdf.text(t, lx + 28, ly); lx += 28 + tw(t) + 22; };
     leg((x, yy, w, hh) => { fill(FERT); pdf.roundedRect(x, yy, w, hh, 2, 2, "F"); }, "Fertigung");
     leg((x, yy, w, hh) => { fill(MONT); pdf.roundedRect(x, yy, w, hh, 2, 2, "F"); }, "Montage");
-    leg((x, yy, w, hh) => { fill(LIEF); pdf.rect(x, yy, w, hh, "F"); hatch(x, yy, w, hh, MONT, 4, 0.9); draw(MONT); pdf.setLineWidth(1); pdf.setLineDashPattern([3, 2], 0); pdf.rect(x, yy, w, hh, "S"); pdf.setLineDashPattern([], 0); }, "nur Lieferung");
+    leg((x, yy, w, hh) => { fill(LIEF); pdf.rect(x, yy, w, hh, "F"); hatch(x, yy, w, hh, MONT, 4, 0.9); draw(MONT); pdf.setLineWidth(1); pdf.setLineDashPattern([3, 2], 0); pdf.rect(x, yy, w, hh, "S"); pdf.setLineDashPattern([], 0); }, "Lieferung");
     leg((x, yy, w, hh) => { fill(FER); pdf.rect(x, yy, w, hh, "F"); }, "Schulferien BW");
     leg((x, yy, w, hh) => { fill(HOL); pdf.rect(x, yy, w, hh, "F"); }, "Feiertag BW");
     leg((x, yy, w, hh) => { fill([243, 242, 239]); pdf.rect(x, yy, w, hh, "F"); hatch(x, yy, w, hh, BU, 4, 0.8); }, "Betriebsurlaub");
