@@ -36,6 +36,8 @@ import { cleanGeo, geoValid } from "./geo.js";
 import { contentCode } from "./integrity.js";
 import { syncMon } from "./baumon.js";
 import { syncKon } from "./baukon.js";
+import { plFavorites } from "./pl.js";
+import { syncTer, canEdit as terCanEdit } from "./bauter.js";
 
 const ARCHIVE_FILE = "Stahlwork-Daten.json"; // im archivierten BV-Ordner: alle Daten des BV
 const CODE_INDEX = "pruefcodes.json";        // _daten: Prüfcodes archivierter/ausgelagerter BV
@@ -98,7 +100,7 @@ export async function pendingNow() {
   return countPending();
 }
 function countPending() {
-  let n = outboxCount + (S.state.remote.pendingFolderDeletes || []).length + (S.state.prefs.dirty ? 1 : 0) + (S.state.mon && (S.state.mon.dirty || (S.state.mon.archDirty || []).length) ? 1 : 0) + (S.state.kon && (S.state.kon.dirty || (S.state.kon.archDirty || []).length) ? 1 : 0) + (S.state.rightsDirty ? 1 : 0);
+  let n = outboxCount + (S.state.remote.pendingFolderDeletes || []).length + (S.state.prefs.dirty ? 1 : 0) + (S.state.mon && (S.state.mon.dirty || (S.state.mon.archDirty || []).length) ? 1 : 0) + (S.state.kon && (S.state.kon.dirty || (S.state.kon.archDirty || []).length) ? 1 : 0) + (S.state.ter && (S.state.ter.dirty || (S.state.ter.archDirty || []).length) && terCanEdit() ? 1 : 0) + (S.state.rightsDirty ? 1 : 0);
   const own = ownProject();
   for (const p of own ? [...allProjects(), own] : allProjects()) {
     if (p.dirty || p.moveTo) n++;
@@ -152,7 +154,7 @@ export async function whenIdle() {
 
 function snapshot() {
   try {
-    return JSON.stringify([S.state.projects, S.state.archivedProjects, S.state.selectedProjectId, S.state.mon && S.state.mon.data, S.state.kon && S.state.kon.data]);
+    return JSON.stringify([S.state.projects, S.state.archivedProjects, S.state.selectedProjectId, S.state.mon && S.state.mon.data, S.state.kon && S.state.kon.data, S.state.ter && S.state.ter.data]);
   } catch { return Math.random().toString(); }
 }
 
@@ -202,7 +204,11 @@ export async function loadProject() {
 /* ---------- Ablauf ---------- */
 /* ---------- Benutzer und Rechte (Datei rechte.json im Hauptordner der Ablage) ----------
    Besitzer der Ablage (eigenes OneDrive) darf alles und verwaltet die Rechte.
-   Andere: Eintrag in rechte.json { users: { "<anmeldename>": { doc, mon, kon } }, admins: [...] } */
+   Andere: Eintrag in rechte.json { users: { "<anmeldename>": { doc, mon, kon, ter, terEdit, own } }, admins: [...] }
+   Module je Person, auch für Admins (ab 3.37): own = eigene Häkchen gesetzt. Admin ohne own (älterer Stand) = alle Module.
+   Besitzer der Ablage: eigene Häkchen in ownerRights (fehlt = alle Module). Admin = darf Benutzer und Rechte verwalten.
+   BauTer: ter = lesen, terEdit = bearbeiten (schließt lesen ein). Ältere Versionen kennen ter nicht und lassen es unverändert. */
+export const RIGHT_KEYS = ["doc", "mon", "kon", "ter"];
 const RIGHTS_FILE = "rechte.json";
 // "3.36.0-beta" < "3.36.1-beta" < "3.40.0" (nur die Zahlen zählen)
 export function verCmp(a, b) {
@@ -213,12 +219,16 @@ export function verCmp(a, b) {
 }
 const VER_RE = /^\d{1,3}(\.\d{1,3}){1,3}(-[a-z0-9]{1,12})?$/i;
 export function rightsFor(data, me, owner) {
-  if (owner) return { doc: true, mon: true, kon: true, admin: true, owner: true };
   const d = data || {};
-  const admin = (d.admins || []).map((x) => String(x).toLowerCase()).includes(me);
-  const u = (d.users || {})[me] || null;
-  return { doc: admin || !!(u && u.doc), mon: admin || !!(u && u.mon), kon: admin || !!(u && u.kon), admin, owner: false };
+  const admin = !!owner || (d.admins || []).map((x) => String(x).toLowerCase()).includes(me);
+  const ownR = d.ownerRights && typeof d.ownerRights === "object" ? d.ownerRights : null;
+  const u = owner ? ownR : ((d.users || {})[me] || null);
+  const all = owner ? !ownR : admin && !(u && u.own); // älterer Stand: Besitzer/Admin hat alle Module
+  const has = (k) => all || !!(u && u[k]);
+  return { doc: has("doc"), mon: has("mon"), kon: has("kon"), ter: has("ter") || has("terEdit"), terEdit: has("terEdit"), admin, owner: !!owner };
 }
+// irgendein Modul freigeschaltet?
+export function anyModule(r) { return !!(r && RIGHT_KEYS.some((k) => r[k])); }
 /* Schutz der Rechte-Datei: Eine Fassung gilt nur, wenn sie vom Besitzer der Ablage gespeichert wurde
    oder von jemandem, der in der vorher gültigen Fassung Admin war. „Gespeichert von“ setzt Microsoft
    (lässt sich nicht fälschen). Ändert jemand anderes die Datei (z. B. direkt in OneDrive), gilt weiter die
@@ -226,11 +236,12 @@ export function rightsFor(data, me, owner) {
    Fehlt die Angabe (nicht prüfbar), gilt die Datei wie bisher – es wird niemand ausgesperrt. */
 // Änderungen an den Rechten als einzelne Schritte – beim Speichern auf den aktuellen Stand der Datei angewendet,
 // damit gleichzeitige Änderungen zweier Admins sich nicht gegenseitig überschreiben
-//   { mail, user: { doc, mon, kon } } | { mail, del: true } | { mail, admin: true/false }
+//   { mail, user: { doc, mon, kon, ter, terEdit, own } } | { mail, del: true } | { mail, admin: true/false } | { ownerRights: { … } }
 export function applyRightsOps(d, ops) {
   const out = { format: "stahlwork-rechte", version: 1, ...(d || {}), users: { ...((d && d.users) || {}) }, admins: [...((d && d.admins) || [])].map((x) => String(x).toLowerCase()) };
   for (const op of ops || []) {
     if (op && typeof op.minVersion === "string") { if (VER_RE.test(op.minVersion) && verCmp(op.minVersion, out.minVersion) > 0) out.minVersion = op.minVersion; continue; } // nur erhöhen
+    if (op && op.ownerRights && typeof op.ownerRights === "object") { out.ownerRights = { ...op.ownerRights }; continue; } // nur der Besitzer (siehe Einstellungen)
     const m = String(op.mail || "").toLowerCase();
     if (!m) continue;
     if (op.del) { delete out.users[m]; out.admins = out.admins.filter((x) => x !== m); continue; }
@@ -279,7 +290,7 @@ async function syncRights() {
   let app;
   try { app = await od.getAppFolder({ fresh: true }); }
   catch (e) {
-    if (e && (e.status === 403 || e.status === 404) && !owner) { st.rights = { doc: false, mon: false, kon: false, admin: false, owner: false, noShare: true, at: Date.now() }; return; }
+    if (e && (e.status === 403 || e.status === 404) && !owner) { st.rights = { doc: false, mon: false, kon: false, ter: false, terEdit: false, admin: false, owner: false, noShare: true, at: Date.now() }; return; }
     throw e;
   }
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -387,18 +398,23 @@ async function syncAll(full) {
   let firstError = null;
   // Bauvorhaben-Liste (Nummer, Bauherr, Ort, Kartenposition) ist die gemeinsame Grundlage aller Module;
   // die Inhalte von BauDoc (Dokus, Fotos, PDFs, Favoriten) nur mit BauDoc-Recht
-  if (rights.doc || rights.mon || rights.kon) {
+  if (anyModule(rights) || rights.admin) {
     // Fehler hier dürfen den Abgleich von BauMon/BauKon nicht verhindern
     let docOk = true;
     try { firstError = await syncBauDoc(full, !!rights.doc); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauDoc", e); firstError = e; docOk = false; }
     // Grunddaten aller BV zusätzlich in <App-Ordner>/_BV/bauvorhaben.json (Grundlage für alle Module) – nur nach vollständigem BauDoc-Abgleich
     if (docOk) try { await syncBvIndex(full); } catch (e) { if (e && e.authRequired) throw e; console.warn("_BV", e); if (!firstError) firstError = e; }
-    if (bvFollowUp) { bvFollowUp = false; schedule(1000); }
+    // als Projektleiter neu zugewiesene BV: einmal als Favorit (Hinweis in BauDoc); Favoriten beim nächsten Abgleich speichern
+    let plNew = false;
+    if (docOk) try { plNew = plFavorites(!!rights.doc).length > 0; } catch (e) { console.warn("PL", e); }
+    if (bvFollowUp || plNew) { bvFollowUp = false; schedule(1000, { full: plNew }); }
   }
   // geänderte BV-Bezeichnung (BauDoc) in BauMon und BauKon übernehmen – im jeweiligen Abgleich
   const names = bvNames();
   // BauMon (eigene Datei)
   if (rights.mon) { try { await syncMon({ full, names }); await syncMonPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauMon", e); if (!firstError) firstError = e; } }
+  // BauTer (eigene Datei) – auch für BauMon (Hinweis „Demnächst laut Terminplanung“, nur lesen)
+  if (rights.ter || rights.mon) { try { await syncTer({ full, names }); await syncTerPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauTer", e); if (!firstError) firstError = e; } }
   // BauKon (eigene Datei)
   if (rights.kon) { try { await syncKon({ full, names }); await syncKonPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauKon", e); if (!firstError) firstError = e; } }
   outboxCount = (await outboxSafe()).length;
@@ -412,6 +428,20 @@ async function syncKonPdfs() {
   const appDir = await od.getAppFolder();
   const dir = await od.ensureFolder(appDir.id, CONFIG.konFolder || "BauKon");
   const pdfDir = await od.ensureFolder(dir.id, "Einteilung");
+  for (const o of list) {
+    await od.uploadFile(pdfDir.id, o.name, o.blob, "application/pdf");
+    await db.outboxDelete(o.id);
+    outboxCount = Math.max(0, outboxCount - 1);
+  }
+}
+
+// BauTer-PDFs (Terminplan) -> <App-Ordner>/BauTer/Terminplan/
+async function syncTerPdfs() {
+  const list = (await outboxSafe()).filter((o) => o.ter);
+  if (!list.length) return;
+  const appDir = await od.getAppFolder();
+  const dir = await od.ensureFolder(appDir.id, CONFIG.terFolder || "BauTer");
+  const pdfDir = await od.ensureFolder(dir.id, "Terminplan");
   for (const o of list) {
     await od.uploadFile(pdfDir.id, o.name, o.blob, "application/pdf");
     await db.outboxDelete(o.id);
@@ -508,6 +538,8 @@ function bvRecord(p) {
     number: p.number, client: p.client || "", place: p.place || "",
     geo: geoValid(p) ? { lat: p.geo.lat, lon: p.geo.lon, place: p.geo.place, label: p.geo.label || "" } : null,
     status: isActive(p) ? "active" : "archive",
+    // Projektleiter (ab 3.37): Name, Anmeldename (wenn Nutzer der App) und Zeitpunkt der Änderung
+    pl: p.pl || "", plMail: p.plMail || "", plAt: Number(p.plAt) || 0,
   };
 }
 function cleanBvRecord(r) {
@@ -516,6 +548,7 @@ function cleanBvRecord(r) {
     ...r, // unbekannte Felder (neuere App-Versionen) bleiben erhalten
     number: String(r.number || ""), client: String(r.client || ""), place: String(r.place || ""),
     geo: cleanGeo(r.geo), status: r.status === "archive" ? "archive" : "active",
+    pl: String(r.pl || "").slice(0, 80), plMail: /^[^@\s]{1,80}@[^@\s]{1,120}$/.test(String(r.plMail || "")) ? String(r.plMail).toLowerCase() : "", plAt: Number(r.plAt) || 0,
   };
 }
 const sameJ = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -568,6 +601,10 @@ async function syncBvIndex(full) {
         if (R.geo && R.geo.place === p.place) { if (!sameJ(L.geo, R.geo)) { p.geo = R.geo; st.mapDirty = true; } }
         if (edit) edit.snap = bvSnap(p); // übernommener Stand ist keine eigene Änderung
       }
+      // Projektleiter: die neuere Änderung gilt (eigener Zeitstempel, unabhängig von Bauherr/Ort)
+      const lPl = Number(p.plAt) || 0, rPl = Number(R.plAt) || 0;
+      if (lPl > rPl) { next.pl = p.pl || ""; next.plMail = p.plMail || ""; next.plAt = lPl; }
+      else if (rPl > lPl) { p.pl = R.pl; p.plMail = R.plMail; p.plAt = rPl; }
       // Nummer und Status folgen dem BV-Ordner (Übergang: ältere Versionen kennen nur die Ordner)
       next.number = L.number; next.status = L.status;
       if (!sameJ(pickAt(next), pickAt(R))) { next.updatedAt = Date.now(); bv[fid] = next; write = true; }
@@ -581,7 +618,7 @@ async function syncBvIndex(full) {
     if (!write) { st.bvETag = remote && remote.eTag; commit(); return; }
     const res = await od.putJson(dir.id, BV_FILE, {
       ...data, format: "stahlwork-bv", version: 1, savedAt: new Date().toISOString(),
-      hinweis: "Grunddaten aller Bauvorhaben (Nummer, Bauherr, Ort, Kartenposition, Status). Schlüssel = ID des BV-Ordners in BauDoc.",
+      hinweis: "Grunddaten aller Bauvorhaben (Nummer, Bauherr, Ort, Kartenposition, Status, Projektleiter). Schlüssel = ID des BV-Ordners in BauDoc.",
       bv,
     }, remote ? remote.eTag : null);
     if (res.conflict) continue; // anderes Gerät war schneller -> neu lesen und zusammenführen
@@ -592,7 +629,7 @@ async function syncBvIndex(full) {
   throw new Error("Bauvorhaben-Liste: gleichzeitige Änderung – wird erneut versucht");
 }
 // nur die abgeglichenen Felder (ohne updatedAt und unbekannte Felder)
-function pick(r) { return r ? { number: r.number, client: r.client, place: r.place, geo: r.geo || null, status: r.status } : null; }
+function pick(r) { return r ? { number: r.number, client: r.client, place: r.place, geo: r.geo || null, status: r.status, pl: r.pl || "", plMail: r.plMail || "", plAt: Number(r.plAt) || 0 } : null; }
 // geänderte Felder inkl. Zeitpunkt (für den Vergleich, ob geschrieben werden muss)
 const pickAt = (r) => ({ ...pick(r), changedAt: r.changedAt || 0 });
 

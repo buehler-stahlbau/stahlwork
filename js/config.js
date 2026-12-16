@@ -26,6 +26,7 @@ export const CONFIG = {
   scopes: ["User.Read", "Files.ReadWrite"],
   monFolder: "BauMon",      // Ordner der Sparte BauMon: <appFolder>/BauMon/_daten/
   konFolder: "BauKon",      // Ordner der Sparte BauKon: <appFolder>/BauKon/_daten/
+  terFolder: "BauTer",      // Ordner der Sparte BauTer: <appFolder>/BauTer/_daten/ (+ PDFs in BauTer/Terminplan)
   // BauMon bearbeiten dürfen nur diese Konten (Anmeldename, z. B. "vorname.nachname@firma.de").
   // Leer = alle (Testphase). Später: 1. und 2. Montageleiter eintragen.
   monEditors: [],
@@ -39,6 +40,7 @@ export const SPARTEN = [
   { id: "doc", name: "BauDoc", desc: "Doku, Abnahme", icon: "sparte-baudoc.svg" },
   { id: "kon", name: "BauKon", desc: "Konstruktion", icon: "sparte-baukon.svg" },
   { id: "mon", name: "BauMon", desc: "Montage", icon: "sparte-baumon.svg" },
+  { id: "ter", name: "BauTer", desc: "Terminplanung", icon: "sparte-bauter.svg" },
 ];
 
-export const APP_VERSION = "3.36.6-beta";
+export const APP_VERSION = "3.37.0-beta";

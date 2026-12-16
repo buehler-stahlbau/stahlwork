@@ -4,7 +4,7 @@
    bei fehlendem Netz der zwischengespeicherte Stand.
    Bei jeder neuen Version CACHE hochzählen.
 ========================================================= */
-const CACHE = "stahlwork-3.36.6-beta-1";
+const CACHE = "stahlwork-3.37.0-beta-1";
 const ASSETS = [
   "./",
   "./index.html",
@@ -19,6 +19,7 @@ const ASSETS = [
   "./sparte-baudoc.svg",
   "./sparte-baumon.svg",
   "./sparte-baukon.svg",
+  "./sparte-bauter.svg",
   "./app-logo.svg",
   "./favicon-16.png",
   "./favicon-32.png",
@@ -41,6 +42,10 @@ const ASSETS = [
   "./js/baukon.js",
   "./js/baukon-ui.js",
   "./js/baukon-pdf.js",
+  "./js/bauter.js",
+  "./js/bauter-ui.js",
+  "./js/bauter-pdf.js",
+  "./js/pl.js",
   "./js/abw-list.js",
   "./js/plan-core.js",
   "./js/plan-archive.js",

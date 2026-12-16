@@ -17,6 +17,7 @@ import {
 } from "./store.js";
 import { loadPdfJs, inspectPdf, isPdfFile } from "./anlage.js";
 import { captureSignature } from "./signature.js";
+import { plField, setPl, loadPlNames } from "./pl.js";
 import { captureFromWebcam, hasWebcam, isMobileDevice } from "./camera.js";
 import { contentCode, sigValid, validSignatures, normalizeCode, isSafeSig } from "./integrity.js";
 import { searchPlaces, geoValid, loadLeaflet, TILE_URL, TILE_ATTRIBUTION } from "./geo.js";
@@ -30,6 +31,8 @@ import { dueBuehnen, orderDueBuehnen, autoSignature, canEdit as monCanEdit, arch
 import { archive as konArchive } from "./baukon.js";
 import { initKonUI, renderKonStart, renderKonPlan, renderKonPersonal, searchKon, openKonHit, openBVinKon, konInfo, checkKonImportLink } from "./baukon-ui.js";
 import { canEdit as konCanEdit } from "./baukon.js";
+import { archive as terArchive, canEdit as terCanEdit } from "./bauter.js";
+import { initTerUI, renderTerPlan, openBVinTer, terInfo } from "./bauter-ui.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -141,7 +144,7 @@ window.addEventListener("popstate", (e) => {
   closeDrawer();
   rememberList();
   const fromProject = !!S.state.selectedProjectId;
-  S.state.sparte = ["bv", "mon", "kon"].includes(s.sp) ? s.sp : "doc";
+  S.state.sparte = ["bv", "mon", "kon", "ter"].includes(s.sp) ? s.sp : "doc";
   S.state.view = s.view || START_VIEW[S.state.sparte];
   S.state.selectedProjectId = s.pid || null;
   S.state.selectedDocId = s.did || null;
@@ -473,7 +476,8 @@ let loginError = "";
 /* ---------- Gemeinsame Ablage: Rechte ----------
    Eigenes OneDrive = alles. Gemeinsame Ablage = Rechte aus rechte.json (beim Abgleich geladen). */
 function currentRights() {
-  if (!od.isConfigured() || !od.getAblage()) return { doc: true, mon: true, kon: true, admin: true, owner: true };
+  // eigenes OneDrive: Besitzer – Module nach eigenen Häkchen (beim Abgleich geladen), vorher alle
+  if (!od.isConfigured() || !od.getAblage()) return (od.isConfigured() && S.state.rights && S.state.rights.owner) ? S.state.rights : { doc: true, mon: true, kon: true, ter: true, terEdit: true, admin: true, owner: true };
   return S.state.rights || null;
 }
 function renderAccessPage(app, kind) {
@@ -510,7 +514,7 @@ async function recheckAccess(btn) {
   } catch (e) { console.warn("Zugriff prüfen", e); }
   finally { accessChecking = false; }
   const r = S.state.rights;
-  if (r && (r.doc || r.mon || r.kon)) { render(); return; }
+  if (r && (sync.anyModule(r) || r.admin)) { render(); return; }
   if (btn) {
     btn.disabled = false; btn.textContent = "Erneut prüfen";
     const why = sync.status.kind === "error" && sync.status.message ? ` (${sync.status.message})` : "";
@@ -659,10 +663,11 @@ window.addEventListener("scroll", () => { if (!toTopRaf) toTopRaf = requestAnima
 
 const MON_VIEWS_UI = ["mon", "monplan", "monbuehnen", "monpersonal"];
 const KON_VIEWS_UI = ["konplan", "kon", "konpersonal"];
+const TER_VIEWS_UI = ["terplan"]; // BauTer: nur der Reiter Planung
 // Modul öffnet mit dem ersten Reiter (Planung)
 // „Bauvorhaben“ (bv) ist der gemeinsame Bereich aller Module: Liste, Karte, Archiv – jeder darf ihn nutzen
-const START_VIEW = { bv: "bvlist", doc: "projects", mon: "monplan", kon: "konplan" };
-const VIEWS_OF = { bv: ["bvlist", "map", "archive"], doc: ["projects"], mon: MON_VIEWS_UI, kon: KON_VIEWS_UI };
+const START_VIEW = { bv: "bvlist", doc: "projects", mon: "monplan", kon: "konplan", ter: "terplan" };
+const VIEWS_OF = { bv: ["bvlist", "map", "archive"], doc: ["projects"], mon: MON_VIEWS_UI, kon: KON_VIEWS_UI, ter: TER_VIEWS_UI };
 function renderInner() {
   pendingRender = false;
   if (S.state.view !== "archive" || S.state.selectedProjectId) filterText = "";
@@ -679,14 +684,15 @@ function renderInner() {
   if (locked) { renderLogin(app); return; }
   // gemeinsame Ablage: erst Zugriff prüfen
   const rights = currentRights();
-  if (!rights || (!rights.doc && !rights.mon && !rights.kon) || (od.getAblage() && od.getAuthError())) {
+  // ohne Modul: kein Zugriff – außer Besitzer/Admin (Bauvorhaben und Einstellungen bleiben erreichbar)
+  if (!rights || (!sync.anyModule(rights) && !rights.admin) || (od.getAblage() && od.getAuthError())) {
     document.body.classList.add("locked");
     renderAccessPage(app, !rights && !od.getAuthError() ? "checking" : "none");
     return;
   }
   // Sparte ohne Recht -> auf die erste erlaubte wechseln
   if (S.state.sparte !== "bv" && !rights[S.state.sparte]) {
-    const sp = ["doc", "mon", "kon"].find((x) => rights[x]);
+    const sp = sync.RIGHT_KEYS.find((x) => rights[x]) || "bv";
     S.state.sparte = sp;
     if (S.state.view !== "settings") S.state.view = START_VIEW[sp];
   }
@@ -713,6 +719,7 @@ function renderInner() {
     else if (st.view === "kon") renderKonStart(app);
     else renderKonPlan(app);
   }
+  else if (st.sparte === "ter") renderTerPlan(app);
   else {
     const { p, d } = ctx();
     if (p) { renderProjectDetail(app, p, d); if (st.bvPop && !p.own) renderBvDetail(app, p); } // „BV-Daten“: Fenster über den Dokus
@@ -737,12 +744,14 @@ function updateHeader() {
     tabKonPlan: "konplan",
     tabKon: "kon",
     tabKonPersonal: "konpersonal",
+    tabTerPlan: "terplan",
   };
   const inSettings = st.view === "settings"; // spartenübergreifend: Stahlwork-Logo, keine Reiter
   document.body.classList.toggle("sparte-bv", st.sparte === "bv" && !inSettings);
   document.body.classList.toggle("sparte-doc", st.sparte === "doc" && !inSettings);
   document.body.classList.toggle("sparte-mon", st.sparte === "mon");
   document.body.classList.toggle("sparte-kon", st.sparte === "kon");
+  document.body.classList.toggle("sparte-ter", st.sparte === "ter");
   document.body.classList.toggle("view-settings", inSettings); // Einstellungen gehören zu keiner Sparte
   // oben rechts: Logo der aktuellen Sparte, in den Einstellungen das Stahlwork-Logo
   const sp = SPARTEN.find((x) => x.id === st.sparte) || SPARTEN[0];
@@ -1173,8 +1182,10 @@ function bvRowMeta(p, rr) {
   const parts = [];
   const mon = rr.mon && p.number ? monInfo(p.number) : null;
   const kon = rr.kon && p.number ? konInfo(p.number) : null;
+  const ter = rr.ter && p.number ? terInfo(p.number) : null;
   if (mon) parts.push(`<span class="muted">${h(mon.text)}</span>`);
   if (kon) parts.push(`<span class="muted">${h(kon.text)}</span>`);
+  if (ter) parts.push(`<span class="muted">${h(ter.text)}</span>`);
   if (rr.doc) parts.push(docsMeta(p));
   return parts.join("");
 }
@@ -1182,11 +1193,28 @@ function bvRowMeta(p, rr) {
 /* =========================================================
    BauDoc: Startseite = Favoriten (+ Suche in allen BV)
 ========================================================= */
+// Hinweis: als Projektleiter neu zugewiesene BV wurden zu den Favoriten hinzugefügt (siehe pl.js)
+function renderPlHint(app) {
+  const st = S.state;
+  const xs = (Array.isArray(st.plHint) ? st.plHint : []).filter((x) => x && findProject(x.id));
+  if (!xs.length) { if (st.plHint && st.plHint.length) { st.plHint = []; saveSoon(); } return; }
+  for (const x of xs) {
+    const p = findProject(x.id);
+    const c = el(`<div class="card hint-pl"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.9 6.2.7-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.2-.7z"/></svg>
+      <div class="grow"><b>Neues BV als Projektleiter zugewiesen:</b> <span class="bv-num">${h(p.number)}</span> ${h(p.title)}<div class="muted small-note">Zu den Favoriten hinzugefügt – lässt sich wie gewohnt wieder entfernen.</div></div>
+      <button type="button" class="secondary small" data-open>Öffnen</button><button type="button" class="icon-btn" data-x aria-label="Hinweis schließen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`);
+    const drop = () => { st.plHint = (st.plHint || []).filter((y) => y.id !== x.id); saveSoon(); };
+    $("[data-open]", c).onclick = () => { drop(); go({ sparte: "doc", view: "projects", selectedProjectId: p.id, selectedDocId: null }); };
+    $("[data-x]", c).onclick = () => { drop(); c.remove(); };
+    app.appendChild(c);
+  }
+}
 function renderDocHome(app) {
   const st = S.state;
   const sorted = st.projects.slice().sort((a, b) => a.number.localeCompare(b.number) || a.title.localeCompare(b.title));
   const favs = sorted.filter((p) => p.fav);
   app.appendChild(el(`<div class="page-head"><h1>Meine Bauvorhaben</h1></div>`));
+  renderPlHint(app);
   const isCode = renderCodeCheck(app);
   if (isCode && !sorted.some(matches)) return;
   if (!favs.length && !listFilter.trim() && !filterText.trim()) {
@@ -1644,15 +1672,17 @@ function renderMap(app) {
         const mon = rr.mon ? monInfo(p.number) : null;
         const monBtn = rr.mon && p.number;
         const kon = rr.kon && p.number ? konInfo(p.number) : null;
+        const ter = rr.ter && p.number ? terInfo(p.number) : null;
         return `<div class="mp-row"><div class="mp-name">${p.fav && !arch ? '<span class="star">★</span>' : ""}<span class="bv-num">${h(p.number)}</span> ${h(p.client || p.title)}${arch ? ' <span class="arch-tag">Archiv</span>' : ""}</div>
-          ${mon ? `<div class="mp-sub">${h(mon.text)}</div>` : ""}${kon ? `<div class="mp-sub">${h(kon.text)}</div>` : ""}
-          <div class="mp-acts">${rr.doc ? `<button type="button" data-pid="${h(p.id)}" data-arch="${arch ? 1 : ""}">BauDoc</button>` : ""}${monBtn ? `<button type="button" data-monbv="${h(p.number)}" data-montitle="${h(p.title)}">BauMon</button>` : ""}${rr.kon && p.number ? `<button type="button" data-konbv="${h(p.number)}" data-kontitle="${h(p.title)}">BauKon</button>` : ""}</div></div>`;
+          ${mon ? `<div class="mp-sub">${h(mon.text)}</div>` : ""}${kon ? `<div class="mp-sub">${h(kon.text)}</div>` : ""}${ter ? `<div class="mp-sub">${h(ter.text)}</div>` : ""}
+          <div class="mp-acts">${rr.doc ? `<button type="button" data-pid="${h(p.id)}" data-arch="${arch ? 1 : ""}">BauDoc</button>` : ""}${monBtn ? `<button type="button" data-monbv="${h(p.number)}" data-montitle="${h(p.title)}">BauMon</button>` : ""}${rr.kon && p.number ? `<button type="button" data-konbv="${h(p.number)}" data-kontitle="${h(p.title)}">BauKon</button>` : ""}${rr.ter && p.number ? `<button type="button" data-terbv="${h(p.number)}" data-tertitle="${h(p.title)}">BauTer</button>` : ""}</div></div>`;
       }).join("")}</div>`);
     }
     map.addLayer(clusters);
     map.on("popupopen", (e) => {
       $$("[data-monbv]", e.popup.getElement()).forEach((b) => { b.onclick = () => openBVinMon(b.dataset.monbv, b.dataset.montitle); });
       $$("[data-konbv]", e.popup.getElement()).forEach((b) => { b.onclick = () => openBVinKon(b.dataset.konbv, b.dataset.kontitle); });
+      $$("[data-terbv]", e.popup.getElement()).forEach((b) => { b.onclick = () => openBVinTer(b.dataset.terbv, b.dataset.tertitle); });
       $$("[data-pid]", e.popup.getElement()).forEach((b) => {
         b.onclick = () => {
           if (b.dataset.arch) {
@@ -1778,6 +1808,10 @@ function renderBvDetail(app, p) {
           </div>
           <div class="place-geo" id="placeGeo"></div>
         </div>
+        <div>
+          <label class="field-label" for="projPl">Projektleiter</label>
+          <div id="projPlBox"></div>
+        </div>
       </div>
       <div class="row wrap actions">
         <button class="secondary" id="archP" type="button">Archivieren</button>
@@ -1853,11 +1887,18 @@ function renderBvDetail(app, p) {
     showPlaceGeo(cur);
   });
   showPlaceGeo(p);
+  // Projektleiter: Nutzer der App oder freier Name (für alle änderbar, wie Bauherr und Ort)
+  $("#projPlBox", head).appendChild(plField({ id: "projPl", value: p.pl || "", mail: p.plMail || "", placeholder: "Nutzer der App oder freier Name" }, (name, mail) => {
+    const cur = findProject(p.id);
+    if (cur && setPl(cur, name, mail)) sync.schedule(1500);
+  }));
+  loadPlNames(sync.listDevices);
 
   const mods = [];
   if (rr.doc) mods.push({ id: "doc", name: "BauDoc", icon: "sparte-baudoc.svg", info: docsMeta(p), btn: "Dokus öffnen" });
   if (rr.mon) { const m = p.number ? monInfo(p.number) : null; mods.push({ id: "mon", name: "BauMon", icon: "sparte-baumon.svg", info: `<span class="muted">${h(m ? m.text : "Keine Montage geplant")}</span>`, btn: "In BauMon" }); }
   if (rr.kon) { const k = p.number ? konInfo(p.number) : null; mods.push({ id: "kon", name: "BauKon", icon: "sparte-baukon.svg", info: `<span class="muted">${h(k ? k.text : "Keine Konstruktion geplant")}</span>`, btn: "In BauKon" }); }
+  if (rr.ter && p.number) { const x = terInfo(p.number); mods.push({ id: "ter", name: "BauTer", icon: "sparte-bauter.svg", info: `<span class="muted">${h(x ? x.text : "Nicht in der Terminplanung")}</span>`, btn: "In BauTer" }); }
   if (mods.length) {
     const card = el(`<div class="card list-card bv-mods"><h3 class="section-title">Module</h3>${mods.map((m) => `
       <div class="bv-mod" data-mod="${m.id}">
@@ -1870,6 +1911,7 @@ function renderBvDetail(app, p) {
         const id = r.dataset.mod;
         if (id === "doc") go({ sparte: "doc", view: "projects", selectedProjectId: p.id, selectedDocId: null });
         else if (id === "mon") openBVinMon(p.number, p.title);
+        else if (id === "ter") openBVinTer(p.number, p.title);
         else openBVinKon(p.number, p.title);
       };
     });
@@ -3101,21 +3143,25 @@ function devLines(mail, minV) {
   }).join("");
 }
 
-// Module mit eigenem Recht (neue Module hier ergänzen – Liste und Bearbeiten passen sich an)
-const RIGHT_MODS = [["doc", "BauDoc"], ["mon", "BauMon"], ["kon", "BauKon"]];
-function modChips(u, all) {
-  const on = RIGHT_MODS.filter(([k]) => all || (u && u[k]));
-  return `<span class="r-mods">${on.length ? on.map(([, l]) => `<span class="r-mod">${l}</span>`).join("") : `<span class="muted">kein Modul</span>`}</span>`;
+// Module mit eigenem Recht (neue Module hier ergänzen – Tabelle und Fenster passen sich an)
+const RIGHT_MODS = [["doc", "BauDoc"], ["mon", "BauMon"], ["kon", "BauKon"], ["ter", "BauTer"]];
+const RIGHT_KEYS_UI = RIGHT_MODS.map(([k]) => k);
+const ICO_EYE = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
+const ICO_PEN = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4.5l3 3L8 17l-4 1 1-4z"/></svg>`;
+const ICO_OK = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+// Text der eigenen Rechte (z. B. „BauDoc, BauTer (lesen)“)
+function rightsText(r) {
+  return RIGHT_MODS.filter(([k]) => r[k]).map(([k, l]) => (k === "ter" ? `${l} (${r.terEdit ? "bearbeiten" : "lesen"})` : l)).join(", ");
 }
 
-/* ---------- Einstellungen: Benutzer und Rechte (nur Verwalter) ---------- */
+/* ---------- Einstellungen: Benutzer und Rechte (nur Besitzer und Admins) ---------- */
 function renderRightsCard(app) {
   const r = currentRights() || {};
   const ab = od.getAblage();
   if (ab && !r.admin) {
     const c = el(`<div class="card"><h3 class="section-title">Gemeinsame Ablage</h3>
       <p>Du arbeitest in der gemeinsamen Ablage von <b>${h(ab.owner || "Kollege")}</b>.</p>
-      <p class="muted">Deine Rechte: ${[r.doc ? "BauDoc" : "", r.mon ? "BauMon" : "", r.kon ? "BauKon" : ""].filter(Boolean).join(", ") || "keine"}</p>
+      <p class="muted">Deine Rechte: ${h(rightsText(r)) || "keine"}</p>
       <button class="secondary" type="button" id="leaveAb">Gemeinsame Ablage verlassen</button></div>`);
     app.appendChild(c);
     $("#leaveAb", c).onclick = () => leaveAblage({ block: true });
@@ -3127,21 +3173,30 @@ function renderRightsCard(app) {
   const me = String((od.getAccount() || {}).username || "").toLowerCase();
   const admins = (data.admins || []).map((x) => String(x).toLowerCase());
   const users = Object.entries(data.users || {}).filter(([mail]) => mail !== me).sort((a, b) => a[0].localeCompare(b[0])); // eigene Zeile steht oben
+  // Rechte einer Zeile – wie sie gelten (Besitzer/Admin ohne eigene Häkchen: alle Module)
+  const rowRights = (mail) => sync.rightsFor(data, mail, !ab && mail === me);
   const tam = st.rightsTampered;
   loadDevices();
   const minV = data.minVersion || "";
-  const card = el(`<div class="card rights-card"><h3 class="section-title">Benutzer und Rechte</h3>
+  const cell = (rw, k) => {
+    if (k === "ter") return rw.terEdit ? `<td class="r-on" title="bearbeiten">${ICO_PEN}</td>` : rw.ter ? `<td class="r-on" title="lesen">${ICO_EYE}</td>` : `<td class="r-off">–</td>`;
+    return rw[k] ? `<td class="r-on">${ICO_OK}</td>` : `<td class="r-off">–</td>`;
+  };
+  const row = (mail, own) => {
+    const rw = rowRights(mail);
+    const badge = own ? (ab ? "Admin" : "Besitzer") : "";
+    return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""} tabindex="0" title="Bearbeiten"><td class="r-user"><span class="r-mail">${h(mail)}</span>${badge ? ` <span class="p-badge">${badge}</span>` : ""}${devLines(mail, minV)}</td>
+      ${RIGHT_MODS.map(([k]) => cell(rw, k)).join("")}${rw.admin ? `<td class="r-on">${ICO_OK}</td>` : `<td class="r-off">–</td>`}</tr>`;
+  };
+  const card = el(`<div class="card rights-card"><div class="r-head"><h3 class="section-title">Benutzer und Rechte</h3><button type="button" class="secondary small" id="rNew">+ Benutzer</button></div>
     <p class="muted">${ab ? `Gemeinsame Ablage von ${h(ab.owner || "")}.` : "Die Daten liegen in deinem OneDrive (Ordner Stahlwork). Hier legst du fest, wer sie mit Stahlwork nutzen darf."} Wer hier nicht steht, hat keinen Zugriff.</p>
     ${tam ? `<div class="r-tamper"><p class="error-text small-note">Die Rechte-Datei wurde außerhalb der App geändert${tam.by ? ` (von ${h(tam.by)})` : ""}${tam.at ? `, ${h(formatDateTimeDE(new Date(tam.at)))}` : ""}. Diese Änderung gilt nicht – es gilt weiter die letzte Fassung von dir bzw. einem Admin${tam.restored ? "; sie wurde wiederhergestellt" : ""}.</p><button type="button" class="secondary small" id="rTamOk">OK</button></div>` : ""}
-    <div class="r-row r-me"><div class="r-main"><span class="r-mail">${h(me)}</span> <span class="p-badge">${ab ? "Admin" : "Besitzer"}</span>${modChips(null, true)}${devLines(me, minV)}</div><div class="r-act"></div></div>
-    ${users.map(([mail, u]) => { const adm = admins.includes(mail); return `<div class="r-row" data-mail="${h(mail)}"><div class="r-main"><span class="r-mail">${h(mail)}</span>${adm ? ' <span class="p-badge">Admin</span>' : ""}${modChips(u, adm)}${devLines(mail, minV)}</div>
-      <div class="r-act"><button type="button" class="secondary small icon-only" data-edit title="Bearbeiten" aria-label="${h(mail)} bearbeiten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg></button></div></div>`; }).join("")}
-    <div class="r-add"><input type="email" id="rMail" placeholder="${h((CONFIG.orgDomains || [])[0] ? "name@" + CONFIG.orgDomains[0] : "vorname.nachname@…")}" autocomplete="off">
-      <div class="r-add-mods">${RIGHT_MODS.map(([k, label], i) => `<label class="r-chk"><input type="checkbox" id="r${k[0].toUpperCase() + k.slice(1)}"${i === 0 ? " checked" : ""}> <span>${label}</span></label>`).join("")}
-      <button type="button" class="primary small" id="rAdd">Hinzufügen</button></div></div>
-    <div class="r-invite"><p class="muted">Einladen: Person oben eintragen, dann diesen Link schicken. Sie öffnet ihn einmal und meldet sich an.</p>
+    <div class="r-scroll"><table class="r-table"><thead><tr><th>Benutzer</th>${RIGHT_MODS.map(([, l]) => `<th>${l}</th>`).join("")}<th>Admin</th></tr></thead>
+      <tbody>${row(me, true)}${users.map(([mail]) => row(mail, false)).join("")}</tbody></table></div>
+    <p class="muted small-note r-legend">Zeile antippen zum Bearbeiten · BauTer: <span class="r-ico">${ICO_EYE}</span> lesen, <span class="r-ico">${ICO_PEN}</span> bearbeiten</p>
+    <div class="r-invite"><p class="muted">Einladen: Person mit „+ Benutzer“ eintragen, dann diesen Link schicken. Sie öffnet ihn einmal und meldet sich an.</p>
       <button type="button" class="secondary" id="rLink">Einladungslink kopieren</button></div>
-    <p class="muted small-note">Admins dürfen Benutzer und Rechte verwalten und haben alle Module. Die Rechte-Datei können nur du${ab ? " (bzw. der Besitzer der Ablage)" : ""} und Admins ändern – Änderungen von anderen (z. B. direkt in OneDrive) werden nicht übernommen.</p>
+    <p class="muted small-note">Admins dürfen Benutzer und Rechte verwalten; ihre Module bekommen sie wie alle anderen über die Häkchen. Die Rechte-Datei können nur du${ab ? " (bzw. der Besitzer der Ablage)" : ""} und Admins ändern – Änderungen von anderen (z. B. direkt in OneDrive) werden nicht übernommen.</p>
     ${!ab ? `<details class="r-join"><summary>Einladung von einem Kollegen erhalten?</summary>
         <p class="muted">Einladungslink hier einfügen – z. B. in der App auf dem Home-Bildschirm, wenn sich der Link dort nicht öffnen lässt.</p>
         <div class="row"><input type="url" id="rJoin" placeholder="https://…?ablage=…" autocomplete="off"><button type="button" class="primary small" id="rJoinBtn">Beitreten</button></div></details>` : ""}
@@ -3159,50 +3214,60 @@ function renderRightsCard(app) {
   const tok = $("#rTamOk", card); if (tok) tok.onclick = () => { st.rightsTampered = null; saveSoon(); render(); };
   // Änderung als Schritt merken; beim Abgleich auf den aktuellen Stand der Rechte-Datei angewendet
   const save = (...ops) => { st.rightsOps = [...(st.rightsDirty ? st.rightsOps || [] : []), ...ops]; st.rightsDirty = true; saveSoon(); sync.schedule(500); render(); };
-  for (const row of $$(".r-row[data-mail]", card)) {
-    const mail = row.dataset.mail;
-    const remove = async () => {
-      if (!confirm(`${mail} entfernen?\n\nDie Person hat danach keinen Zugriff mehr auf Stahlwork-Daten.`)) return false;
-      try { await sync.unshare(mail); } catch (e) { toast("OneDrive-Freigabe konnte nicht entfernt werden: " + (e.message || e) + (ab ? " – bitte den Besitzer der Ablage bitten, sie im OneDrive zu entfernen." : " – bitte im OneDrive prüfen."), "warn", 9000); }
-      save({ mail, del: true });
-    };
-    // Bearbeiten in einem eigenen Fenster (kein versehentliches Umschalten in der Liste)
-    $("[data-edit]", row).onclick = () => {
-      const u = (data.users || {})[mail] || {};
-      const adm0 = admins.includes(mail);
-      const body = el(`<div class="mon-form"><p><b>${h(mail)}</b></p>
-        <label class="opt-row"><input type="checkbox" class="e-doc" ${u.doc || adm0 ? "checked" : ""}> <span>BauDoc</span></label>
-        <label class="opt-row"><input type="checkbox" class="e-mon" ${u.mon || adm0 ? "checked" : ""}> <span>BauMon</span></label>
-        <label class="opt-row"><input type="checkbox" class="e-kon" ${u.kon || adm0 ? "checked" : ""}> <span>BauKon</span></label>
-        <label class="opt-row"><input type="checkbox" class="e-admin" ${adm0 ? "checked" : ""}> <span><b>Admin</b> – darf Benutzer und Rechte verwalten (hat alle Module)</span></label></div>`);
-      const admBox = $(".e-admin", body);
-      const syncAdm = () => { for (const c of $$(".e-doc, .e-mon, .e-kon", body)) { if (admBox.checked) c.checked = true; c.disabled = admBox.checked; } };
-      admBox.onchange = syncAdm; syncAdm();
-      monModal("Rechte bearbeiten", body, [
-        { label: "Entfernen", cls: "danger-outline", fn: () => { remove(); } },
-        { label: "Abbrechen", fn: () => {} },
-        { label: "Speichern", cls: "primary", fn: () => {
-          const doc = $(".e-doc", body).checked, mon = $(".e-mon", body).checked, kon = $(".e-kon", body).checked, adm = admBox.checked;
-          if (!doc && !mon && !kon) { toast("Mindestens ein Modul – sonst „Entfernen“.", "warn"); return false; }
-          if (adm && !adm0 && !confirm(`${mail} zum Admin machen?\n\nAdmins dürfen Benutzer und Rechte verwalten (auch weitere Admins ernennen) und haben alle Module.`)) return false;
-          save({ mail, user: { doc, mon, kon }, admin: adm });
-        } },
-      ]);
-    };
-  }
-  $("#rAdd", card).onclick = async () => {
-    const mail = $("#rMail", card).value.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(mail)) { toast("Bitte eine gültige E-Mail-Adresse (Anmeldename) eingeben.", "warn"); return; }
-    const doms = (CONFIG.orgDomains || []).map((d) => String(d).toLowerCase());
-    if (doms.length && !doms.includes(mail.split("@")[1])) { toast(`Nur Firmenadressen möglich (@${doms.join(", @")}).`, "warn", 6000); return; }
-    if (mail === me || (data.users || {})[mail]) { toast("Diese Person steht schon in der Liste.", "warn"); return; }
-    const doc = $("#rDoc", card).checked, mon = $("#rMon", card).checked, kon = $("#rKon", card).checked;
-    if (!doc && !mon && !kon) { toast("Bitte mindestens ein Modul anhaken.", "warn"); return; }
-    // Ordner Stahlwork für die Person freigeben (Bearbeiten) – als Admin in der gemeinsamen Ablage nur, wenn OneDrive es erlaubt
-    try { await sync.share(mail); toast(`${mail}: Ordner Stahlwork freigegeben. Jetzt den Einladungslink schicken.`, "info", 6000); }
-    catch (e) { toast("Freigabe im OneDrive nicht möglich: " + (e.message || e) + (ab ? " – bitte den Besitzer der Ablage bitten, den Ordner Stahlwork für die Person freizugeben (Bearbeiten)." : " – bitte den Ordner Stahlwork selbst für die Person freigeben (Bearbeiten)."), "warn", 10000); }
-    save({ mail, user: { doc, mon, kon } });
+  const remove = async (mail) => {
+    if (!confirm(`${mail} entfernen?\n\nDie Person hat danach keinen Zugriff mehr auf Stahlwork-Daten.`)) return false;
+    try { await sync.unshare(mail); } catch (e) { toast("OneDrive-Freigabe konnte nicht entfernt werden: " + (e.message || e) + (ab ? " – bitte den Besitzer der Ablage bitten, sie im OneDrive zu entfernen." : " – bitte im OneDrive prüfen."), "warn", 9000); }
+    save({ mail, del: true });
   };
+  // Fenster zum Anlegen (mail = null) und Bearbeiten – eigene Zeile: nur die Module
+  const editWin = (mail) => {
+    const isNew = !mail, self = mail === me;
+    const rw = isNew ? { doc: true } : rowRights(mail);
+    const adm0 = !isNew && admins.includes(mail);
+    let ter = rw.terEdit ? "edit" : rw.ter ? "read" : "";
+    const body = el(`<div class="mon-form r-form">
+        ${isNew ? `<label class="field-label" for="eMail">E-Mail (Anmeldename)</label><input type="email" id="eMail" class="e-mail" placeholder="${h((CONFIG.orgDomains || [])[0] ? "name@" + CONFIG.orgDomains[0] : "vorname.nachname@…")}" autocomplete="off">` : `<p><b>${h(mail)}</b>${self ? ` <span class="p-badge">${ab ? "Admin" : "Besitzer"}</span>` : ""}</p>`}
+        <label class="field-label">Module</label>
+        ${RIGHT_MODS.filter(([k]) => k !== "ter").map(([k, l]) => `<label class="opt-row"><input type="checkbox" class="e-${k}" ${rw[k] ? "checked" : ""}> <span>${l}</span></label>`).join("")}
+        <div class="opt-row r-ter"><span>BauTer</span><div class="seg e-ter" role="group"><button type="button" data-t="">kein</button><button type="button" data-t="read">lesen</button><button type="button" data-t="edit">bearbeiten</button></div></div>
+        ${self ? "" : `<label class="opt-row"><input type="checkbox" class="e-admin" ${adm0 ? "checked" : ""}> <span><b>Admin</b> – darf Benutzer und Rechte verwalten</span></label>`}</div>`);
+    const seg = $(".e-ter", body);
+    const drawSeg = () => $$("[data-t]", seg).forEach((b) => b.classList.toggle("on", b.dataset.t === ter));
+    $$("[data-t]", seg).forEach((b) => { b.onclick = () => { ter = b.dataset.t; drawSeg(); }; });
+    drawSeg();
+    const acts = [];
+    if (!isNew && !self) acts.push({ label: "Entfernen", cls: "danger-outline", fn: () => { remove(mail); } });
+    acts.push({ label: "Abbrechen", fn: () => {} });
+    acts.push({ label: isNew ? "Hinzufügen" : "Speichern", cls: "primary", fn: () => {
+      const mods = { doc: $(".e-doc", body).checked, mon: $(".e-mon", body).checked, kon: $(".e-kon", body).checked, ter: !!ter, terEdit: ter === "edit" };
+      const adm = self ? true : $(".e-admin", body).checked;
+      const any = RIGHT_KEYS_UI.some((k) => mods[k]);
+      if (!any && !adm) { toast(isNew ? "Bitte mindestens ein Modul wählen." : "Mindestens ein Modul – sonst „Entfernen“.", "warn"); return false; }
+      if (self) { save(ab ? { mail, user: { ...mods, own: true } } : { ownerRights: mods }); return; }
+      if (isNew) {
+        const m = $(".e-mail", body).value.trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(m)) { toast("Bitte eine gültige E-Mail-Adresse (Anmeldename) eingeben.", "warn"); return false; }
+        const doms = (CONFIG.orgDomains || []).map((d) => String(d).toLowerCase());
+        if (doms.length && !doms.includes(m.split("@")[1])) { toast(`Nur Firmenadressen möglich (@${doms.join(", @")}).`, "warn", 6000); return false; }
+        if (m === me || (data.users || {})[m]) { toast("Diese Person steht schon in der Liste.", "warn"); return false; }
+        if (adm && !confirm(`${m} zum Admin machen?\n\nAdmins dürfen Benutzer und Rechte verwalten (auch weitere Admins ernennen).`)) return false;
+        // Ordner Stahlwork für die Person freigeben (Bearbeiten) – als Admin in der gemeinsamen Ablage nur, wenn OneDrive es erlaubt
+        sync.share(m).then(() => toast(`${m}: Ordner Stahlwork freigegeben. Jetzt den Einladungslink schicken.`, "info", 6000))
+          .catch((e) => toast("Freigabe im OneDrive nicht möglich: " + (e.message || e) + (ab ? " – bitte den Besitzer der Ablage bitten, den Ordner Stahlwork für die Person freizugeben (Bearbeiten)." : " – bitte den Ordner Stahlwork selbst für die Person freigeben (Bearbeiten)."), "warn", 10000));
+        save({ mail: m, user: { ...mods, own: true }, ...(adm ? { admin: true } : {}) });
+        return;
+      }
+      if (adm && !adm0 && !confirm(`${mail} zum Admin machen?\n\nAdmins dürfen Benutzer und Rechte verwalten (auch weitere Admins ernennen).`)) return false;
+      save({ mail, user: { ...mods, own: true }, admin: adm });
+    } });
+    monModal(isNew ? "Benutzer hinzufügen" : self ? "Eigene Rechte" : "Rechte bearbeiten", body, acts);
+    if (isNew) setTimeout(() => { const i = $(".e-mail", body); if (i) i.focus(); }, 50);
+  };
+  for (const tr of $$("tr[data-mail]", card)) {
+    tr.onclick = (e) => { if (e.target.closest("a, button")) return; editWin(tr.dataset.mail); };
+    tr.onkeydown = (e) => { if (e.key === "Enter") editWin(tr.dataset.mail); };
+  }
+  $("#rNew", card).onclick = () => editWin(null);
   const jb = $("#rJoinBtn", card);
   if (jb) jb.onclick = () => { const t = $("#rJoin", card).value.trim(); const m = t.match(/[?&]ablage=([^&#\s]+)/); joinAblage(m ? m[1] : t); };
   const lk = $("#rLink", card);
@@ -3612,6 +3677,12 @@ function versionMismatch() {
     try { await db.outboxPut({ id: "konpdf:" + name, kon: true, name, blob }); } catch { return false; }
     await sync.updateOutboxCount(); sync.schedule(800); return true;
   }, schedule: () => sync.schedule(2000), account: () => od.getAccount(), createBV: quickCreateBV, openMail, findBV: (n) => { const p = findByNumber(n); return p ? { p, archived: S.state.archivedProjects.includes(p) } : null; }, placeSuggest: (input, list, cb) => attachPlaceSuggest(input, list, cb), projects: () => S.state.projects.slice().sort((a, b) => a.number.localeCompare(b.number)) });
+  initTerUI({ el, $, $$, go, render, busy: setBusy, openPdf: openPdfPreview, storeTerPdf: async (blob, name) => {
+    // Terminplan in OneDrive ablegen (BauTer/Terminplan); nur wer BauTer bearbeiten darf
+    if (!od.isConfigured() || !od.getAccount() || !terCanEdit()) return false;
+    try { await db.outboxPut({ id: "terpdf:" + name, ter: true, name, blob }); } catch { return false; }
+    await sync.updateOutboxCount(); sync.schedule(800); return true;
+  }, schedule: () => sync.schedule(2000), listDevices: sync.listDevices, findBV: (n) => { const p = findByNumber(n); return p ? { p, archived: S.state.archivedProjects.includes(p) } : null; } });
   const rkey = () => JSON.stringify([S.state.rights, S.state.rightsTampered, S.state.view === "settings" ? S.state.rightsData : 0]); // auch Hinweis und geänderte Rechte-Liste sofort zeigen
   let rightsKey = rkey();
   sync.onStatus(() => {
@@ -3623,7 +3694,7 @@ function versionMismatch() {
   });
   sync.onData(() => requestRender());
   // ältere Jahre der Planung geladen: Ansicht (und ggf. Suche) neu zeichnen
-  for (const A of [monArchive, konArchive]) A.onLoad(() => { requestRender(); if (!$("#drawer").hidden && $("#gSearch").value.trim()) renderSearch(); });
+  for (const A of [monArchive, konArchive, terArchive]) A.onLoad(() => { requestRender(); if (!$("#drawer").hidden && $("#gSearch").value.trim()) renderSearch(); });
   onChange((kind) => {
     if (kind === "data") { sync.refreshStatus(); sync.schedule(4000); }
   });

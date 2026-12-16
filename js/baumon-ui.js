@@ -9,6 +9,7 @@ import { escapeHtml as h, toast } from "./util.js";
 import { buildPlanPdf } from "./baumon-pdf.js";
 import { HOL_SHORT, schoolHoliday } from "./plan-core.js";
 import { abwListHtml, wireAbwList } from "./abw-list.js";
+import * as T from "./bauter.js";
 let monAbwAll = false; // Personal → Abwesenheit: alle statt der nächsten 14 Tage
 
 let U = null; // Hilfsfunktionen aus app.js: el, $, $$, go, render, schedule, account, projects
@@ -127,6 +128,9 @@ export function renderMonStart(app) {
     U.$("#toBuehnen", card).onclick = () => U.go({ view: "monbuehnen" });
   }
 
+  // Demnächst laut Terminplanung (BauTer): laufende Woche + 2 Wochen, nur BV ohne Einsatz
+  upcomingCard(app, t);
+
   // Heute krank / im Urlaub
   const abwHeute = M.absentOn(t).sort((a, b) => (M.get("monteure", a.monteurId).name).localeCompare(M.get("monteure", b.monteurId).name, "de"));
   if (abwHeute.length) {
@@ -159,6 +163,35 @@ export function renderMonStart(app) {
   U.$$("[data-eid]", card).forEach((b) => { b.onclick = () => openEinsatz(M.get("einsaetze", b.dataset.eid)); });
   app.appendChild(card);
   bindStammButtons(app);
+}
+
+// Montagen aus der Terminplanung, für die es noch keinen Einsatz gibt; Lieferungen nur zur Info (nicht in der Planung)
+function upcomingCard(app, t) {
+  let ms = [];
+  try { ms = T.upcomingMontagen(t); } catch (e) { console.warn("BauTer", e); return; }
+  const es = M.list("einsaetze");
+  ms = ms.filter((m) => m.lief || !es.some((e) => e.bvNumber === m.bvNumber && e.bis >= t && e.von <= m.bis));
+  if (!ms.length) return;
+  const mo = M.mondayOf(t), so = M.addDays(mo, 20);
+  const kwA = M.isoWeek(mo), kwB = M.isoWeek(so);
+  const row = (m) => {
+    const hit = U.findBV ? U.findBV(m.bvNumber) : null, p = hit ? hit.p : null;
+    const when = m.von === m.bis ? `${M.wdName(m.von)} ${M.shortDate(m.von)}` : `${M.shortDate(m.von)}–${M.shortDate(m.bis)}`;
+    return `<div class="ter-up-row"><span class="ter-up-bar ${m.lief ? "l" : ""}"></span><div class="grow"><b><span class="bv-num">${h(m.bvNumber)}</span> ${h(p ? p.client || p.title : (T.planOf(m.bvNumber) || {}).baustelle || "")}</b>${p && p.place ? ` <span class="muted">· ${h(p.place)}</span>` : ""}${p && p.pl ? ` <span class="muted">· PL ${h(p.pl)}</span>` : ""}
+      <div class="muted">${h(when)}${m.lief ? " · nur Lieferung" : m.txt ? " · " + h(m.txt) : ""}</div></div>
+      ${m.lief ? `<span class="muted ter-up-note">nicht in der Planung</span>` : editable() ? `<button type="button" class="secondary small" data-mid="${h(m.id)}">Einsatz anlegen</button>` : ""}</div>`;
+  };
+  const card = U.el(`<div class="card ter-up"><h3 class="section-title">Demnächst laut Terminplanung</h3>
+    <div class="muted ter-up-sub">laufende Woche + 2 Wochen (KW ${kwA}–${kwB}) · nur BV ohne Einsatz</div>${ms.map(row).join("")}</div>`);
+  U.$$("[data-mid]", card).forEach((b) => {
+    b.onclick = () => {
+      const m = T.get("montage", b.dataset.mid);
+      if (!m) return;
+      const hit = U.findBV ? U.findBV(m.bvNumber) : null;
+      openEinsatz(null, { bvNumber: m.bvNumber, baustelle: hit ? hit.p.title : (T.planOf(m.bvNumber) || {}).baustelle || "", von: m.von < t ? t : m.von, bis: m.bis });
+    };
+  });
+  app.appendChild(card);
 }
 
 function vermieterName(id) { const v = M.get("vermieter", id); return v ? v.firma : "Bühler (eigene)"; }

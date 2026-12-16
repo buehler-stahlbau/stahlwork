@@ -19,6 +19,10 @@ js/onedrive.js        Microsoft-Anmeldung + Dateizugriff
 js/pdf.js             PDF-Export
 js/images.js          Bildverarbeitung
 js/backup.js          Sicherung speichern / laden
+js/bauter.js          BauTer: Daten + Abgleich (Terminplanung)
+js/bauter-ui.js       BauTer: Plan, Fenster
+js/bauter-pdf.js      BauTer: PDF DIN A0 quer
+js/pl.js              Projektleiter (Vorschläge, Favorit-Automatik)
 vendor/               jsPDF 2.5.1, MSAL Browser 2.39.0, pdf.js 3.11, Leaflet 1.9.4
 ```
 
@@ -38,11 +42,16 @@ BauDoc/
       12345 2026-11-18 Rohbau EG.pdf
       Bilder/                        Fotos, je max. 1 MB
       Anlagen/                       PDF-Anlagen zu Einträgen („<Kennung> <Name>.pdf“)
+BauTer/
+  _daten/
+    bauter.json                      Pläne, Fertigungsabschnitte, Montagen, Betriebsurlaub
+    bauter-archiv-<Jahr>.json        vorbei seit mehr als 12 Monaten (wie BauKon)
+  Terminplan/                        erstellte PDFs („<Datum> Terminplanung KW…“)
 ```
 
 - **Bauvorhaben** (Menü ganz oben, für alle Nutzer): Reiter Liste, Karte, Archiv.
   Klick auf ein BV öffnet die BV-Seite (Nummer, Bauherr, Ort, Stern, Archivieren)
-  mit je einer Zeile pro Modul (BauDoc/BauMon/BauKon – nur mit dem jeweiligen Recht).
+  mit je einer Zeile pro Modul (BauDoc/BauMon/BauKon/BauTer – nur mit dem jeweiligen Recht).
 - **BauDoc** zeigt nur die eigenen Favoriten; über das Suchfeld sind auch andere
   BV erreichbar („Weitere Bauvorhaben“).
 - **_BV/bauvorhaben.json** (seit 3.34): Grundlage für alle Module, Schlüssel = ID des BV-Ordners
@@ -72,6 +81,20 @@ BauDoc/
   Ordner `BauDoc/_Eigene/<Anmeldename>/` (erst bei der ersten eigenen Doku angelegt), Datendatei wie
   bei BV in `_daten`. Die App zeigt und findet nur die eigenen (in OneDrive sieht sie, wer Zugriff
   auf die Ablage hat). Nicht in BV-Liste, Karte, Archiv, `_BV`. Auf dem Gerät je Konto getrennt.
+- **BauTer** (Terminplanung, seit 3.37): Reiter Planung. „+ BV einplanen“ (vorhandenes oder neues BV,
+  Projektleiter, EXC, DV, Kürzel aus 2 Buchstaben – automatischer Vorschlag, doppelt nicht möglich).
+  Danach Fertigung (blau, nur Arbeitstage, Abschnitte mit Tonnage/Stunden je Woche, geänderte Wochen
+  werden festgehalten) und Montage (rot, ohne Wochenenden/Feiertage/Betriebsurlaub, Zusatztage wählbar;
+  „Nur Lieferung“ schraffiert) – über die Knöpfe oder durch Tippen/Ziehen im Streifen. Summen je Woche
+  und Monat, Feiertage BW, Ferien, Betriebsurlaub. PDF DIN A0 quer (4 bis 32 Wochen).
+  Ein Plan gilt als aktiv, solange er keine Termine hat oder der letzte Termin nicht älter als 12 Monate ist
+  (sonst Archiv, wie BauKon). Dasselbe BV von zwei Geräten gleichzeitig eingeplant: der zuletzt gespeicherte Plan gilt.
+  BauMon-Übersicht: „Demnächst laut Terminplanung“ (laufende Woche + 2 Wochen, nur BV ohne Einsatz).
+- **Projektleiter** (seit 3.37): Grunddatum des BV in `_BV/bauvorhaben.json` (`pl`, `plMail`, `plAt` mit eigenem
+  Zeitpunkt), änderbar im BV-Fenster und in BauTer. Wer als PL eingetragen wird, bekommt das BV als Favorit und einen Hinweis.
+- **Benutzer und Rechte** (nur Besitzer und Admins): Tabelle mit BauDoc, BauMon, BauKon, BauTer (lesen/bearbeiten)
+  und Admin; „+ Benutzer“ neben der Überschrift. Admins und Besitzer haben eigene Modul-Häkchen
+  (Besitzer: `ownerRights` in `rechte.json`). Die E-Mail-Signatur sehen nur Nutzer mit BauMon.
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
   komplett auf dem Gerät gehalten, inkl. Fotos.
 - **Andere Bauvorhaben** erscheinen nur in der Liste. Der Inhalt wird beim Öffnen

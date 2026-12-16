@@ -1,0 +1,130 @@
+/* =========================================================
+   Projektleiter (PL) – Grunddatum eines BV (ab 3.37)
+
+   Gespeichert am BV (p.pl, p.plMail, p.plAt) und über _BV/bauvorhaben.json auf alle Geräte
+   verteilt (siehe sync.js syncBvIndex: die neuere Änderung gilt).
+   Auswahl: Nutzer der App (Name aus der Geräteliste bzw. aus dem Anmeldenamen) oder ein freier Name.
+   Wird ein Nutzer der App als PL eingetragen, bekommt er das BV einmal als Favorit (siehe plFavorites).
+========================================================= */
+import * as od from "./onedrive.js";
+import { S, saveSoon, allProjects, favoritesChanged } from "./store.js";
+import { escapeHtml as h } from "./util.js";
+
+const mailRe = /^[^@\s]{1,80}@[^@\s]{1,120}$/;
+// „max.mustermann@firma.de“ -> „Max Mustermann“ (nur wenn kein Name bekannt ist)
+export function nameFromMail(mail) {
+  const local = String(mail || "").split("@")[0];
+  return local.split(/[._-]+/).filter(Boolean).map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join(" ");
+}
+function me() { return String((od.getAccount && od.getAccount() || {}).username || "").toLowerCase(); }
+
+// Namen der Nutzer aus der Geräteliste (je Gerät meldet die App Anmeldename + Name) – einmal am Tag nachladen
+let loading = false;
+export function loadPlNames(listDevices, onDone) {
+  const st = S.state;
+  const c = st.plNames && typeof st.plNames === "object" ? st.plNames : null;
+  if (loading || !od.isConfigured() || (c && Date.now() - (c.at || 0) < 24 * 3600e3)) return;
+  loading = true;
+  listDevices().then((devs) => {
+    const names = {};
+    for (const d of devs || []) { const m = String(d.user || "").toLowerCase(); if (mailRe.test(m) && d.name) names[m] = String(d.name).slice(0, 80); }
+    st.plNames = { at: Date.now(), names };
+    saveSoon();
+    if (onDone) onDone();
+  }).catch((e) => console.warn("PL-Namen", e)).finally(() => { loading = false; });
+}
+
+// Auswahlliste: Nutzer der App (aus der Rechte-Datei + eigenes Konto) und bisher eingetragene PL-Namen
+export function plCandidates() {
+  const st = S.state;
+  const known = (st.plNames && st.plNames.names) || {};
+  const out = new Map(); // Name (klein) -> { name, mail }
+  const add = (name, mail) => { const n = String(name || "").trim(); if (!n) return; const k = n.toLowerCase(); if (!out.has(k) || (mail && !out.get(k).mail)) out.set(k, { name: n, mail: mail || "" }); };
+  const mails = new Set();
+  const d = st.rightsData || {};
+  for (const m of Object.keys(d.users || {})) mails.add(String(m).toLowerCase());
+  for (const m of d.admins || []) mails.add(String(m).toLowerCase());
+  for (const m of Object.keys(known)) mails.add(m);
+  const my = me();
+  if (my) mails.add(my);
+  for (const m of mails) {
+    if (!mailRe.test(m)) continue;
+    const name = known[m] || (m === my && st.prefs && st.prefs.profile && st.prefs.profile.name) || nameFromMail(m);
+    add(name, m);
+  }
+  for (const p of allProjects()) if (p.pl) add(p.pl, p.plMail);
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name, "de", { sensitivity: "base" }));
+}
+
+// PL eines BV setzen (Name frei; mail nur, wenn ein Nutzer der App gewählt wurde)
+export function setPl(p, name, mail) {
+  const n = String(name || "").trim().replace(/\s+/g, " ").slice(0, 80);
+  const m = n && mailRe.test(String(mail || "")) ? String(mail).toLowerCase() : "";
+  if ((p.pl || "") === n && (p.plMail || "") === m) return false;
+  p.pl = n; p.plMail = m; p.plAt = Date.now();
+  // sich selbst eingetragen: kein Hinweis „zugewiesen“ (siehe plFavorites)
+  if (m && m === me()) { if (!S.state.plSeen || typeof S.state.plSeen !== "object") S.state.plSeen = {}; S.state.plSeen[p.id] = p.plAt; }
+  saveSoon();
+  return true;
+}
+
+// Eingabefeld mit Vorschlägen (wie die Ortsvorschläge): onPick(name, mail) bei Auswahl bzw. beim Verlassen
+export function plField({ id = "", value = "", mail = "", placeholder = "Name" } = {}, onPick) {
+  const box = document.createElement("div");
+  box.className = "place-field pl-field";
+  box.innerHTML = `<input type="text" ${id ? `id="${h(id)}"` : ""} class="pl-in" value="${h(value)}" placeholder="${h(placeholder)}" autocomplete="off" enterkeyhint="done" /><div class="place-list pl-list"></div>`;
+  const input = box.querySelector(".pl-in"), list = box.querySelector(".pl-list");
+  let cur = { name: value || "", mail: mail || "" };
+  const show = () => {
+    const q = input.value.trim().toLowerCase();
+    const xs = plCandidates().filter((c) => !q || c.name.toLowerCase().includes(q)).slice(0, 40);
+    list.innerHTML = xs.map((c) => `<button type="button" class="place-opt" data-n="${h(c.name)}" data-m="${h(c.mail)}">${h(c.name)}${c.mail ? `<span>Nutzer der App</span>` : ""}</button>`).join("");
+    // pointerdown statt click: Auswahl vor dem Verlassen des Feldes (wie die Ortsvorschläge)
+    for (const b of list.querySelectorAll("[data-n]")) b.addEventListener("pointerdown", (e) => { e.preventDefault(); pick(b.dataset.n, b.dataset.m); });
+  };
+  const pick = (name, m) => {
+    input.value = name; list.innerHTML = "";
+    if (name === cur.name && (m || "") === cur.mail) return;
+    cur = { name, mail: m || "" };
+    if (onPick) onPick(cur.name, cur.mail);
+  };
+  input.addEventListener("focus", show);
+  input.addEventListener("input", show);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); if (e.key === "Escape" && list.innerHTML) { e.stopPropagation(); list.innerHTML = ""; } });
+  input.addEventListener("blur", () => {
+    setTimeout(() => { list.innerHTML = ""; }, 120);
+    const v = input.value.trim().replace(/\s+/g, " ");
+    if (v === cur.name) return;
+    // frei getippt: passt der Name genau zu einem Nutzer der App, dessen Anmeldename übernehmen
+    const hit = plCandidates().find((c) => c.mail && c.name.toLowerCase() === v.toLowerCase());
+    pick(v, hit ? hit.mail : "");
+  });
+  box.value = () => ({ ...cur, name: input.value.trim().replace(/\s+/g, " ") || "" });
+  return box;
+}
+
+/* ---------- Neues BV als PL zugewiesen: einmal als Favorit (nur mit BauDoc-Recht) ----------
+   Je BV gemerkt, welche Zuweisung schon behandelt ist (Zeitstempel); Zuweisungen älter als 30 Tage lösen nichts mehr aus.
+   Wieder entfernte Favoriten bleiben entfernt – erst eine neue Zuweisung fügt das BV erneut hinzu. */
+export function plFavorites(canFav) {
+  const st = S.state;
+  const my = me();
+  if (!my) return [];
+  const old = Date.now() - 30 * 24 * 3600e3;
+  const seen = st.plSeen && typeof st.plSeen === "object" ? st.plSeen : (st.plSeen = {});
+  const hits = [];
+  let changed = false;
+  for (const p of allProjects()) {
+    const at = Number(p.plAt) || 0;
+    if (!p.number || p.plMail !== my || at <= old || at <= (seen[p.id] || 0)) continue;
+    seen[p.id] = at; changed = true;
+    if (canFav && !p.fav) { p.fav = true; hits.push({ number: p.number, title: p.title || "", id: p.id }); }
+  }
+  for (const [id, at] of Object.entries(seen)) if (at <= old) { delete seen[id]; changed = true; }
+  if (hits.length) {
+    favoritesChanged();
+    st.plHint = [...(Array.isArray(st.plHint) ? st.plHint : []), ...hits].slice(-5);
+  }
+  if (changed) saveSoon();
+  return hits;
+}
