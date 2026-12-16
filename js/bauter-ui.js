@@ -207,9 +207,11 @@ function gridHtml(days, bvs, ed) {
       const v = wt[days[w * 7]];
       if (!v || (!v.t && !v.h)) continue;
       const col = `grid-column:${C(w * 7 + 5)} / span 2`;
-      // Montage am Wochenende (Zusatztag): Stunden neben die Tonnage, sonst verdeckt der rote Balken sie
-      if ([days[w * 7 + 5], days[w * 7 + 6]].some((d) => d && ms.some((m) => K.isMontageDay(m, d)))) html += `<div class="num t" style="${col};grid-row:${r}">${nf(v.t)}<span class="nh">${nf(v.h)}</span></div>`;
-      else html += `<div class="num t" style="${col};grid-row:${r}">${nf(v.t)}</div><div class="num h" style="${col};grid-row:${r + 1}">${nf(v.h)}</div>`;
+      // Montage am Wochenende (Zusatztag): Stunden weiß auf dem roten Balken (nur Sa: rechtsbündig, nur So: linksbündig)
+      const red = (d) => !!d && ms.some((m) => !m.lief && K.isMontageDay(m, d));
+      const sa = red(days[w * 7 + 5]), so = red(days[w * 7 + 6]);
+      const hcol = sa === so ? col : `grid-column:${C(w * 7 + (sa ? 5 : 6))} / span 1;justify-self:${sa ? "end;padding-right" : "start;padding-left"}:4px`; // Text bleibt auf dem Balken
+      html += `<div class="num t" style="${col};grid-row:${r}">${nf(v.t)}</div><div class="num h${sa || so ? " on" : ""}" style="${hcol};grid-row:${r + 1}">${nf(v.h)}</div>`;
     }
   });
   // Summen: je Woche (alle BV) und je Monat (ganzer Monat, anteilig nach Arbeitstagen)

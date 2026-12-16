@@ -177,6 +177,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, info
     for (let i = 1; i < days.length; i++) if (i % 7) line(colX(i), bodyTop, colX(i), bodyTop + bodyH, [236, 235, 232], 0.4);
 
     /* Zeilen */
+    const onTop = []; // Stunden auf roten Balken: erst nach den Wochenlinien zeichnen
     page.forEach((r, k) => {
       const ry = bodyTop + k * 2 * sub, rh = 2 * sub;
       // Tabelle
@@ -250,17 +251,15 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, info
         const v = wt[days[w * 7]];
         if (!v || (!v.t && !v.h)) continue;
         const xm = colX(w * 7 + 6);
-        if ([days[w * 7 + 5], days[w * 7 + 6]].some((d) => d && ms.some((m) => K.isMontageDay(m, d)))) {
-          // Montage am Wochenende: Stunden neben die Tonnage (sonst unter dem roten Balken)
-          font("bold", 12.5, NUM); const tw = pdf.getTextWidth(nf(v.t));
-          font("normal", 11.5, GRAY); const hw = pdf.getTextWidth(nf(v.h));
-          const x0 = Math.max(colX(w * 7 + 5) + 2, xm - (tw + 4 + hw) / 2);
-          font("bold", 12.5, NUM); pdf.text(nf(v.t), x0, ry + sub / 2 + 4.4);
-          font("normal", 11.5, GRAY); pdf.text(nf(v.h), x0 + tw + 4, ry + sub / 2 + 4.4);
-          continue;
-        }
+        // Montage am Wochenende (Zusatztag): Stunden weiß auf dem roten Balken
+        const red = (d) => !!d && ms.some((m) => !m.lief && K.isMontageDay(m, d));
+        const sa = red(days[w * 7 + 5]), so = red(days[w * 7 + 6]);
+        // nur Sa: rechtsbündig am Balkenende, nur So: linksbündig am Balkenanfang (Text bleibt auf dem Balken)
+        const [xh, al] = sa === so ? [xm, "center"] : sa ? [xm - 3, "right"] : [xm + 3, "left"];
         font("bold", 12.5, NUM); pdf.text(nf(v.t), xm, ry + sub / 2 + 4.4, { align: "center" });
-        font("normal", 11.5, GRAY); pdf.text(nf(v.h), xm, ry + sub + sub / 2 + 4, { align: "center" });
+        const yh = ry + sub + sub / 2 + 4;
+        if (sa || so) onTop.push(() => { font("normal", 11.5, [255, 255, 255]); pdf.text(nf(v.h), xh, yh, { align: al }); });
+        else { font("normal", 11.5, GRAY); pdf.text(nf(v.h), xh, yh, { align: al }); }
       }
     });
     y = bodyTop + bodyH;
@@ -292,6 +291,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, info
     // Wochenlinien (Montag) über Kopf, Zeilen und Wochensummen
     for (let w = 0; w <= nW; w++) line(colX(w * 7), top + 20, colX(w * 7), y + SUM_H, WEEK, 1.6);
     mStarts.forEach((i) => { if (i) line(colX(i), top, colX(i), top + 20, WEEK, 1.6); });
+    onTop.forEach((f) => f());
 
     /* Legende */
     let lx = ML;
