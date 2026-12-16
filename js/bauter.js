@@ -8,6 +8,7 @@
      plaene:          { bvNumber, baustelle, exc: [1–4], dv: "3.2"|"3.3"|"3.4"|"3.5"|"", kz: "AB" }  – je BV einer
      fertigung:       { bvNumber, von, bis, t, fk, h, txt, lock: { "<Montag JJJJ-MM-TT>": { t, h } } }  – Abschnitte
                       fk = Faktor Stunden je Tonne (eine Nachkommastelle), h = t × fk (gerundet, gespeichert)
+                      fremd = Fremdfertigung (Firma in txt): schraffiert, zählt nicht zur Auslastung der Werkstatt (ab 3.40)
      montage:         { bvNumber, von, bis, lief, txt, extra: ["JJJJ-MM-TT", …] }  – lief = nur Lieferung
      betriebsurlaub:  { von, bis, notiz }
    Der Projektleiter ist ein Grunddatum des BV (siehe pl.js), nicht Teil dieser Datei.
@@ -252,19 +253,20 @@ export function cleanLocks(f) {
   return out;
 }
 // je BV und Woche (Montag): Summe aller Abschnitte
-export function weekTotalsOf(bv) {
+// werk: nur eigene Fertigung (ohne Fremdfertigung) – für die Summen der Werkstatt
+export function weekTotalsOf(bv, werk = false) {
   const out = {};
-  for (const f of sectionsOf(bv)) for (const w of weeksOf(f)) {
+  for (const f of sectionsOf(bv)) if (!(werk && f.fremd)) for (const w of weeksOf(f)) {
     if (!w.at) continue;
     const o = out[w.mo] || (out[w.mo] = { t: 0, h: 0 });
     o.t += w.t; o.h += w.h;
   }
   return out;
 }
-// je Woche (Montag) über alle BV
+// je Woche (Montag) über alle BV – Auslastung der eigenen Werkstatt (ohne Fremdfertigung)
 export function weekTotals(bvs) {
   const out = {};
-  for (const bv of bvs) for (const [mo, v] of Object.entries(weekTotalsOf(bv))) {
+  for (const bv of bvs) for (const [mo, v] of Object.entries(weekTotalsOf(bv, true))) {
     const o = out[mo] || (out[mo] = { t: 0, h: 0 });
     o.t += v.t; o.h += v.h;
   }
@@ -273,7 +275,7 @@ export function weekTotals(bvs) {
 // je Monat ("JJJJ-MM") über alle Abschnitte: Wochenwerte anteilig nach Arbeitstagen auf die Monate verteilt
 export function monthTotals() {
   const out = {};
-  for (const f of list("fertigung")) for (const w of weeksOf(f)) {
+  for (const f of list("fertigung")) if (!f.fremd) for (const w of weeksOf(f)) {
     if (!w.at) continue;
     for (const d of w.days) {
       const k = d.slice(0, 7);
@@ -354,7 +356,7 @@ function cleanRecord0(kind, r) {
       const lock = {};
       if (r.lock && typeof r.lock === "object" && !Array.isArray(r.lock)) for (const [mo, v] of Object.entries(r.lock)) if (DAY_RE.test(mo) && v && typeof v === "object") lock[mo] = { t: num(v.t), h: num(v.h) };
       const fk = fkRound(r.fk);
-      return { ...base, bvNumber: bv(r.bvNumber), von: day(r.von), bis: day(r.bis), t: num(r.t), ...(fk ? { fk } : {}), h: num(r.h), txt: s(r.txt, 60), lock };
+      return { ...base, bvNumber: bv(r.bvNumber), von: day(r.von), bis: day(r.bis), t: num(r.t), ...(fk ? { fk } : {}), h: num(r.h), txt: s(r.txt, 60), lock, ...(r.fremd === true ? { fremd: true } : {}) };
     }
     case "montage": return { ...base, bvNumber: bv(r.bvNumber), von: day(r.von), bis: day(r.bis), lief: r.lief === true, txt: s(r.txt, 60),
       extra: Array.isArray(r.extra) ? [...new Set(r.extra.filter((d) => DAY_RE.test(String(d))))].sort().slice(0, 200) : [] };

@@ -14,7 +14,7 @@ import { plShort } from "./pl.js";
 
 const RED = [202, 50, 45], DARK = [40, 40, 38], GRAY = [71, 70, 66], MUTED = [110, 109, 104], LINE = [222, 222, 219], WEEK = [143, 141, 135];
 // gleiche Farben wie in der App (index.html, .tp)
-const FERT = [47, 143, 216], MONT = [203, 49, 48], LIEF = [240, 205, 204], NUM = [23, 50, 79];
+const FERT = [47, 143, 216], MONT = [203, 49, 48], LIEF = [240, 205, 204], FREMD = [205, 226, 244], NUM = [23, 50, 79];
 const FER = [246, 231, 189], HOL = [143, 179, 220], HOL_COL = [214, 227, 242], WE = [236, 235, 232], WE_COL = [243, 242, 239], BU = [214, 212, 207], SEP = [150, 147, 141];
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const nf = (n) => Math.round(Number(n) || 0).toLocaleString("de-DE");
@@ -221,10 +221,11 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
         for (const pm of [false, true]) for (const [a, b] of segs(f.von, f.bis, (d) => K.isWorkday(d) && parOn(d) === pm, days)) {
           const x0 = colX(a) + 0.8, x1 = colX(b + 1) - 0.8;
           const hh = pm ? (bh - 1.5) / 2 : bh, yy = ry + pad + (pm && lane ? hh + 1.5 : 0);
-          fill(FERT); pdf.roundedRect(x0, yy, x1 - x0, hh, Math.min(rad, hh / 2), Math.min(rad, hh / 2), "F");
+          if (f.fremd) { fill(FREMD); pdf.rect(x0, yy, x1 - x0, hh, "F"); hatch(x0, yy, x1 - x0, hh, FERT, 4, 0.9); draw(FERT); pdf.setLineWidth(1); pdf.setLineDashPattern([3, 2], 0); pdf.rect(x0, yy, x1 - x0, hh, "S"); pdf.setLineDashPattern([], 0); }
+          else { fill(FERT); pdf.roundedRect(x0, yy, x1 - x0, hh, Math.min(rad, hh / 2), Math.min(rad, hh / 2), "F"); }
           if (f.txt && !pm && !labeled && b - a >= 2) {
             labeled = true;
-            font("bold", 10.5, [255, 255, 255]); pdf.text(fit(f.txt, x1 - x0 - 6), x0 + 3, yy + hh / 2 + 3.6);
+            font("bold", 10.5, f.fremd ? NUM : [255, 255, 255]); pdf.text(fit(f.txt, x1 - x0 - 6), x0 + 3, yy + hh / 2 + 3.6);
           }
         }
       });
@@ -299,6 +300,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
     const ly = yEnd + 22;
     const leg = (paint, t) => { paint(lx, ly - 9, 22, 11); font("normal", 12, GRAY); pdf.text(t, lx + 28, ly); lx += 28 + tw(t) + 22; };
     leg((x, yy, w, hh) => { fill(FERT); pdf.roundedRect(x, yy, w, hh, 2, 2, "F"); }, "Fertigung");
+    if (K.list("fertigung").some((f) => f.fremd && f.bis >= days[0] && f.von <= end)) leg((x, yy, w, hh) => { fill(FREMD); pdf.rect(x, yy, w, hh, "F"); hatch(x, yy, w, hh, FERT, 4, 0.9); draw(FERT); pdf.setLineWidth(1); pdf.setLineDashPattern([3, 2], 0); pdf.rect(x, yy, w, hh, "S"); pdf.setLineDashPattern([], 0); }, "Fremdfertigung");
     leg((x, yy, w, hh) => { fill(MONT); pdf.roundedRect(x, yy, w, hh, 2, 2, "F"); }, "Montage");
     leg((x, yy, w, hh) => { fill(LIEF); pdf.rect(x, yy, w, hh, "F"); hatch(x, yy, w, hh, MONT, 4, 0.9); draw(MONT); pdf.setLineWidth(1); pdf.setLineDashPattern([3, 2], 0); pdf.rect(x, yy, w, hh, "S"); pdf.setLineDashPattern([], 0); }, "Lieferung");
     leg((x, yy, w, hh) => { fill(FER); pdf.rect(x, yy, w, hh, "F"); }, "Schulferien BW");

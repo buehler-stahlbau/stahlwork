@@ -67,7 +67,7 @@ export function segs(von, bis, ok, days) {
   if (cur) out.push(cur);
   return out;
 }
-const fertTitle = (f) => `Fertigung ${longDate(f.von)} – ${longDate(f.bis)} · ${nf(f.t)} t · ${nf(f.h)} h${K.fkOf(f) ? " (Faktor " + K.fkOf(f).toFixed(1).replace(".", ",") + ")" : ""}${f.txt ? " · " + f.txt : ""}`;
+const fertTitle = (f) => `${f.fremd ? "Fremdfertigung" : "Fertigung"} ${longDate(f.von)} – ${longDate(f.bis)} · ${nf(f.t)} t · ${nf(f.h)} h${K.fkOf(f) ? " (Faktor " + K.fkOf(f).toFixed(1).replace(".", ",") + ")" : ""}${f.txt ? " · " + f.txt : ""}`;
 const montTitle = (m) => `${m.lief ? "Lieferung" : "Montage"} ${longDate(m.von)} – ${longDate(m.bis)}${m.txt ? " · " + m.txt : ""}`;
 
 /* =========================================================
@@ -128,7 +128,7 @@ export function renderTerPlan(app) {
   else if (flashed) requestAnimationFrame(() => { const el = g.querySelector(".bv.flash"); if (el) el.scrollIntoView({ block: "center" }); });
 }
 
-const LEGEND = `<span><i class="lg-f"></i>Fertigung</span><span><i class="lg-m"></i>Montage</span><span><i class="lg-l"></i>Lieferung</span><span><i class="lg-fer"></i>Ferien</span><span><i class="lg-hol"></i>Feiertag</span><span><i class="lg-bu"></i>Betriebsurlaub</span>`;
+const LEGEND = `<span><i class="lg-f"></i>Fertigung</span><span><i class="lg-ff"></i>Fremdfertigung</span><span><i class="lg-m"></i>Montage</span><span><i class="lg-l"></i>Lieferung</span><span><i class="lg-fer"></i>Ferien</span><span><i class="lg-hol"></i>Feiertag</span><span><i class="lg-bu"></i>Betriebsurlaub</span>`;
 function nextWorkday(d) { let x = addDays(d, 1); for (let n = 0; n < 60 && !K.isWorkday(x); n++) x = addDays(x, 1); return x; }
 
 function gridHtml(days, bvs, ed) {
@@ -178,7 +178,7 @@ function gridHtml(days, bvs, ed) {
         for (const [a, b] of segs(f.von, f.bis, (d) => K.isWorkday(d) && parOn(d) === pm, days)) {
           const lab = !!f.txt && !pm && !labeled && b - a >= 2; // Beschriftung erst ab 3 Tagen
           if (lab) labeled = true;
-          html += `<button type="button" class="b f${pm ? " par l" + lane : ""}" data-fid="${h(f.id)}" style="grid-column:${C(a)} / ${C(b) + 1};grid-row:${r}" title="${h(fertTitle(f))}">${lab ? `<span>${h(f.txt)}</span>` : ""}</button>`;
+          html += `<button type="button" class="b f${f.fremd ? " fremd" : ""}${pm ? " par l" + lane : ""}" data-fid="${h(f.id)}" style="grid-column:${C(a)} / ${C(b) + 1};grid-row:${r}" title="${h(fertTitle(f))}">${lab ? `<span>${h(f.txt)}</span>` : ""}</button>`;
         }
       }
     });
@@ -553,6 +553,7 @@ export function openFert(f, preset = {}) {
       <div><label class="field-label">Faktor</label><span class="ter-unit"><input type="text" class="f-fk" inputmode="decimal" maxlength="6" value="${fkTxt(d.fk)}" ${ro ? "disabled" : ""} /><span>h/t</span></span></div>
       <div><label class="field-label">Stunden</label><span class="ter-unit"><input type="text" class="f-hs" readonly tabindex="-1" aria-label="Stunden (Tonnage × Faktor)" /><span>h</span></span></div></div>
     <label class="field-label">Beschriftung <span class="ter-opt">(optional)</span></label><input type="text" class="f-txt" maxlength="60" value="${h(d.txt || "")}" placeholder="z. B. Halle, Vordach, Treppe" ${ro ? "disabled" : ""} />
+    <label class="switch-row ter-lief ter-fremd"><input type="checkbox" class="f-fremd" ${d.fremd ? "checked" : ""} ${ro ? "disabled" : ""} /><span class="switch"></span><span class="t"><b>Fremdfertigung</b><small>Firma in die Beschriftung · zählt nicht zur Auslastung der Werkstatt</small></span></label>
     <div class="ter-wk-head"><b>Je Woche</b><span class="ter-hint">nach Arbeitstagen verteilt · ab 10 Arbeitstagen erste Woche ohne Tonnage (Anlauf)</span></div>
     <table class="ter-wk"><thead><tr><th>Woche</th><th>Tonnage</th><th>Stunden</th><th></th></tr></thead><tbody></tbody><tfoot></tfoot></table>
     <p class="ter-err-s ter-wk-err" hidden></p></div>`);
@@ -633,6 +634,7 @@ export function openFert(f, preset = {}) {
     refresh();
   });
   $(".f-txt").addEventListener("input", () => { dirty = true; });
+  $(".f-fremd").addEventListener("change", (e) => { d.fremd = e.target.checked; dirty = true; });
   rebuild();
 
   const save = () => {

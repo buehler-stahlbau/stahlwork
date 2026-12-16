@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.39.0-beta" />
+  <meta name="app-version" content="3.40.0-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -236,6 +236,7 @@
     .tp-legend span { display: inline-flex; align-items: center; line-height: 1; white-space: nowrap; } /* Farbfeld und Text auf einer Höhe */
     .tp-legend i { display: block; flex: 0 0 auto; width: 18px; height: 9px; border-radius: 2px; margin-right: 5px; }
     .tp-legend .lg-f { background: var(--ter-fert); } .tp-legend .lg-m { background: var(--ter-mont); }
+    .tp-legend .lg-ff { background: repeating-linear-gradient(135deg, rgba(47,143,216,.85) 0 3px, rgba(47,143,216,.2) 3px 6px); border: 1px dashed var(--ter-fert); }
     .tp-legend .lg-l { background: repeating-linear-gradient(135deg, rgba(203,49,48,.85) 0 3px, rgba(203,49,48,.2) 3px 6px); border: 1px dashed var(--ter-mont); }
     .tp-legend .lg-fer { background: var(--ter-fer); } .tp-legend .lg-hol { background: var(--ter-hol); }
     .tp-legend .lg-bu { background: repeating-linear-gradient(135deg, #d6d4cf 0 3px, #f3f2ef 3px 6px); border: 1px solid #d6d4cf; }
@@ -282,6 +283,7 @@
     .tp .b.f.par { align-self: start; margin: 0; height: calc((var(--sub) - 5px) / 2); margin-top: 2px; }
     .tp .b.f.par.l1 { margin-top: calc((var(--sub) - 5px) / 2 + 3px); }
     .tp .b.m { background: var(--ter-mont); }
+    .tp .b.f.fremd { background: repeating-linear-gradient(135deg, rgba(47,143,216,.85) 0 4px, rgba(47,143,216,.22) 4px 8px); border: 1.5px dashed var(--ter-fert); box-shadow: none; }
     .tp .b.l { background: repeating-linear-gradient(135deg, rgba(203,49,48,.85) 0 4px, rgba(203,49,48,.22) 4px 8px); border: 1.5px dashed var(--ter-mont); box-shadow: none; }
     .tp .bl { z-index: 3; font-size: .66rem; font-weight: 700; display: flex; align-items: center; padding-left: 3px; white-space: nowrap; overflow: hidden; color: var(--ter-mont); pointer-events: none; }
     .tp .num { z-index: 4; text-align: center; font-variant-numeric: tabular-nums; line-height: var(--sub); white-space: nowrap; pointer-events: none; }
@@ -375,7 +377,7 @@
     .ter-lief, .ter-farbe { margin: 10px 0 4px; }
     .ro-hint { font-size: .85rem; color: var(--brand-gray-500); border: 1px solid var(--brand-gray-200); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
     .ter-lief .t, .ter-farbe .t { line-height: 1.25; } .ter-lief .t small, .ter-farbe .t small { display: block; font-weight: 400; color: var(--brand-gray-500); font-size: .8rem; }
-    .ter-lief input:checked + .switch { background: var(--brand-red); }
+    .ter-lief input:checked + .switch { background: var(--brand-red); } .ter-fremd input:checked + .switch { background: var(--ter-fert); }
     /* BauMon-Übersicht: demnächst laut Terminplanung */
     .ter-up .ter-up-sub { font-size: .8rem; margin: -4px 0 6px; }
     .ter-up-row { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--brand-gray-100); font-size: .9rem; }
@@ -940,6 +942,10 @@
     @media (hover: hover) and (pointer: fine){ .icon-btn:hover { background: var(--brand-gray-100); } }
 
     .file-btn { position:relative; display:inline-flex; align-items:center; justify-content: center; gap:6px; min-height: 40px; padding: 0 14px; border-radius: 8px; border:1px solid var(--brand-gray-200); background:#fff; cursor:pointer; font-weight: 600; overflow:hidden; }
+    .imp-form p { margin: 0 0 8px; } .imp-list { margin: 0 0 10px; padding-left: 18px; } .imp-list li { margin: 2px 0; }
+    .imp-warn { background: var(--brand-gray-100); border-radius: 8px; padding: 8px 10px; font-size: .88rem; }
+    .imp-pl { border-collapse: collapse; width: 100%; font-size: .88rem; margin-bottom: 4px; } .imp-pl th { text-align: left; font-size: .75rem; color: var(--brand-gray-500); font-weight: 600; padding: 3px 6px; } .imp-pl td { padding: 4px 6px; border-top: 1px solid var(--brand-gray-100); }
+    .imp-neu summary { cursor: pointer; font-weight: 600; margin: 8px 0 4px; } .imp-neu > div { max-height: 220px; overflow: auto; font-size: .86rem; padding: 2px 0 6px; }
     .file-btn.small { min-height: 34px; padding: 0 10px; font-size: .85rem; }
     .file-btn input { position:absolute; inset:0; opacity:0; cursor:pointer; font-size: 100px; }
     /* Knopfreihen: alle Knöpfe gleich breit über die volle Breite */
