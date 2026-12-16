@@ -38,9 +38,9 @@ export const CONFIG = {
 // Sparten der App (später je Nutzer freischaltbar)
 export const SPARTEN = [
   { id: "doc", name: "BauDoc", desc: "Doku, Abnahme", icon: "sparte-baudoc.svg" },
+  { id: "ter", name: "BauTer", desc: "Terminplanung", icon: "sparte-bauter.svg" },
   { id: "kon", name: "BauKon", desc: "Konstruktion", icon: "sparte-baukon.svg" },
   { id: "mon", name: "BauMon", desc: "Montage", icon: "sparte-baumon.svg" },
-  { id: "ter", name: "BauTer", desc: "Terminplanung", icon: "sparte-bauter.svg" },
 ];
 
 export const APP_VERSION = "3.37.0-beta";
