@@ -94,12 +94,14 @@ BauTer/
   auf die Ablage hat). Nicht in BV-Liste, Karte, Archiv, `_BV`. Auf dem Gerät je Konto getrennt.
 - **BauTer** (Terminplanung, seit 3.37): Reiter Planung. „+ BV einplanen“ (vorhandenes oder neues BV,
   Projektleiter, EXC, DV, Kürzel aus 2 Buchstaben – automatischer Vorschlag, doppelt nicht möglich).
-  Danach Fertigung (blau, nur Arbeitstage, Abschnitte mit Tonnage/Stunden je Woche, geänderte Wochen
-  werden festgehalten) und Montage (rot, ohne Wochenenden/Feiertage/Betriebsurlaub, Zusatztage wählbar;
+  Danach Fertigung (blau, nur Arbeitstage, Abschnitte mit Tonnage und Faktor h/t – Stunden = Tonnage × Faktor,
+  Vorschlag: Faktor des letzten Abschnitts, sonst 7,0; je Woche verteilt, geänderte Wochen werden festgehalten;
+  ab 10 Arbeitstagen bleibt die erste Woche ohne Tonnage (Anlauf), von Hand umverteilbar; seit 3.39) und Montage (rot, ohne Wochenenden/Feiertage/Betriebsurlaub, Zusatztage wählbar;
   „Nur Lieferung“ schraffiert) – über die Knöpfe oder durch Tippen/Ziehen im Streifen. Summen je Woche
   und Monat, Feiertage BW, Ferien, Betriebsurlaub. PDF DIN A0 quer (4 bis 32 Wochen; Spalten EXC+DV, PL und leere Spalte „Farbe“ wählbar).
   Ein Plan gilt als aktiv, solange er keine Termine hat oder der letzte Termin nicht älter als 12 Monate ist
   (sonst Archiv, wie BauKon). Dasselbe BV von zwei Geräten gleichzeitig eingeplant: der zuletzt gespeicherte Plan gilt.
+  Angezeigt werden alle BV mit Terminen ab dem ersten angezeigten Tag (auch spätere – Zeile dann leer); links die Gesamttonnage.
   Je BV immer eine Zeile: weitere Abschnitte/Montagen über „+ Abschnitt“ bzw. „+ Montage“ im Fenster oder den Streifen.
   Liegen alle Termine in der Vergangenheit, holt „+ BV einplanen“ das BV wieder in die Planung (`wieder` im Plan).
   BauMon-Übersicht: „Demnächst laut Terminplanung“ (laufende Woche + 2 Wochen, nur BV ohne Einsatz).

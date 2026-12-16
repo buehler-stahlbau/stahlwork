@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.38.0-beta" />
+  <meta name="app-version" content="3.39.0-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -264,6 +264,8 @@
     .tp .rowline { grid-column: 1 / -1; border-top: 1.5px solid var(--ter-sep); z-index: 7; pointer-events: none; align-self: start; height: 0; }
     .tp .bv { display: flex; flex-direction: column; justify-content: center; padding: 0 10px; line-height: 1.2; cursor: pointer; }
     .tp .bv .n { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tp .bv .tt { font-size: .7rem; font-weight: 600; color: var(--brand-gray-500); white-space: nowrap; } .tp .bv .tn { display: none; font-style: normal; font-weight: 600; color: var(--brand-gray-500); }
+    .ter-wk td.w-h { white-space: nowrap; color: var(--brand-gray-500); }
     .tp .bv .neu { font-size: .66rem; font-weight: 600; color: var(--brand-gray-500); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tp .bv .neu .ns { display: none; }
     @media (hover: hover) and (pointer: fine){ .tp .bv:hover .n > span:last-child { text-decoration: underline; } }
     .tp .bv.flash { animation: ter-flash 1.6s ease-out 2; }
@@ -300,7 +302,7 @@
     @media (max-width: 600px){
       .tp { --lw: 86px; --dw: 30px; }
       .tp .bv { padding: 0 7px; } .tp .bv .n { display: flex; flex-direction: column; font-size: .74rem; } .tp .bv .n > :last-child { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-      .tp .kw .kw-r, .tp .sum .kwl { display: none; } .tp .bv .neu { font-size: .62rem; } .tp .bv .neu .nl { display: none; } .tp .bv .neu .ns { display: inline; }
+      .tp .kw .kw-r, .tp .sum .kwl { display: none; } .tp .bv .neu { font-size: .62rem; } .tp .bv .neu .nl { display: none; } .tp .bv .neu .ns { display: inline; } .tp .bv .tt { display: none; } .tp .bv .tn { display: inline; }
       .tp .sumh { padding: 0 7px; font-size: .7rem; } .tp .corner { padding: 6px 7px; }
     }
     /* Fenster */

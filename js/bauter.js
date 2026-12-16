@@ -6,7 +6,8 @@
    Datensätze je Art mit eigener ID und Änderungszeit. Beim Abgleich gewinnt je Datensatz der
    neuere Stand; Gelöschtes wird über "Grabsteine" gemerkt (wie BauMon/BauKon).
      plaene:          { bvNumber, baustelle, exc: [1–4], dv: "3.2"|"3.3"|"3.4"|"3.5"|"", kz: "AB" }  – je BV einer
-     fertigung:       { bvNumber, von, bis, t, h, txt, lock: { "<Montag JJJJ-MM-TT>": { t, h } } }  – Abschnitte
+     fertigung:       { bvNumber, von, bis, t, fk, h, txt, lock: { "<Montag JJJJ-MM-TT>": { t, h } } }  – Abschnitte
+                      fk = Faktor Stunden je Tonne (eine Nachkommastelle), h = t × fk (gerundet, gespeichert)
      montage:         { bvNumber, von, bis, lief, txt, extra: ["JJJJ-MM-TT", …] }  – lief = nur Lieferung
      betriebsurlaub:  { von, bis, notiz }
    Der Projektleiter ist ein Grunddatum des BV (siehe pl.js), nicht Teil dieser Datei.
@@ -14,6 +15,8 @@
    Verteilung der Fertigung auf Wochen: nach Arbeitstagen (Mo–Fr ohne Feiertage BW und Betriebsurlaub),
    ganze Zahlen (größter Rest). Festgehaltene Wochen (lock) behalten ihren Wert, der Rest des Abschnitts
    verteilt sich auf die übrigen Wochen – die Summe des Abschnitts bleibt gleich.
+   Anlaufwoche: ab 10 Arbeitstagen bekommt die erste Woche mit Arbeitstagen keine Tonnage/Stunden
+   (die Fertigung läuft erst an); von Hand eingetragene Werte (Schloss) gelten trotzdem.
 ========================================================= */
 import * as od from "./onedrive.js";
 import { CONFIG } from "./config.js";
@@ -203,6 +206,13 @@ export function extraCandidates(von, bis) {
 }
 
 /* ---------- Verteilung der Fertigung auf Wochen ---------- */
+const RAMP_MIN_AT = 10; // ab so vielen Arbeitstagen bleibt die erste Woche ohne Tonnage
+export const FK_DEFAULT = 7;
+export const fkRound = (v) => { const x = Math.round(Number(String(v ?? "").replace(",", ".")) * 10) / 10; return Number.isFinite(x) && x > 0 ? Math.min(x, 1000) : 0; };
+// Faktor eines Abschnitts (ältere Abschnitte ohne Faktor: aus Stunden ÷ Tonnage)
+export function fkOf(f) { return fkRound(f && f.fk) || (f && f.t > 0 && f.h > 0 ? fkRound(f.h / f.t) : 0); }
+// Vorschlag für einen neuen Abschnitt: Faktor des letzten Abschnitts des BV, sonst Standard
+export function fkSuggest(bv) { const xs = sectionsOf(bv).map(fkOf).filter(Boolean); return xs.length ? xs[xs.length - 1] : FK_DEFAULT; }
 // Wochen eines Abschnitts: [{ mo, kw, at, days: [Arbeitstage], t, h, locked }]
 export function weeksOf(f) {
   const out = [];
@@ -214,7 +224,11 @@ export function weeksOf(f) {
   }
   const lock = f.lock || {};
   for (const w of out) if (lock[w.mo] && w.at) w.locked = true;
-  const free = out.filter((w) => !w.locked && w.at);
+  const worked = out.filter((w) => w.at);
+  const ramp = worked.length >= 2 && worked.reduce((a, w) => a + w.at, 0) >= RAMP_MIN_AT ? worked[0] : null;
+  if (ramp) ramp.ramp = true;
+  let free = out.filter((w) => !w.locked && w.at && w !== ramp);
+  if (!free.length) free = out.filter((w) => !w.locked && w.at); // alle anderen festgehalten: Rest doch in die Anlaufwoche
   const A = free.reduce((a, w) => a + w.at, 0);
   for (const key of ["t", "h"]) {
     for (const w of out) if (w.locked) w[key] = Math.max(0, Math.round(Number(lock[w.mo][key]) || 0));
@@ -339,7 +353,8 @@ function cleanRecord0(kind, r) {
     case "fertigung": {
       const lock = {};
       if (r.lock && typeof r.lock === "object" && !Array.isArray(r.lock)) for (const [mo, v] of Object.entries(r.lock)) if (DAY_RE.test(mo) && v && typeof v === "object") lock[mo] = { t: num(v.t), h: num(v.h) };
-      return { ...base, bvNumber: bv(r.bvNumber), von: day(r.von), bis: day(r.bis), t: num(r.t), h: num(r.h), txt: s(r.txt, 60), lock };
+      const fk = fkRound(r.fk);
+      return { ...base, bvNumber: bv(r.bvNumber), von: day(r.von), bis: day(r.bis), t: num(r.t), ...(fk ? { fk } : {}), h: num(r.h), txt: s(r.txt, 60), lock };
     }
     case "montage": return { ...base, bvNumber: bv(r.bvNumber), von: day(r.von), bis: day(r.bis), lief: r.lief === true, txt: s(r.txt, 60),
       extra: Array.isArray(r.extra) ? [...new Set(r.extra.filter((d) => DAY_RE.test(String(d))))].sort().slice(0, 200) : [] };

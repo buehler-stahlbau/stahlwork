@@ -50,7 +50,7 @@ export function rowsFor(days) {
   const empty = [], timed = [];
   for (const bv of bvs) {
     const xs = [...K.sectionsOf(bv), ...K.montagenOf(bv)];
-    if (xs.some((x) => x.bis >= a && x.von <= b)) timed.push(bv);
+    if (xs.some((x) => x.bis >= a)) timed.push(bv); // auch spätere Termine (Zeile bleibt im Zeitraum leer); ganz vorbei: ausgeblendet
     else if (K.waitsForDates(bv) || !xs.length) empty.push(bv); // auch: wieder in die Planung geholt
   }
   return [...empty.sort(), ...timed.sort()];
@@ -67,7 +67,7 @@ export function segs(von, bis, ok, days) {
   if (cur) out.push(cur);
   return out;
 }
-const fertTitle = (f) => `Fertigung ${longDate(f.von)} – ${longDate(f.bis)} · ${nf(f.t)} t · ${nf(f.h)} h${f.txt ? " · " + f.txt : ""}`;
+const fertTitle = (f) => `Fertigung ${longDate(f.von)} – ${longDate(f.bis)} · ${nf(f.t)} t · ${nf(f.h)} h${K.fkOf(f) ? " (Faktor " + K.fkOf(f).toFixed(1).replace(".", ",") + ")" : ""}${f.txt ? " · " + f.txt : ""}`;
 const montTitle = (m) => `${m.lief ? "Lieferung" : "Montage"} ${longDate(m.von)} – ${longDate(m.bis)}${m.txt ? " · " + m.txt : ""}`;
 
 /* =========================================================
@@ -163,7 +163,8 @@ function gridHtml(days, bvs, ed) {
     const fs = K.sectionsOf(bv), ms = K.montagenOf(bv);
     const leer = K.waitsForDates(bv) || (!fs.length && !ms.length);
     const neu = !fs.length && !ms.length ? "noch ohne Termine" : "noch ohne neue Termine";
-    html += `<div class="bv lh ${flashBv === bv ? "flash" : ""}" data-bv="${h(bv)}" style="grid-row:${r} / span 2" title="${h([bv, info.label].filter(Boolean).join(" "))}" role="button" tabindex="0"><div class="n"><span class="bv-num">${h(bv)}</span> <span>${h(info.client)}</span></div>${leer ? `<div class="neu"><span class="nl">${neu}</span><span class="ns">ohne Termine</span></div>` : ""}</div>`;
+    const tt = K.totalsOf(bv).t;
+    html += `<div class="bv lh ${flashBv === bv ? "flash" : ""}" data-bv="${h(bv)}" style="grid-row:${r} / span 2" title="${h([bv, info.label].filter(Boolean).join(" "))}" role="button" tabindex="0"><div class="n"><span class="bv-num">${h(bv)}${tt ? `<i class="tn"> · ${nf(tt)} t</i>` : ""}</span> <span>${h(info.client)}</span></div>${leer ? `<div class="neu"><span class="nl">${neu}</span><span class="ns">ohne Termine</span></div>` : tt ? `<div class="tt">${nf(tt)} t gesamt</div>` : ""}</div>`;
     if (k) html += `<div class="rowline" style="grid-row:${r}"></div>`;
     if (ed) html += `<div class="lane f" data-bv="${h(bv)}" data-k="f" style="grid-row:${r}"></div><div class="lane m" data-bv="${h(bv)}" data-k="m" style="grid-row:${r + 1}"></div>`;
     // Fertigung: nur an Arbeitstagen; gleichzeitige Abschnitte an den gemeinsamen Tagen als zwei schmale Spuren
@@ -536,6 +537,10 @@ export function openFert(f, preset = {}) {
   const all = K.sectionsOf(bv);
   const idx = f ? all.findIndex((x) => x.id === f.id) : all.length;
   const d = f ? { ...f, lock: { ...(f.lock || {}) } } : { id: null, bvNumber: bv, von: preset.von || "", bis: preset.bis || preset.von || "", t: 0, h: 0, txt: "", lock: {} };
+  d.fk = K.fkOf(d) || K.fkSuggest(bv);
+  let hCalc = !f || !(f.h > 0); // Stunden neu aus Tonnage × Faktor (ältere Abschnitte: erst wenn Tonnage/Faktor geändert)
+  const calcH = () => { if (hCalc) d.h = Math.round(d.t * d.fk); };
+  const fkTxt = (x) => x.toFixed(1).replace(".", ",");
   let dirty = false;
   const chip = (x, i) => `<button type="button" class="chip ${i === idx ? "on" : ""}" data-i="${i}">Abschnitt ${i + 1}${x.txt ? " · " + h(x.txt) : ""}${x.von ? " · " + h(range(x.von, x.bis)) : ""} · ${nf(x.t)} t</button>`;
   const chips = [...all.map(chip), ...(!f ? [`<button type="button" class="chip on" data-i="${idx}">Abschnitt ${idx + 1} (neu)</button>`] : [])];
@@ -545,9 +550,10 @@ export function openFert(f, preset = {}) {
     <div class="grid2 tight"><div><label class="field-label">Von</label><input type="date" class="f-von" value="${h(d.von)}" ${ro ? "disabled" : ""} /></div>
       <div><label class="field-label">Bis</label><input type="date" class="f-bis" value="${h(d.bis)}" ${ro ? "disabled" : ""} /></div></div>
     <div class="grid2 tight"><div><label class="field-label">Tonnage Abschnitt</label><span class="ter-unit"><input type="number" class="f-t" min="0" step="1" inputmode="numeric" value="${d.t || ""}" placeholder="0" ${ro ? "disabled" : ""} /><span>t</span></span></div>
-      <div><label class="field-label">Stunden Abschnitt</label><span class="ter-unit"><input type="number" class="f-h" min="0" step="1" inputmode="numeric" value="${d.h || ""}" placeholder="0" ${ro ? "disabled" : ""} /><span>h</span></span></div></div>
+      <div><label class="field-label">Faktor</label><span class="ter-unit"><input type="text" class="f-fk" inputmode="decimal" maxlength="6" value="${fkTxt(d.fk)}" ${ro ? "disabled" : ""} /><span>h/t</span></span></div></div>
+    <p class="ter-hint ter-hsum"></p>
     <label class="field-label">Beschriftung <span class="ter-opt">(optional)</span></label><input type="text" class="f-txt" maxlength="60" value="${h(d.txt || "")}" placeholder="z. B. Halle, Vordach, Treppe" ${ro ? "disabled" : ""} />
-    <div class="ter-wk-head"><b>Je Woche</b><span class="ter-hint">nach Arbeitstagen verteilt</span></div>
+    <div class="ter-wk-head"><b>Je Woche</b><span class="ter-hint">nach Arbeitstagen verteilt · ab 10 Arbeitstagen erste Woche ohne Tonnage (Anlauf)</span></div>
     <table class="ter-wk"><thead><tr><th>Woche</th><th>Tonnage</th><th>Stunden</th><th></th></tr></thead><tbody></tbody><tfoot></tfoot></table>
     <p class="ter-err-s ter-wk-err" hidden></p></div>`);
   const $ = (s) => body.querySelector(s);
@@ -567,12 +573,14 @@ export function openFert(f, preset = {}) {
       const tr = tbody.querySelector(`tr[data-mo="${w.mo}"]`);
       if (!tr) continue;
       tr.querySelector(".w-t").value = w.t;
-      tr.querySelector(".w-h").value = w.h;
+      tr.querySelector(".w-h").textContent = `${nf(w.h)} h`;
+      const an = tr.querySelector(".ter-anl"); if (an) an.hidden = !w.ramp || w.locked;
       tr.classList.toggle("locked", w.locked);
       const lb = tr.querySelector(".ter-lock");
       // Symbol nur bei Wechsel tauschen: sonst geht ein Tipp verloren, der gerade ein Eingabefeld verlässt
       if (lb && (lb.dataset.on !== String(w.locked) || !lb.firstChild)) { lb.dataset.on = String(w.locked); lb.innerHTML = w.locked ? ICO_LOCK : ICO_OPEN; lb.classList.toggle("on", w.locked); lb.title = w.locked ? "festgehalten – antippen zum Lösen" : "festhalten"; lb.setAttribute("aria-label", lb.title); }
     }
+    $(".ter-hsum").innerHTML = `Stunden Abschnitt <b>${nf(d.h)} h</b>${hCalc ? ` (${nf(d.t)} t × ${fkTxt(d.fk)})` : ""}`;
     const s = K.weeksSum(ws);
     tfoot.innerHTML = ws.some((w) => w.at) ? `<tr><td>Summe</td><td>${nf(s.t)} t</td><td>${nf(s.h)} h</td><td></td></tr>` : "";
     const off = ws.some((w) => w.at) && (s.t !== num(d.t) || s.h !== num(d.h));
@@ -583,23 +591,20 @@ export function openFert(f, preset = {}) {
   const rebuild = () => { // Aufbau der Tabelle (nach Änderung des Zeitraums)
     ws = K.weeksOf(d);
     tbody.innerHTML = ws.map((w) => w.at
-      ? `<tr data-mo="${w.mo}"><td><b>KW ${w.kw}</b> <span class="ter-hint-i">${shortDate(w.mo)} · ${w.at} AT</span></td>
+      ? `<tr data-mo="${w.mo}"><td><b>KW ${w.kw}</b> <span class="ter-hint-i">${shortDate(w.mo)} · ${w.at} AT<span class="ter-anl" hidden> · Anlauf</span></span></td>
          <td><span class="ter-unit"><input type="number" class="w-t" min="0" step="1" inputmode="numeric" ${ro ? "disabled" : ""} /><span>t</span></span></td>
-         <td><span class="ter-unit"><input type="number" class="w-h" min="0" step="1" inputmode="numeric" ${ro ? "disabled" : ""} /><span>h</span></span></td>
+         <td class="w-h"></td>
          <td>${ro ? "" : `<button type="button" class="icon-btn ter-lock"></button>`}</td></tr>`
       : `<tr class="off"><td><b>KW ${w.kw}</b> <span class="ter-hint-i">${shortDate(w.mo)}</span></td><td colspan="3">keine Arbeitstage (Feiertag, Betriebsurlaub)</td></tr>`).join("")
       || `<tr class="off"><td colspan="4">Zuerst Von und Bis wählen.</td></tr>`;
     U.$$("tr[data-mo]", tbody).forEach((tr) => {
       const mo = tr.dataset.mo;
-      const setWeek = (key, inp) => {
-        const w = ws.find((x) => x.mo === mo);
-        if (!w) return;
-        d.lock[mo] = { t: key === "t" ? num(inp.value) : w.t, h: key === "h" ? num(inp.value) : w.h }; // geänderte Woche: automatisch festgehalten
+      tr.querySelector(".w-t").addEventListener("change", (e) => { // geänderte Woche: automatisch festgehalten, Stunden = Tonnage × Faktor
+        const t = num(e.target.value);
+        d.lock[mo] = { t, h: Math.round(t * d.fk) };
         dirty = true;
         refresh();
-      };
-      tr.querySelector(".w-t").addEventListener("change", (e) => setWeek("t", e.target));
-      tr.querySelector(".w-h").addEventListener("change", (e) => setWeek("h", e.target));
+      });
       const lb = tr.querySelector(".ter-lock");
       if (lb) lb.onclick = () => {
         const w = ws.find((x) => x.mo === mo);
@@ -619,14 +624,23 @@ export function openFert(f, preset = {}) {
   };
   $(".f-von").addEventListener("change", onRange);
   $(".f-bis").addEventListener("change", onRange);
-  $(".f-t").addEventListener("change", (e) => { d.t = num(e.target.value); dirty = true; refresh(); });
-  $(".f-h").addEventListener("change", (e) => { d.h = num(e.target.value); dirty = true; refresh(); });
+  const relock = () => { for (const [mo, v] of Object.entries(d.lock)) d.lock[mo] = { t: v.t, h: Math.round(v.t * d.fk) }; };
+  $(".f-t").addEventListener("change", (e) => { d.t = num(e.target.value); hCalc = true; calcH(); dirty = true; refresh(); });
+  $(".f-fk").addEventListener("change", (e) => {
+    const x = K.fkRound(e.target.value);
+    if (x) { d.fk = x; hCalc = true; calcH(); relock(); dirty = true; }
+    e.target.value = fkTxt(d.fk);
+    refresh();
+  });
   $(".f-txt").addEventListener("input", () => { dirty = true; });
   rebuild();
 
   const save = () => {
     d.txt = $(".f-txt").value.trim().slice(0, 60);
-    d.t = num($(".f-t").value); d.h = num($(".f-h").value);
+    d.t = num($(".f-t").value);
+    const x = K.fkRound($(".f-fk").value);
+    if (x && x !== d.fk) { d.fk = x; hCalc = true; relock(); }
+    calcH();
     if (!d.von || !d.bis || d.bis < d.von) { toast("Bitte Von und Bis angeben (Bis ≥ Von).", "warn"); return false; }
     const w2 = K.weeksOf(d);
     if (!w2.some((w) => w.at)) { toast("Im Zeitraum liegt kein Arbeitstag (Wochenende, Feiertag, Betriebsurlaub).", "warn", 4000); return false; }
