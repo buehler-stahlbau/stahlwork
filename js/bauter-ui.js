@@ -792,7 +792,9 @@ function openTerPdf() {
   const body = U.el(`<div class="mon-form">
     <div class="grid2"><div><label class="field-label">von KW</label><select class="f-from">${opts(cur)}</select></div>
     <div><label class="field-label">bis KW</label><select class="f-to">${opts(addDays(cur, 24 * 7))}</select></div></div>
+    <label class="switch-row ter-farbe"><input type="checkbox" class="f-klasse" checked /><span class="switch"></span><span class="t"><b>Spalten „EXC“ und „DV“</b><small>Ausführungsklasse und Deklarationsverfahren</small></span></label>
     <label class="switch-row ter-farbe"><input type="checkbox" class="f-farbe" /><span class="switch"></span><span class="t"><b>Spalte „Farbe“</b><small>leer, zum Eintragen von Hand</small></span></label>
+    <label class="switch-row ter-farbe"><input type="checkbox" class="f-pl" checked /><span class="switch"></span><span class="t"><b>Spalte „PL“</b><small>Projektleiter</small></span></label>
     <p class="muted pdf-range-info"></p></div>`);
   const from = body.querySelector(".f-from"), to = body.querySelector(".f-to"), info = body.querySelector(".pdf-range-info");
   const upd = () => {
@@ -809,11 +811,11 @@ function openTerPdf() {
     { label: "Abbrechen", fn: () => {} },
     { label: "PDF erstellen", cls: "primary", fn: () => {
       const n = upd();
-      const farbe = body.querySelector(".f-farbe").checked;
+      const farbe = body.querySelector(".f-farbe").checked, pl = body.querySelector(".f-pl").checked, klasse = body.querySelector(".f-klasse").checked;
       (async () => {
         U.busy("PDF wird erstellt …");
         try {
-          const { blob, filename } = await buildTerPdf({ start: from.value, weeks: n, farbe, info: bvInfo, rows: rowsFor });
+          const { blob, filename } = await buildTerPdf({ start: from.value, weeks: n, farbe, pl, klasse, info: bvInfo, rows: rowsFor });
           U.busy(null);
           const stored = await U.storeTerPdf(blob, filename);
           U.openPdf(blob, filename, "", stored);

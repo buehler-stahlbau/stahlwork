@@ -86,7 +86,7 @@ BauTer/
   Danach Fertigung (blau, nur Arbeitstage, Abschnitte mit Tonnage/Stunden je Woche, geänderte Wochen
   werden festgehalten) und Montage (rot, ohne Wochenenden/Feiertage/Betriebsurlaub, Zusatztage wählbar;
   „Nur Lieferung“ schraffiert) – über die Knöpfe oder durch Tippen/Ziehen im Streifen. Summen je Woche
-  und Monat, Feiertage BW, Ferien, Betriebsurlaub. PDF DIN A0 quer (4 bis 32 Wochen).
+  und Monat, Feiertage BW, Ferien, Betriebsurlaub. PDF DIN A0 quer (4 bis 32 Wochen; Spalten EXC+DV, PL und leere Spalte „Farbe“ wählbar).
   Ein Plan gilt als aktiv, solange er keine Termine hat oder der letzte Termin nicht älter als 12 Monate ist
   (sonst Archiv, wie BauKon). Dasselbe BV von zwei Geräten gleichzeitig eingeplant: der zuletzt gespeicherte Plan gilt.
   Je BV immer eine Zeile: weitere Abschnitte/Montagen über „+ Abschnitt“ bzw. „+ Montage“ im Fenster oder den Streifen.

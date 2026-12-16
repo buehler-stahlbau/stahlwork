@@ -1,6 +1,6 @@
 /* =========================================================
    BauTer – Terminplan als PDF (DIN A0 quer, wird geplottet)
-   Links die Tabelle: Auftrags-Nr. | EXC | DV | Kürzel | Auftrag (Bauherr, Ort) | (Farbe) | PL | Tonnage,
+   Links die Tabelle: Auftrags-Nr. | (EXC | DV) | Kürzel | Auftrag (Bauherr, Ort) | (Farbe) | (PL) | Tonnage,
    rechts der Plan wie in der App: oben blau Fertigung, unten rot Montage, Wochenzahlen in den Sa/So-Zellen,
    unten die Summen je Woche und je Monat. Die Zeilen füllen die Seite (feste Schriftgrößen).
 ========================================================= */
@@ -18,7 +18,7 @@ const FER = [246, 231, 189], HOL = [143, 179, 220], HOL_COL = [214, 227, 242], W
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const nf = (n) => Math.round(Number(n) || 0).toLocaleString("de-DE");
 
-export async function buildTerPdf({ start: from, weeks = 25, farbe = false, info, rows }) {
+export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl = true, klasse = true, info, rows }) {
   if (!window.jspdf || !window.jspdf.jsPDF) throw new Error("PDF-Bibliothek nicht geladen");
   await K.archive.needAsync(from); // Zeitraum vor den letzten 12 Monaten: ältere Jahre dazuladen
   const logoData = await ensureLogo();
@@ -73,12 +73,12 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, info
   const colW = (vals, min, max, bold = false) => { font(bold ? "bold" : "normal", FS); return Math.min(max, Math.max(min, ...vals.map((v) => tw(v)))) + 14; };
   const cols = [
     { key: "nr", head: ["Auftrags-", "nr."], w: colW(recs.map((r) => r.bv), 44, 80, true) },
-    { key: "exc", head: ["EXC"], w: colW(recs.map((r) => (r.exc.length ? "EXC " + r.exc.join("+") : "")), 40, 120) },
-    { key: "dv", head: ["DV"], w: colW(recs.map((r) => r.dv), 26, 50) },
+    ...(klasse ? [{ key: "exc", head: ["EXC"], w: colW(recs.map((r) => (r.exc.length ? "EXC " + r.exc.join("+") : "")), 40, 120) },
+      { key: "dv", head: ["DV"], w: colW(recs.map((r) => r.dv), 26, 50) }] : []),
     { key: "kz", head: ["Kürzel"], w: colW(recs.map((r) => r.kz), 40, 60, true) },
     { key: "au", head: ["Auftrag"], w: colW(recs.map((r) => r.auftrag), 160, 420) },
     ...(farbe ? [{ key: "farbe", head: ["Farbe"], w: 70 }] : []),
-    { key: "pl", head: ["PL"], w: colW(recs.map((r) => r.pl), 50, 170) },
+    ...(pl ? [{ key: "pl", head: ["PL"], w: colW(recs.map((r) => r.pl), 50, 170) }] : []),
     { key: "t", head: ["Tonnage"], w: colW(recs.map((r) => nf(r.t)), 52, 90, true) },
   ];
   let cx = ML;
@@ -186,20 +186,20 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, info
       const mid = ry + rh / 2 + FS * 0.35;
       font("bold", FS, DARK); pdf.text(r.bv, cols[0].x + 6, mid);
       const cE = cols.find((c) => c.key === "exc");
-      if (r.exc.length) { // „EXC 2+3“: Zusatzklassen rot
+      if (cE && r.exc.length) { // „EXC 2+3“: Zusatzklassen rot
         font("normal", FS, DARK);
         const parts = [{ t: "EXC " + r.exc[0], c: DARK }, ...r.exc.slice(1).map((n) => ({ t: "+" + n, c: RED }))];
         let x = cE.x + (cE.w - parts.reduce((a, p) => a + tw(p.t), 0)) / 2;
         for (const p of parts) { color(p.c); pdf.text(p.t, x, mid); x += tw(p.t); }
       }
       const cD = cols.find((c) => c.key === "dv");
-      font("normal", FS, DARK); if (r.dv) pdf.text(r.dv, cD.x + cD.w / 2, mid, { align: "center" });
+      font("normal", FS, DARK); if (cD && r.dv) pdf.text(r.dv, cD.x + cD.w / 2, mid, { align: "center" });
       const cK = cols.find((c) => c.key === "kz");
       font("bold", FS, DARK); if (r.kz) pdf.text(r.kz, cK.x + cK.w / 2, mid, { align: "center" });
       const cA = cols.find((c) => c.key === "au");
       font("normal", FS, DARK); pdf.text(fit(r.auftrag, cA.w - 12), cA.x + 6, mid);
       const cP = cols.find((c) => c.key === "pl");
-      pdf.text(fit(r.pl, cP.w - 12), cP.x + 6, mid);
+      if (cP) pdf.text(fit(r.pl, cP.w - 12), cP.x + 6, mid);
       const cT = cols.find((c) => c.key === "t");
       if (r.parts.length > 1 && rh >= 30) {
         font("bold", FS, DARK); pdf.text(nf(r.t), cT.x + cT.w - 6, ry + rh / 2 - 2, { align: "right" });
