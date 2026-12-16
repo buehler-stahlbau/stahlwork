@@ -1896,9 +1896,9 @@ function renderBvDetail(app, p) {
 
   const mods = [];
   if (rr.doc) mods.push({ id: "doc", name: "BauDoc", icon: "sparte-baudoc.svg", info: docsMeta(p), btn: "Dokus öffnen" });
-  if (rr.mon) { const m = p.number ? monInfo(p.number) : null; mods.push({ id: "mon", name: "BauMon", icon: "sparte-baumon.svg", info: `<span class="muted">${h(m ? m.text : "Keine Montage geplant")}</span>`, btn: "In BauMon" }); }
-  if (rr.kon) { const k = p.number ? konInfo(p.number) : null; mods.push({ id: "kon", name: "BauKon", icon: "sparte-baukon.svg", info: `<span class="muted">${h(k ? k.text : "Keine Konstruktion geplant")}</span>`, btn: "In BauKon" }); }
   if (rr.ter && p.number) { const x = terInfo(p.number); mods.push({ id: "ter", name: "BauTer", icon: "sparte-bauter.svg", info: `<span class="muted">${h(x ? x.text : "Nicht in der Terminplanung")}</span>`, btn: "In BauTer" }); }
+  if (rr.kon) { const k = p.number ? konInfo(p.number) : null; mods.push({ id: "kon", name: "BauKon", icon: "sparte-baukon.svg", info: `<span class="muted">${h(k ? k.text : "Keine Konstruktion geplant")}</span>`, btn: "In BauKon" }); }
+  if (rr.mon) { const m = p.number ? monInfo(p.number) : null; mods.push({ id: "mon", name: "BauMon", icon: "sparte-baumon.svg", info: `<span class="muted">${h(m ? m.text : "Keine Montage geplant")}</span>`, btn: "In BauMon" }); }
   if (mods.length) {
     const card = el(`<div class="card list-card bv-mods"><h3 class="section-title">Module</h3>${mods.map((m) => `
       <div class="bv-mod" data-mod="${m.id}">
@@ -3144,7 +3144,7 @@ function devLines(mail, minV) {
 }
 
 // Module mit eigenem Recht (neue Module hier ergänzen – Tabelle und Fenster passen sich an)
-const RIGHT_MODS = [["doc", "BauDoc"], ["mon", "BauMon"], ["kon", "BauKon"], ["ter", "BauTer"]];
+const RIGHT_MODS = [["doc", "BauDoc"], ["ter", "BauTer"], ["kon", "BauKon"], ["mon", "BauMon"]];
 const RIGHT_KEYS_UI = RIGHT_MODS.map(([k]) => k);
 const ICO_EYE = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
 const ICO_PEN = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4.5l3 3L8 17l-4 1 1-4z"/></svg>`;
@@ -3228,8 +3228,7 @@ function renderRightsCard(app) {
     const body = el(`<div class="mon-form r-form">
         ${isNew ? `<label class="field-label" for="eMail">E-Mail (Anmeldename)</label><input type="email" id="eMail" class="e-mail" placeholder="${h((CONFIG.orgDomains || [])[0] ? "name@" + CONFIG.orgDomains[0] : "vorname.nachname@…")}" autocomplete="off">` : `<p><b>${h(mail)}</b>${self ? ` <span class="p-badge">${ab ? "Admin" : "Besitzer"}</span>` : ""}</p>`}
         <label class="field-label">Module</label>
-        ${RIGHT_MODS.filter(([k]) => k !== "ter").map(([k, l]) => `<label class="opt-row"><input type="checkbox" class="e-${k}" ${rw[k] ? "checked" : ""}> <span>${l}</span></label>`).join("")}
-        <div class="opt-row r-ter"><span>BauTer</span><div class="seg e-ter" role="group"><button type="button" data-t="">kein</button><button type="button" data-t="read">lesen</button><button type="button" data-t="edit">bearbeiten</button></div></div>
+        ${RIGHT_MODS.map(([k, l]) => k === "ter" ? `<div class="opt-row r-ter"><span>BauTer</span><div class="seg e-ter" role="group"><button type="button" data-t="">kein</button><button type="button" data-t="read">lesen</button><button type="button" data-t="edit">bearbeiten</button></div></div>` : `<label class="opt-row"><input type="checkbox" class="e-${k}" ${rw[k] ? "checked" : ""}> <span>${l}</span></label>`).join("")}
         ${self ? "" : `<label class="opt-row"><input type="checkbox" class="e-admin" ${adm0 ? "checked" : ""}> <span><b>Admin</b> – darf Benutzer und Rechte verwalten</span></label>`}</div>`);
     const seg = $(".e-ter", body);
     const drawSeg = () => $$("[data-t]", seg).forEach((b) => b.classList.toggle("on", b.dataset.t === ter));

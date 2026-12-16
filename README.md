@@ -51,7 +51,7 @@ BauTer/
 
 - **Bauvorhaben** (Menü ganz oben, für alle Nutzer): Reiter Liste, Karte, Archiv.
   Klick auf ein BV öffnet die BV-Seite (Nummer, Bauherr, Ort, Stern, Archivieren)
-  mit je einer Zeile pro Modul (BauDoc/BauMon/BauKon/BauTer – nur mit dem jeweiligen Recht).
+  mit je einer Zeile pro Modul (BauDoc/BauTer/BauKon/BauMon – nur mit dem jeweiligen Recht).
 - **BauDoc** zeigt nur die eigenen Favoriten; über das Suchfeld sind auch andere
   BV erreichbar („Weitere Bauvorhaben“).
 - **_BV/bauvorhaben.json** (seit 3.34): Grundlage für alle Module, Schlüssel = ID des BV-Ordners
@@ -92,7 +92,7 @@ BauTer/
   BauMon-Übersicht: „Demnächst laut Terminplanung“ (laufende Woche + 2 Wochen, nur BV ohne Einsatz).
 - **Projektleiter** (seit 3.37): Grunddatum des BV in `_BV/bauvorhaben.json` (`pl`, `plMail`, `plAt` mit eigenem
   Zeitpunkt), änderbar im BV-Fenster und in BauTer. Wer als PL eingetragen wird, bekommt das BV als Favorit und einen Hinweis.
-- **Benutzer und Rechte** (nur Besitzer und Admins): Tabelle mit BauDoc, BauMon, BauKon, BauTer (lesen/bearbeiten)
+- **Benutzer und Rechte** (nur Besitzer und Admins): Tabelle mit BauDoc, BauTer (lesen/bearbeiten), BauKon, BauMon
   und Admin; „+ Benutzer“ neben der Überschrift. Admins und Besitzer haben eigene Modul-Häkchen
   (Besitzer: `ownerRights` in `rechte.json`). Die E-Mail-Signatur sehen nur Nutzer mit BauMon.
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
