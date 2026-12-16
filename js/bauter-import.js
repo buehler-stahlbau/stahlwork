@@ -52,14 +52,26 @@ export function matchPl(txt, cands = plCandidates()) {
   // „Nachname, Vorname“ oder „V. Nachname“ oder nur „Nachname“
   const m = t.includes(",") ? [null, t.split(",").slice(1).join(",").trim(), t.split(",")[0].trim()] : t.match(/^(?:([A-Za-zÄÖÜäöü])\.?\s+)?(.+)$/);
   if (!m || !m[2]) return null;
-  const ini = norm(m[1] || ""), lastTxt = m[2].trim(), last = norm(lastTxt);
+  const first = norm(m[1] || ""), lastTxt = m[2].trim(), last = norm(lastTxt);
+  // Vorname passt: leer, Anfangsbuchstabe oder ganzer Name – in beide Richtungen („t“ ↔ „tobias“)
+  const firstOk = (fn) => !first || !fn || fn.startsWith(first) || first.startsWith(fn);
   const hits = cands.filter((c) => {
-    const [ln, fn = ""] = c.name.split(",").map((x) => x.trim());
-    return norm(ln) === last && (!ini || norm(fn).startsWith(ini));
+    const [ln, fn = ""] = c.name.split(",").map((x) => norm(x));
+    if (ln === last && firstOk(fn)) return true;
+    // Anmeldename: „vorname.nachname“, „v.nachname“, „vnachname“, „nachname“
+    const local = norm(String(c.mail || "").split("@")[0]);
+    if (!local) return false;
+    const parts = local.split(/[._-]+/).filter(Boolean);
+    const i = parts.indexOf(last);
+    if (i >= 0) return firstOk(parts.filter((x, k) => k !== i).join(""));
+    return !!first && local === first.charAt(0) + last;
   });
   if (hits.length !== 1) return null;
+  const c = hits[0];
+  // in der Datei steht der volle Name („Nachname, Vorname“): so eintragen (Name aus der Anmeldung ist oft nur abgeleitet)
+  if (t.includes(",")) return { ...c, name: t.replace(/\s*,\s*/, ", ") };
   // Name aus der Anmeldung ohne Umlaute („Mueller“): Schreibweise aus der Datei nehmen („Müller“)
-  const c = hits[0], [ln, ...rest] = c.name.split(",");
+  const [ln, ...rest] = c.name.split(",");
   return ln.trim() !== lastTxt && /[äöüÄÖÜß]/.test(lastTxt) ? { ...c, name: [lastTxt, ...rest.map((x) => x.trim())].join(", ") } : c;
 }
 // Vergleich ohne Groß/klein und Umlaute: „Müller“ = „Mueller“
@@ -89,7 +101,7 @@ function preview(data, deps) {
   const tSum = todo.reduce((a, b) => a + b.fert.filter((f) => !f.fremd).reduce((s, f) => s + f.t, 0), 0);
   const bus = data.bu.filter((x) => !K.list("betriebsurlaub").some((b) => b.von <= x.bis && b.bis >= x.von));
   const plTxt = [...new Set(todo.map((b) => b.pl).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
-  const plRows = plTxt.map((t) => { const c = matchPl(t, cands); return `<tr><td>${h(t)}</td><td>${c ? `<b>${h(c.name)}</b>` : `<span class="muted">freier Name</span>`}</td></tr>`; }).join("");
+  const plRows = plTxt.map((t) => { const c = matchPl(t, cands); return `<tr><td>${h(t)}</td><td>${c ? `<b>${h(c.name)}</b>${c.mail ? `<br><span class="muted small">${h(c.mail)}</span>` : ""}` : `<span class="muted">freier Name</span>`}</td></tr>`; }).join("");
   const body = document.createElement("div");
   body.className = "mon-form imp-form";
   body.innerHTML = `
