@@ -3140,16 +3140,25 @@ function loadDevices(force) {
   sync.listDevices().then((l) => { devList = l; }).catch((e) => console.warn("Geräte", e))
     .finally(() => { devLoading = false; if (S.state.view === "settings") requestRender(); });
 }
+// Geräte eines Benutzers (neueste zuerst); seit 30 Tagen nicht gemeldet: ausgeblendet
+const DEV_MAX_AGE = 30 * 86400e3;
+function devsOf(mail) {
+  const now = Date.now();
+  return (devList || []).filter((d) => String(d.user || "").toLowerCase() === mail && (!d.at || now - d.at < DEV_MAX_AGE)).sort((a, b) => (b.at || 0) - (a.at || 0));
+}
+const devOld = (d, minV) => sync.verCmp(d.app, minV && sync.verCmp(minV, APP_VERSION) > 0 ? minV : APP_VERSION) < 0;
+function devText(d, minV) {
+  const dt = d.at ? new Date(d.at) : null;
+  return `${h(String(d.app || "").replace(/-.*/, ""))}${devOld(d, minV) ? " veraltet" : ""} · ${h(d.device || "Gerät")}${dt ? " · " + h(formatDateDE(dt) + " " + String(dt.getHours()).padStart(2, "0") + ":" + String(dt.getMinutes()).padStart(2, "0")) : ""}`;
+}
+// in der Tabelle immer genau eine Zeile: zuletzt aktives Gerät, dazu Anzahl weiterer (und veralteter) Geräte
 function devLines(mail, minV) {
-  const short = (v) => String(v || "").replace(/-.*/, "");
-  const ds = (devList || []).filter((d) => String(d.user || "").toLowerCase() === mail).sort((a, b) => (b.at || 0) - (a.at || 0));
-  if (!devList) return "";
+  if (!devList) return `<span class="r-dev">&nbsp;</span>`;
+  const ds = devsOf(mail);
   if (!ds.length) return `<span class="r-dev muted">kein Gerät gemeldet</span>`;
-  return ds.map((d) => {
-    const old = sync.verCmp(d.app, minV && sync.verCmp(minV, APP_VERSION) > 0 ? minV : APP_VERSION) < 0;
-    const dt = d.at ? new Date(d.at) : null;
-    return `<span class="r-dev${old ? " old" : ""}">${h(short(d.app))}${old ? " veraltet" : ""} · ${h(d.device || "Gerät")}${dt ? " · " + h(formatDateDE(dt) + " " + String(dt.getHours()).padStart(2, "0") + ":" + String(dt.getMinutes()).padStart(2, "0")) : ""}</span>`;
-  }).join("");
+  const nOld = ds.filter((d) => devOld(d, minV)).length;
+  const more = ds.length - 1;
+  return `<span class="r-dev"><span class="${devOld(ds[0], minV) ? "old" : ""}">${devText(ds[0], minV)}</span>${more ? ` · +${more} Gerät${more > 1 ? "e" : ""}` : ""}${nOld && (nOld > 1 || !devOld(ds[0], minV)) ? `<span class="old">, ${nOld} veraltet</span>` : ""}</span>`;
 }
 
 // Module mit eigenem Recht (neue Module hier ergänzen – Tabelle und Fenster passen sich an)
@@ -3202,10 +3211,9 @@ function renderRightsCard(app) {
     ${tam ? `<div class="r-tamper"><p class="error-text small-note">Die Rechte-Datei wurde außerhalb der App geändert${tam.by ? ` (von ${h(tam.by)})` : ""}${tam.at ? `, ${h(formatDateTimeDE(new Date(tam.at)))}` : ""}. Diese Änderung gilt nicht – es gilt weiter die letzte Fassung des Besitzers bzw. eines Admins${tam.restored ? "; sie wurde wiederhergestellt" : ""}.</p><button type="button" class="secondary small" id="rTamOk">OK</button></div>` : ""}
     <div class="r-scroll"><table class="r-table"><thead><tr><th>Benutzer</th>${RIGHT_MODS.map(([, l]) => `<th>${l}</th>`).join("")}<th>Admin</th></tr></thead>
       <tbody>${row(me, true)}${users.map(([mail]) => row(mail, false)).join("")}</tbody></table></div>
-    <p class="muted small-note r-legend">Zeile antippen zum Bearbeiten · BauTer: <span class="r-ico">${ICO_EYE}</span> lesen, <span class="r-ico">${ICO_PEN}</span> bearbeiten</p>
     <div class="r-invite"><p class="muted">Einladen: Person mit „+ Benutzer“ eintragen, dann diesen Link schicken. Sie öffnet ihn einmal und meldet sich an.</p>
       <button type="button" class="secondary" id="rLink">Einladungslink kopieren</button></div>
-    <p class="muted small-note">Admins dürfen Benutzer und Rechte verwalten; ihre Module bekommen sie wie alle anderen über die Häkchen. Die Rechte-Datei können nur der Besitzer der Ablage und Admins ändern – Änderungen von anderen (z. B. außerhalb der App) werden nicht übernommen.</p>
+    <p class="muted small-note">Admins dürfen Benutzer und Rechte verwalten; ihre Module bekommen sie wie alle anderen über die Schalter. Die Rechte-Datei können nur der Besitzer der Ablage und Admins ändern – Änderungen von anderen (z. B. außerhalb der App) werden nicht übernommen.</p>
     ${!ab ? `<details class="r-join"><summary>Einladung von einem Kollegen erhalten?</summary>
         <p class="muted">Einladungslink hier einfügen – z. B. in der App auf dem Home-Bildschirm, wenn sich der Link dort nicht öffnen lässt.</p>
         <div class="row"><input type="url" id="rJoin" placeholder="https://…?ablage=…" autocomplete="off"><button type="button" class="primary small" id="rJoinBtn">Beitreten</button></div></details>` : ""}
@@ -3233,22 +3241,33 @@ function renderRightsCard(app) {
     const isNew = !mail, self = mail === me;
     const rw = isNew ? { doc: true } : rowRights(mail);
     const adm0 = !isNew && admins.includes(mail);
-    let ter = rw.terEdit ? "edit" : rw.ter ? "read" : "";
+    // je Modul ein Schalter: aus / an (BauTer: aus / lesen / bearbeiten), Admin ebenso
+    const val = { ...Object.fromEntries(RIGHT_MODS.map(([k]) => [k, rw[k] ? "on" : ""])), ter: rw.terEdit ? "edit" : rw.ter ? "read" : "", admin: adm0 ? "on" : "" };
+    const segRow = (k, label, opts, sub = "") => `<div class="r-row"><span class="r-l">${label}${sub ? `<small>${sub}</small>` : ""}</span><div class="seg e-${k}" role="group" aria-label="${h(label)}">${opts.map(([v, t]) => `<button type="button" data-t="${v}">${t}</button>`).join("")}</div></div>`;
+    const ON = [["", "aus"], ["on", "an"]];
+    const ds = isNew ? [] : devsOf(mail);
     const body = el(`<div class="mon-form r-form">
-        ${isNew ? `<label class="field-label" for="eMail">E-Mail (Anmeldename)</label><input type="email" id="eMail" class="e-mail" placeholder="${h((CONFIG.orgDomains || [])[0] ? "name@" + CONFIG.orgDomains[0] : "vorname.nachname@…")}" autocomplete="off">` : `<p><b>${h(mail)}</b>${self ? ` <span class="p-badge">${ab ? "Admin" : "Besitzer"}</span>` : ""}</p>`}
+        ${isNew ? `<label class="field-label" for="eMail">E-Mail (Anmeldename)</label><input type="email" id="eMail" class="e-mail" placeholder="${h((CONFIG.orgDomains || [])[0] ? "name@" + CONFIG.orgDomains[0] : "vorname.nachname@…")}" autocomplete="off">` : `<p class="r-who"><b>${h(mail)}</b>${self ? ` <span class="p-badge">${ab ? "Admin" : "Besitzer"}</span>` : ""}</p>`}
         <label class="field-label">Module</label>
-        ${RIGHT_MODS.map(([k, l]) => k === "ter" ? `<div class="opt-row r-ter"><span>BauTer</span><div class="seg e-ter" role="group"><button type="button" data-t="">kein</button><button type="button" data-t="read">lesen</button><button type="button" data-t="edit">bearbeiten</button></div></div>` : `<label class="opt-row"><input type="checkbox" class="e-${k}" ${rw[k] ? "checked" : ""}> <span>${l}</span></label>`).join("")}
-        ${self ? "" : `<label class="opt-row"><input type="checkbox" class="e-admin" ${adm0 ? "checked" : ""}> <span><b>Admin</b> – darf Benutzer und Rechte verwalten</span></label>`}</div>`);
-    const seg = $(".e-ter", body);
-    const drawSeg = () => $$("[data-t]", seg).forEach((b) => b.classList.toggle("on", b.dataset.t === ter));
-    $$("[data-t]", seg).forEach((b) => { b.onclick = () => { ter = b.dataset.t; drawSeg(); }; });
-    drawSeg();
+        <div class="r-rows">${RIGHT_MODS.map(([k, l]) => k === "ter" ? segRow("ter", "BauTer", [["", "aus"], ["read", "lesen"], ["edit", "bearbeiten"]]) : segRow(k, l, ON)).join("")}</div>
+        ${self ? "" : `<label class="field-label">Verwaltung</label><div class="r-rows">${segRow("admin", "Admin", ON, "darf Benutzer und Rechte verwalten")}</div>`}
+        ${ds.length ? `<label class="field-label">Geräte</label><div class="r-devs">${ds.map((d, i) => `<div class="r-devrow"><span class="${devOld(d, minV) ? "old" : ""}">${devText(d, minV)}</span><button type="button" class="icon-btn r-devdel" data-i="${i}" title="Gerät aus der Liste entfernen" aria-label="Gerät entfernen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("")}</div>
+          <p class="muted small-note">Entfernen nur aus dieser Liste – meldet sich das Gerät wieder, erscheint es neu. Geräte ohne Meldung seit 30 Tagen werden ausgeblendet.</p>` : ""}</div>`);
+    const draw = () => $$(".seg[class*='e-']", body).forEach((sg) => { const k = [...sg.classList].find((c) => c.startsWith("e-")).slice(2); $$("[data-t]", sg).forEach((b) => b.classList.toggle("on", b.dataset.t === val[k])); });
+    $$(".seg[class*='e-'] [data-t]", body).forEach((b) => { b.onclick = () => { const k = [...b.parentElement.classList].find((c) => c.startsWith("e-")).slice(2); val[k] = b.dataset.t; draw(); }; });
+    draw();
+    $$(".r-devdel", body).forEach((b) => { b.onclick = async () => {
+      const d = ds[Number(b.dataset.i)];
+      if (!d || !confirm(`Gerät aus der Liste entfernen?\n\n${d.device || "Gerät"} · ${String(d.app || "").replace(/-.*/, "")}`)) return;
+      try { await sync.removeDevice(d); devList = (devList || []).filter((x) => x !== d); b.closest(".r-devrow").remove(); requestRender(); }
+      catch (e) { toast("Entfernen nicht möglich: " + (e.message || e), "warn", 6000); }
+    }; });
     const acts = [];
     if (!isNew && !self) acts.push({ label: "Entfernen", cls: "danger-outline", fn: () => { remove(mail); } });
     acts.push({ label: "Abbrechen", fn: () => {} });
     acts.push({ label: isNew ? "Hinzufügen" : "Speichern", cls: "primary", fn: () => {
-      const mods = { doc: $(".e-doc", body).checked, mon: $(".e-mon", body).checked, kon: $(".e-kon", body).checked, ter: !!ter, terEdit: ter === "edit" };
-      const adm = self ? true : $(".e-admin", body).checked;
+      const mods = { doc: val.doc === "on", mon: val.mon === "on", kon: val.kon === "on", ter: !!val.ter, terEdit: val.ter === "edit" };
+      const adm = self ? true : val.admin === "on";
       const any = RIGHT_KEYS_UI.some((k) => mods[k]);
       if (!any && !adm) { toast(isNew ? "Bitte mindestens ein Modul wählen." : "Mindestens ein Modul – sonst „Entfernen“.", "warn"); return false; }
       if (self) { save(ab ? { mail, user: { ...mods, own: true } } : { ownerRights: mods }); return; }

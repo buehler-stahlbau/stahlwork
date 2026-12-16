@@ -366,10 +366,13 @@ export async function listDevices() {
   if (!dir) return [];
   const kids = (await od.listChildren(dir.id)).filter((k) => !k.folder && /\.json$/.test(k.name));
   const out = await Promise.all(kids.map(async (k) => {
-    try { const r = await od.getJson(dir.id, k.name); const d = r && r.data; return d && d.format === "stahlwork-geraet" ? { ...d, id: k.name.replace(/\.json$/, "") } : null; } catch { return null; }
+    try { const r = await od.getJson(dir.id, k.name); const d = r && r.data; return d && d.format === "stahlwork-geraet" ? { ...d, id: k.name.replace(/\.json$/, ""), itemId: k.id, dirId: dir.id } : null; } catch { return null; }
   }));
   return out.filter(Boolean);
 }
+
+// Gerät aus der Übersicht entfernen (meldet es sich wieder, erscheint es neu)
+export async function removeDevice(d) { if (d && d.itemId && d.dirId) await od.deleteItemIn(d.itemId, d.dirId); }
 
 export async function share(mail) { return od.shareAppFolder(mail); }
 export async function unshare(mail) { return od.unshareAppFolder(mail); }

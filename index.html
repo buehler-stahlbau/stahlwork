@@ -484,8 +484,17 @@
     .hint-pl > .ico { flex: 0 0 auto; width: 22px; height: 22px; color: var(--brand-primary); }
     .hint-pl .bv-num { color: var(--brand-red); font-weight: 700; }
     @media (max-width: 600px) { .hint-pl { flex-wrap: wrap; } .hint-pl .grow { flex: 1 1 calc(100% - 40px); } }
-    .rights-card .r-dev { display: block; font-size: .75rem; color: var(--brand-gray-500); white-space: normal; line-height: 1.35; }
-    .rights-card .r-dev.old { color: var(--brand-red); font-weight: 600; }
+    .rights-card .r-dev { display: block; font-size: .75rem; color: var(--brand-gray-500); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62vw; } /* je Benutzer genau eine Gerätezeile: alle Zeilen gleich hoch */
+    .rights-card .r-dev .old, .r-devs .old { color: var(--brand-red); font-weight: 600; }
+    .r-form .r-rows { display: flex; flex-direction: column; border: 1px solid var(--brand-gray-200); border-radius: 10px; overflow: hidden; margin-bottom: 6px; }
+    .r-form .r-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; min-height: 52px; }
+    .r-form .r-row + .r-row { border-top: 1px solid var(--brand-gray-100); }
+    .r-form .r-l { font-weight: 600; display: flex; flex-direction: column; } .r-form .r-l small { font-weight: 400; font-size: .76rem; color: var(--brand-gray-500); }
+    .r-form .r-row .seg button { min-width: 52px; padding: 0 12px; }
+    .r-form .r-who { margin: 0 0 6px; }
+    .r-devs { display: flex; flex-direction: column; border: 1px solid var(--brand-gray-200); border-radius: 10px; overflow: hidden; }
+    .r-devrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; font-size: .82rem; color: var(--brand-gray-700); }
+    .r-devrow + .r-devrow { border-top: 1px solid var(--brand-gray-100); } .r-devrow .icon-btn { width: 34px; height: 34px; flex: 0 0 auto; }
     .rights-card .r-minv { margin-top: 10px; }
     .rights-card .r-head { display: flex; align-items: center; gap: 10px; } .rights-card .r-head h3 { flex: 1; margin: 0; }
     .rights-card .r-scroll { overflow-x: auto; margin: 6px 0 0; }
