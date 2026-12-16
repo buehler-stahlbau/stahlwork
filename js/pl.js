@@ -4,7 +4,8 @@
    Gespeichert am BV (p.pl, p.plMail, p.plAt) und über _BV/bauvorhaben.json auf alle Geräte
    verteilt (siehe sync.js syncBvIndex: die neuere Änderung gilt).
    Auswahl: Nutzer der App (Name aus der Geräteliste bzw. aus dem Anmeldenamen) oder ein freier Name.
-   Wird ein Nutzer der App als PL eingetragen, bekommt er das BV einmal als Favorit (siehe plFavorites).
+   Wird ein Nutzer der App als PL eingetragen, bekommt er das BV einmal als Favorit (siehe plFavorites);
+   Hinweis in BauDoc nur, wenn ihn jemand anderes eingetragen hat.
 ========================================================= */
 import * as od from "./onedrive.js";
 import { S, saveSoon, allProjects, favoritesChanged } from "./store.js";
@@ -72,8 +73,8 @@ export function setPl(p, name, mail) {
   const m = n && mailRe.test(String(mail || "")) ? String(mail).toLowerCase() : "";
   if ((p.pl || "") === n && (p.plMail || "") === m) return false;
   p.pl = n; p.plMail = m; p.plAt = Date.now();
-  // sich selbst eingetragen: kein Hinweis „zugewiesen“ (siehe plFavorites)
-  if (m && m === me()) { if (!S.state.plSeen || typeof S.state.plSeen !== "object") S.state.plSeen = {}; S.state.plSeen[p.id] = p.plAt; }
+  // sich selbst eingetragen: Favorit ja, aber ohne Hinweis „zugewiesen“ (siehe plFavorites)
+  if (m && m === me()) { if (!S.state.plQuiet || typeof S.state.plQuiet !== "object") S.state.plQuiet = {}; S.state.plQuiet[p.id] = p.plAt; }
   saveSoon();
   return true;
 }
@@ -122,19 +123,24 @@ export function plFavorites(canFav) {
   if (!my) return [];
   const old = Date.now() - 30 * 24 * 3600e3;
   const seen = st.plSeen && typeof st.plSeen === "object" ? st.plSeen : (st.plSeen = {});
-  const hits = [];
+  const quiet = st.plQuiet && typeof st.plQuiet === "object" ? st.plQuiet : (st.plQuiet = {});
+  const hits = [], hint = [];
   let changed = false;
   for (const p of allProjects()) {
     const at = Number(p.plAt) || 0;
     if (!p.number || p.plMail !== my || at <= old || at <= (seen[p.id] || 0)) continue;
     seen[p.id] = at; changed = true;
-    if (canFav && !p.fav) { p.fav = true; hits.push({ number: p.number, title: p.title || "", id: p.id }); }
+    if (canFav && !p.fav) {
+      p.fav = true;
+      const x = { number: p.number, title: p.title || "", id: p.id };
+      hits.push(x);
+      if (quiet[p.id] !== at) hint.push(x); // selbst eingetragen: kein Hinweis
+    }
   }
   for (const [id, at] of Object.entries(seen)) if (at <= old) { delete seen[id]; changed = true; }
-  if (hits.length) {
-    favoritesChanged();
-    st.plHint = [...(Array.isArray(st.plHint) ? st.plHint : []), ...hits].slice(-5);
-  }
+  for (const [id, at] of Object.entries(quiet)) if (at <= old || (seen[id] || 0) >= at) { delete quiet[id]; changed = true; }
+  if (hits.length) favoritesChanged();
+  if (hint.length) st.plHint = [...(Array.isArray(st.plHint) ? st.plHint : []), ...hint].slice(-5);
   if (changed) saveSoon();
   return hits;
 }
