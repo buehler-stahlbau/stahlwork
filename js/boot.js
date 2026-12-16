@@ -24,7 +24,7 @@
     var app = document.getElementById("app");
     if (!app) return;
     app.innerHTML = '<div class="card boot-fail"><h3>Stahlwork startet nicht</h3>' +
-      '<p class="muted">Beim Start ist ein Problem aufgetreten. Deine Daten bleiben erhalten.</p>' +
+      '<p class="muted">Beim Start ist ein Problem aufgetreten. Die Daten bleiben erhalten.</p>' +
       '<button class="primary" type="button" id="bootRepair">Neu laden</button>' +
       (reason ? '<p class="muted" style="margin-top:10px;font-size:.75rem">' + String(reason).replace(/[<>&]/g, "") + '</p>' : "") + "</div>";
     document.getElementById("bootRepair").onclick = function () { this.disabled = true; this.textContent = "Wird neu geladen …"; repair(); };

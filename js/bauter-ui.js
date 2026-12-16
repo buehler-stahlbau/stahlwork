@@ -172,7 +172,15 @@ function gridHtml(days, bvs, ed) {
     if (k) html += `<div class="rowline" style="grid-row:${r}"></div>`;
     if (ed) html += `<div class="lane f" data-bv="${h(bv)}" data-k="f" style="grid-row:${r}"></div><div class="lane m" data-bv="${h(bv)}" data-k="m" style="grid-row:${r + 1}"></div>`;
     if (leer && ed) {
-      const ti = days.indexOf(t), a = ti >= 0 ? ti : 0, span = phone ? 4 : 3;
+      // Knöpfe nur über Arbeitstagen (nicht über Wochenende, Feiertag, Betriebsurlaub – sonst wirken sie wie Termine dort)
+      // in der laufenden Woche (Sa/So: in der nächsten) möglichst ab heute, sonst weiter vorn in der Woche bzw. später
+      const ti = Math.max(0, days.indexOf(t)), span = phone ? 4 : 3;
+      const wk = ti - (ti % 7) + (ti % 7 >= 5 ? 7 : 0);
+      const ok = (i) => i >= 0 && i + span <= days.length && days.slice(i, i + span).every((d) => K.isWorkday(d));
+      let a = -1;
+      for (let i = Math.min(Math.max(ti, wk), wk + 5 - span); i >= wk && a < 0; i--) if (ok(i)) a = i;
+      for (let i = wk; a < 0 && i + span <= days.length; i++) if (ok(i)) a = i;
+      if (a < 0) a = ti;
       html += `<button type="button" class="ghost f" data-k="f" data-bv="${h(bv)}" style="grid-column:${C(a)} / span ${span};grid-row:${r}">+ Fertigung</button><button type="button" class="ghost m" data-k="m" data-bv="${h(bv)}" style="grid-column:${C(a)} / span ${span};grid-row:${r + 1}">+ Montage</button>`;
       if (!phone && a + span + 14 <= days.length) html += `<div class="ghost-hint" style="grid-column:${C(a + span)} / span 14;grid-row:${r} / span 2">oder im blauen / roten Streifen eines Tages tippen bzw. ziehen</div>`;
     }

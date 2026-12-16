@@ -489,7 +489,7 @@ function renderAccessPage(app, kind) {
     ? `<h3>Freigabe durch die IT nötig</h3><p>Für die gemeinsame Ablage braucht Stahlwork die Berechtigung „Files.ReadWrite.All“. Diese muss ein Administrator einmal für die Firma erteilen.</p><p class="muted small-note">${h(ae.code)} ${h(ae.msg.split("\n")[0].slice(0, 160))}</p>`
     : kind === "checking"
       ? `<h3>Zugriff wird geprüft …</h3><p class="muted">Stahlwork lädt die gemeinsame Ablage von ${owner}.${navigator.onLine ? "" : " Dafür wird einmal eine Internetverbindung benötigt."}</p>`
-      : `<h3>Kein Zugriff</h3><p>Du bist für die gemeinsame Ablage von ${owner} (noch) nicht freigeschaltet.</p><p class="muted">Bitte an ${owner} wenden. Nach der Freischaltung hier „Erneut prüfen“ tippen.</p>`;
+      : `<h3>Kein Zugriff</h3><p>Für die gemeinsame Ablage von ${owner} (noch) nicht freigeschaltet.</p><p class="muted">Bitte an ${owner} wenden. Nach der Freischaltung hier „Erneut prüfen“ tippen.</p>`;
   const card = el(`<div class="card boot-fail">${html}
     <div class="row wrap">${consent ? `<button class="primary" type="button" id="accRelogin">Erneut anmelden</button>` : `<button class="primary" type="button" id="accRetry">Erneut prüfen</button>`}
     <button class="secondary" type="button" id="accLeave">Gemeinsame Ablage verlassen</button></div></div>`);
@@ -552,7 +552,7 @@ async function guardSwitch(what, { block = true } = {}) {
 }
 async function leaveAblage({ block = true } = {}) {
   if (!(await guardSwitch("die gemeinsame Ablage verlassen", { block }))) return;
-  if (!confirm("Gemeinsame Ablage verlassen?\n\nStahlwork nutzt danach wieder dein eigenes OneDrive. Die Daten auf diesem Gerät werden dafür neu geladen.")) return;
+  if (!confirm("Gemeinsame Ablage verlassen?\n\nStahlwork nutzt danach wieder das eigene OneDrive. Die Daten auf diesem Gerät werden dafür neu geladen.")) return;
   try { await od.deleteAblagePointer(); } catch (e) { console.warn("Merkzettel", e); }
   od.setAblage(null);
   try { localStorage.setItem("stahlwork-ablage-check", String(Date.now())); } catch {}
@@ -564,15 +564,15 @@ async function joinAblage(v, { fromLink = false } = {}) {
   const [driveId, itemId, owner] = String(v || "").split("~").map((x) => decodeURIComponent(x || ""));
   const cur = od.getAblage();
   if (!driveId || !itemId) { if (!fromLink) toast("Das ist kein gültiger Einladungslink.", "warn"); return false; }
-  if (cur && cur.driveId === driveId && cur.itemId === itemId) { if (!fromLink) toast("Diese gemeinsame Ablage nutzt du bereits.", "info"); return false; }
+  if (cur && cur.driveId === driveId && cur.itemId === itemId) { if (!fromLink) toast("Diese gemeinsame Ablage wird bereits genutzt.", "info"); return false; }
   // eigener Einladungslink (Besitzer öffnet ihn selbst): nichts umstellen
   if (!cur && od.isSignedIn()) {
     let own = false;
     try { const app = await od.getByPath(CONFIG.appFolder); own = !!app && app.id === itemId && (!app.parentReference || !app.parentReference.driveId || app.parentReference.driveId === driveId); } catch {}
-    if (own) { toast("Das ist dein eigener Ordner – den Link brauchen nur die eingeladenen Kollegen.", "info", 7000); return false; }
+    if (own) { toast("Das ist der eigene Ordner – den Link brauchen nur die eingeladenen Kollegen.", "info", 7000); return false; }
   }
   if (!(await guardSwitch("die neue Ablage übernehmen"))) return false;
-  if (!confirm(`Gemeinsame Ablage von ${owner || "einem Kollegen"} verwenden?\n\nStahlwork arbeitet dann mit diesen Daten – auf allen deinen Geräten. Was auf diesem Gerät noch nicht hochgeladen ist, wird verworfen (dein eigenes OneDrive bleibt unverändert).`)) return false;
+  if (!confirm(`Gemeinsame Ablage von ${owner || "einem Kollegen"} verwenden?\n\nStahlwork arbeitet dann mit diesen Daten – auf allen eigenen Geräten. Was auf diesem Gerät noch nicht hochgeladen ist, wird verworfen (das eigene OneDrive bleibt unverändert).`)) return false;
   const ab = { driveId, itemId, owner: owner || "" };
   // im eigenen OneDrive merken -> Home-Bildschirm-App, andere Geräte finden die Ablage von selbst
   if (od.isSignedIn()) { try { await od.writeAblagePointer(ab); } catch (e) { console.warn("Merkzettel", e); } }
@@ -637,7 +637,7 @@ function render() {
     console.error("Anzeige", e);
     const app = $("#app");
     if (app) {
-      app.innerHTML = `<div class="card boot-fail"><h3>Anzeige fehlgeschlagen</h3><p class="muted">Deine Daten bleiben erhalten.</p>
+      app.innerHTML = `<div class="card boot-fail"><h3>Anzeige fehlgeschlagen</h3><p class="muted">Die Daten bleiben erhalten.</p>
         <button class="primary" type="button" id="renderRepair">Neu laden</button><p class="muted" style="margin-top:10px;font-size:.75rem">${h(e && e.message || e)}</p></div>`;
       $("#renderRepair").onclick = () => (window.__bootRepair ? window.__bootRepair() : location.reload());
     }
@@ -809,7 +809,7 @@ function openDrawer() {
   $$("#drawer [data-sparte]").forEach((b) => {
     b.onclick = () => {
       const sp = b.dataset.sparte;
-      if (sp !== "bv" && !(currentRights() || {})[sp]) { toast("Für dieses Modul hast du keine Berechtigung.", "warn", 3500); return; }
+      if (sp !== "bv" && !(currentRights() || {})[sp]) { toast("Keine Berechtigung für dieses Modul.", "warn", 3500); return; }
       closeDrawer();
       if (sp === st.sparte && st.view !== "settings" && !st.selectedProjectId) { window.scrollTo(0, 0); return; }
       go({ sparte: sp, view: START_VIEW[sp], selectedProjectId: null, selectedDocId: null });
@@ -1169,7 +1169,7 @@ function renderBvList(app) {
     const shown = sorted.filter((p) => matches(p) && listMatch(p, listFilter));
     if (!sorted.length) {
       list.appendChild(el(`<div class="empty"><div class="empty-icon">▦</div><p><strong>Noch keine Bauvorhaben.</strong></p>
-         <p class="muted">Lege mit „+ Neu“ das erste Bauvorhaben an.</p></div>`));
+         <p class="muted">Mit „+ Neu“ das erste Bauvorhaben anlegen.</p></div>`));
     } else if (!shown.length) list.appendChild(el(`<p class="muted">Keine Treffer.</p>`));
     shown.forEach((p) => list.appendChild(projectRow(p, { star: !!rr.doc, meta: bvRowMeta(p, rr),
       open: () => go({ sparte: "bv", view: "bvlist", selectedProjectId: p.id, selectedDocId: null }, { scroll: false }) })));
@@ -1219,7 +1219,7 @@ function renderDocHome(app) {
   if (isCode && !sorted.some(matches)) return;
   if (!favs.length && !listFilter.trim() && !filterText.trim()) {
     const box = el(`<div class="card"><div class="empty"><div class="empty-icon">☆</div><p><strong>Noch keine Favoriten.</strong></p>
-      <p class="muted">Markiere unter „Bauvorhaben“ deine Bauvorhaben mit dem Stern – sie erscheinen dann hier. Favoriten sind auch ohne Netz verfügbar.</p>
+      <p class="muted">Unter „Bauvorhaben“ die eigenen Bauvorhaben mit dem Stern markieren – sie erscheinen dann hier. Favoriten sind auch ohne Netz verfügbar.</p>
       <p><button class="primary" type="button" id="toBv">Zu den Bauvorhaben</button></p>
       <p class="muted">Oder ein anderes Bauvorhaben suchen:</p></div></div>`);
     app.appendChild(box);
@@ -1243,7 +1243,7 @@ function renderDocHome(app) {
     const others = q || filterText.trim() ? sorted.filter((p) => !p.fav && matches(p) && listMatch(p, q)) : [];
     // archivierte BV auch finden (nur Hinweis + Weg ins Archiv; Dokus dort nur ansehen/wiederherstellen)
     const arch = q ? st.archivedProjects.filter((p) => listMatch(p, q)).sort((a, b) => a.number.localeCompare(b.number)) : [];
-    if (favs.length && !shown.length) list.appendChild(el(`<p class="muted">Keine Treffer in deinen Favoriten.</p>`));
+    if (favs.length && !shown.length) list.appendChild(el(`<p class="muted">Keine Treffer in den Favoriten.</p>`));
     shown.forEach((p) => list.appendChild(projectRow(p)));
     list.hidden = !favs.length && !filterText.trim();
     more.hidden = !q && !filterText.trim();
@@ -1268,7 +1268,7 @@ function renderDocHome(app) {
         <span class="own-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12" r="2.2"/><path d="M8.5 17c.6-1.7 2-2.6 3.5-2.6s2.9.9 3.5 2.6"/></svg></span>
         <div class="p-info">
           <div class="p-title">Eigene Dokus</div>
-          <div class="p-meta">${known ? docsMeta(own) : `<span class="muted">Dokus ohne Bauvorhaben – nur in deiner App sichtbar</span>`}</div>
+          <div class="p-meta">${known ? docsMeta(own) : `<span class="muted">Dokus ohne Bauvorhaben – nur in der eigenen App sichtbar</span>`}</div>
         </div>
         <span class="chevron" aria-hidden="true">›</span>
       </div>`);
@@ -1725,7 +1725,7 @@ function renderArchive(app) {
   const arch = all.filter((p) => matches(p) && listMatch(p, listFilter));
   if (!all.length) {
     list.appendChild(el(`<div class="empty"><div class="empty-icon">🗄</div><p><strong>Archiv ist leer.</strong></p>
-      <p class="muted">Abgeschlossene Bauvorhaben kannst du im Bauvorhaben über „Archivieren“ hierher verschieben.</p></div>`));
+      <p class="muted">Abgeschlossene Bauvorhaben lassen sich im Bauvorhaben über „Archivieren“ hierher verschieben.</p></div>`));
   } else if (!arch.length) list.appendChild(el(`<p class="muted">Keine Treffer.</p>`));
 
   arch.forEach((p) => {
@@ -1749,7 +1749,7 @@ function renderArchive(app) {
       // wer wiederherstellt, arbeitet daran -> bei ihm immer Favorit (andere Nutzer unverändert)
       if (!p.fav) { p.fav = true; favoritesChanged(); }
       touchProject(p);
-      toast(`${p.number} wiederhergestellt – in deinen Favoriten.`, "info", 3000);
+      toast(`${p.number} wiederhergestellt – in den Favoriten.`, "info", 3000);
       render();
     };
     $('[data-a="delete"]', row).onclick = async () => {
@@ -1934,7 +1934,7 @@ function renderProjectDetail(app, p, d) {
       <div class="row">
         <button id="back" class="icon-btn" type="button" aria-label="Zurück"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
         ${p.own
-          ? `<div class="grow doc-bvtitle"><div><span class="doc-bvname">Eigene Dokus</span></div><div class="p-place">ohne Bauvorhaben – nur in deiner App sichtbar</div></div>`
+          ? `<div class="grow doc-bvtitle"><div><span class="doc-bvname">Eigene Dokus</span></div><div class="p-place">ohne Bauvorhaben – nur in der eigenen App sichtbar</div></div>`
           : `<div class="grow doc-bvtitle"><div><span class="bv-num big">${h(p.number)}</span> <span class="doc-bvname">${h(p.client || p.title)}</span></div>${p.place ? `<div class="p-place">${h(p.place)}</div>` : ""}</div>
         <button class="fav-btn ${p.fav ? "is-fav" : ""}" id="favD" type="button" aria-label="Favorit umschalten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.9 6.2.7-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.2-.7z"/></svg></button>`}
       </div>
@@ -1991,7 +1991,7 @@ function renderProjectDetail(app, p, d) {
   // ---- Dokumentationen (neueste oben) ----
   const list = el(`<div class="card list-card"><h3 class="section-title">Dokumentationen</h3></div>`);
   if (!p.docs.length) {
-    list.appendChild(el(`<div class="empty small"><p class="muted">Noch keine Dokumentationen. Lege mit „+ Neue Dokumentation“ die erste an.</p></div>`));
+    list.appendChild(el(`<div class="empty small"><p class="muted">Noch keine Dokumentationen. Mit „+ Neue Dokumentation“ die erste anlegen.</p></div>`));
   }
   p.docs.slice().sort((a, b) => new Date(b.date) - new Date(a.date)).forEach((doc) => {
     const n = imagesOfDoc(doc).length;
@@ -2363,7 +2363,7 @@ function guardContentEdit() {
   const names = valid.map((a) => a.name).filter(Boolean).join(", ");
   const ok = confirm(
     `Dieses Protokoll wurde bereits unterschrieben (${valid.length}${names ? ": " + names : ""}).\n\n` +
-    `Wenn du den Inhalt änderst, werden diese Unterschriften ungültig und müssen neu geleistet werden.\n\n` +
+    `Wird der Inhalt geändert, werden diese Unterschriften ungültig und müssen neu geleistet werden.\n\n` +
     `Trotzdem ändern?`
   );
   if (!ok) return false;
@@ -3160,8 +3160,8 @@ function renderRightsCard(app) {
   const ab = od.getAblage();
   if (ab && !r.admin) {
     const c = el(`<div class="card"><h3 class="section-title">Gemeinsame Ablage</h3>
-      <p>Du arbeitest in der gemeinsamen Ablage von <b>${h(ab.owner || "Kollege")}</b>.</p>
-      <p class="muted">Deine Rechte: ${h(rightsText(r)) || "keine"}</p>
+      <p>Diese App arbeitet in der gemeinsamen Ablage von <b>${h(ab.owner || "Kollege")}</b>.</p>
+      <p class="muted">Eigene Rechte: ${h(rightsText(r)) || "keine"}</p>
       <button class="secondary" type="button" id="leaveAb">Gemeinsame Ablage verlassen</button></div>`);
     app.appendChild(c);
     $("#leaveAb", c).onclick = () => leaveAblage({ block: true });
@@ -3189,14 +3189,14 @@ function renderRightsCard(app) {
       ${RIGHT_MODS.map(([k]) => cell(rw, k)).join("")}${rw.admin ? `<td class="r-on">${ICO_OK}</td>` : `<td class="r-off">–</td>`}</tr>`;
   };
   const card = el(`<div class="card rights-card"><div class="r-head"><h3 class="section-title">Benutzer und Rechte</h3><button type="button" class="secondary small" id="rNew">+ Benutzer</button></div>
-    <p class="muted">${ab ? `Gemeinsame Ablage von ${h(ab.owner || "")}.` : "Die Daten liegen in deinem OneDrive (Ordner Stahlwork). Hier legst du fest, wer sie mit Stahlwork nutzen darf."} Wer hier nicht steht, hat keinen Zugriff.</p>
-    ${tam ? `<div class="r-tamper"><p class="error-text small-note">Die Rechte-Datei wurde außerhalb der App geändert${tam.by ? ` (von ${h(tam.by)})` : ""}${tam.at ? `, ${h(formatDateTimeDE(new Date(tam.at)))}` : ""}. Diese Änderung gilt nicht – es gilt weiter die letzte Fassung von dir bzw. einem Admin${tam.restored ? "; sie wurde wiederhergestellt" : ""}.</p><button type="button" class="secondary small" id="rTamOk">OK</button></div>` : ""}
+    <p class="muted">${ab ? `Gemeinsame Ablage von ${h(ab.owner || "")}.` : "Die Daten liegen im eigenen OneDrive (Ordner Stahlwork). Hier wird festgelegt, wer sie mit Stahlwork nutzen darf."} Wer hier nicht steht, hat keinen Zugriff.</p>
+    ${tam ? `<div class="r-tamper"><p class="error-text small-note">Die Rechte-Datei wurde außerhalb der App geändert${tam.by ? ` (von ${h(tam.by)})` : ""}${tam.at ? `, ${h(formatDateTimeDE(new Date(tam.at)))}` : ""}. Diese Änderung gilt nicht – es gilt weiter die letzte Fassung des Besitzers bzw. eines Admins${tam.restored ? "; sie wurde wiederhergestellt" : ""}.</p><button type="button" class="secondary small" id="rTamOk">OK</button></div>` : ""}
     <div class="r-scroll"><table class="r-table"><thead><tr><th>Benutzer</th>${RIGHT_MODS.map(([, l]) => `<th>${l}</th>`).join("")}<th>Admin</th></tr></thead>
       <tbody>${row(me, true)}${users.map(([mail]) => row(mail, false)).join("")}</tbody></table></div>
     <p class="muted small-note r-legend">Zeile antippen zum Bearbeiten · BauTer: <span class="r-ico">${ICO_EYE}</span> lesen, <span class="r-ico">${ICO_PEN}</span> bearbeiten</p>
     <div class="r-invite"><p class="muted">Einladen: Person mit „+ Benutzer“ eintragen, dann diesen Link schicken. Sie öffnet ihn einmal und meldet sich an.</p>
       <button type="button" class="secondary" id="rLink">Einladungslink kopieren</button></div>
-    <p class="muted small-note">Admins dürfen Benutzer und Rechte verwalten; ihre Module bekommen sie wie alle anderen über die Häkchen. Die Rechte-Datei können nur du${ab ? " (bzw. der Besitzer der Ablage)" : ""} und Admins ändern – Änderungen von anderen (z. B. direkt in OneDrive) werden nicht übernommen.</p>
+    <p class="muted small-note">Admins dürfen Benutzer und Rechte verwalten; ihre Module bekommen sie wie alle anderen über die Häkchen. Die Rechte-Datei können nur der Besitzer der Ablage und Admins ändern – Änderungen von anderen (z. B. direkt in OneDrive) werden nicht übernommen.</p>
     ${!ab ? `<details class="r-join"><summary>Einladung von einem Kollegen erhalten?</summary>
         <p class="muted">Einladungslink hier einfügen – z. B. in der App auf dem Home-Bildschirm, wenn sich der Link dort nicht öffnen lässt.</p>
         <div class="row"><input type="url" id="rJoin" placeholder="https://…?ablage=…" autocomplete="off"><button type="button" class="primary small" id="rJoinBtn">Beitreten</button></div></details>` : ""}
@@ -3291,15 +3291,15 @@ function renderSettings(app) {
   } else if (!od.isSignedIn()) {
     odHtml = `
       <p>Nicht angemeldet.${s.message ? ` <span class="muted">(${h(s.message)})</span>` : ""}</p>
-      <p class="muted">Mit dem Firmenkonto anmelden. Danach sind deine Bauvorhaben und Favoriten auf allen deinen Geräten gleich.</p>
+      <p class="muted">Mit dem Firmenkonto anmelden. Danach sind Bauvorhaben und Favoriten auf allen eigenen Geräten gleich.</p>
       <button class="primary" id="login" type="button">Mit Microsoft anmelden</button>`;
   } else {
     const acc = od.getAccount();
     odHtml = `
       <p>Angemeldet als <strong>${h(acc.name || acc.username)}</strong><br><span class="muted">${h(acc.username || "")}</span></p>
-      ${s.kind === "signedout" ? `<div class="auth-expired"><p><strong>Anmeldung abgelaufen.</strong> Es wird gerade nicht synchronisiert – deine Änderungen bleiben auf dem Gerät und werden nach dem Anmelden hochgeladen.</p>
+      ${s.kind === "signedout" ? `<div class="auth-expired"><p><strong>Anmeldung abgelaufen.</strong> Es wird gerade nicht synchronisiert – Änderungen bleiben auf dem Gerät und werden nach dem Anmelden hochgeladen.</p>
         <button class="primary" id="relogin" type="button">Neu anmelden</button></div>` : ""}
-      <p class="muted">Ablage: ${od.getAblage() ? `gemeinsame Ablage von ${h(od.getAblage().owner || "Kollege")} › ${h(CONFIG.appFolder)}` : `dein OneDrive › ${h(CONFIG.appFolder)}`}<br>
+      <p class="muted">Ablage: ${od.getAblage() ? `gemeinsame Ablage von ${h(od.getAblage().owner || "Kollege")} › ${h(CONFIG.appFolder)}` : `eigenes OneDrive › ${h(CONFIG.appFolder)}`}<br>
         Zuletzt synchronisiert: ${s.lastSync ? formatDateTimeDE(s.lastSync) : "–"}<br>
         Ausstehend: ${s.pending}${s.kind === "error" ? `<br><span class="error-text">Fehler: ${h(s.message)}</span>` : ""}</p>
       <div class="row wrap">
@@ -3322,8 +3322,8 @@ function renderSettings(app) {
   const sigCard = el(`<div class="card"><h3 class="section-title">E-Mail-Signatur</h3>
     <div class="row"><p class="muted small-note grow" id="sigShort"></p><button type="button" class="secondary small" id="sigToggle">Anzeigen und bearbeiten</button></div>
     <div class="sig-body" hidden>
-    <p class="muted">Steht unter E-Mails, die BauMon vorbereitet (Bühne abmelden). Sie wird automatisch aus deinem Microsoft-Profil (Name, Telefon, E-Mail) und dem Bühler-Firmenblock erstellt. Du kannst sie direkt im Feld ändern.</p>
-    ${noPhone ? `<p class="warn-note">In deinem Microsoft-Profil ist keine Telefonnummer hinterlegt. Trag sie unten im Feld ein (z. B. „Tel. +49 (0) 7453 9398-0 · Fax -33“).</p>` : ""}
+    <p class="muted">Steht unter E-Mails, die BauMon vorbereitet (Bühne abmelden). Sie wird automatisch aus dem Microsoft-Profil (Name, Telefon, E-Mail) und dem Bühler-Firmenblock erstellt und lässt sich direkt im Feld ändern.</p>
+    ${noPhone ? `<p class="warn-note">Im Microsoft-Profil ist keine Telefonnummer hinterlegt. Bitte unten im Feld eintragen (z. B. „Tel. +49 (0) 7453 9398-0 · Fax -33“).</p>` : ""}
     <textarea id="mailSig" rows="${auto ? 14 : 6}" placeholder="Max Mustermann&#10;Montageleitung&#10;Friedrich Bühler GmbH &amp; Co. KG&#10;Tel. …"></textarea>
     <div class="row"><p class="muted small-note grow" id="sigState"></p><button type="button" class="secondary small" id="sigReset" hidden>Automatische wiederherstellen</button></div></div></div>`);
   if (showSig) app.appendChild(sigCard);
@@ -3334,10 +3334,10 @@ function renderSettings(app) {
   const own = () => (S.state.prefs.mailSignature || "").trim();
   const showState = () => {
     const o = own();
-    sigState.textContent = !auto ? "Wird automatisch gespeichert und gilt für dein Konto auf allen Geräten."
-      : o ? "Selbst geändert – gilt für dein Konto auf allen Geräten." : "Automatisch – passt sich an, wenn sich dein Microsoft-Profil ändert.";
+    sigState.textContent = !auto ? "Wird automatisch gespeichert und gilt für dieses Konto auf allen Geräten."
+      : o ? "Selbst geändert – gilt für dieses Konto auf allen Geräten." : "Automatisch – passt sich an, wenn sich das Microsoft-Profil ändert.";
     sigReset.hidden = !(auto && o);
-    sigShort.textContent = (o ? "Selbst geändert" : auto ? "Automatisch aus deinem Microsoft-Profil" : "Noch keine Signatur") + (noPhone ? " · Telefonnummer fehlt" : "");
+    sigShort.textContent = (o ? "Selbst geändert" : auto ? "Automatisch aus dem Microsoft-Profil" : "Noch keine Signatur") + (noPhone ? " · Telefonnummer fehlt" : "");
   };
   sigEl.value = own() || auto;
   showState();
@@ -3517,9 +3517,9 @@ async function storageRescue(err) {
   // 1. Wahl: nur den gespeicherten App-Stand entfernen (Speicher selbst funktioniert meist,
   //    nur dieser eine Eintrag ist unlesbar). Daten kommen danach aus OneDrive.
   app.innerHTML = `<div class="card boot-fail"><h3>Gerätespeicher antwortet nicht</h3>
-    <p>Safari öffnet gerade den Speicher dieser App nicht (${h(msg)}). Das liegt an Safari, nicht an deinen Daten.</p>
+    <p>Safari öffnet gerade den Speicher dieser App nicht (${h(msg)}). Das liegt an Safari, nicht an den Daten.</p>
     <p class="muted">Am besten: App ganz schließen (vom unteren Rand hochwischen und Stahlwork wegschieben) und neu öffnen – oder das iPhone neu starten.</p>
-    <p class="muted">Oder sofort weiterarbeiten: „Ohne Gerätespeicher starten“ lädt deine Daten nach dem Anmelden aus OneDrive. Es wird <strong>nichts gelöscht</strong> – der bisherige Stand bleibt auf dem Gerät erhalten.</p>
+    <p class="muted">Oder sofort weiterarbeiten: „Ohne Gerätespeicher starten“ lädt die Daten nach dem Anmelden aus OneDrive. Es wird <strong>nichts gelöscht</strong> – der bisherige Stand bleibt auf dem Gerät erhalten.</p>
     <div class="row wrap"><button class="primary" type="button" id="freshStart">Ohne Gerätespeicher starten</button>
     <button class="secondary" type="button" id="retryDb">Nochmal versuchen</button></div>
     <details class="muted" style="margin-top:12px"><summary>Weitere Möglichkeit</summary>
@@ -3544,7 +3544,7 @@ async function storageRescue(err) {
 let degradedShown = false;
 function storageDegradedNotice() {
   degradedShown = true;
-  setTimeout(() => toast("Gerätespeicher gerade nicht erreichbar – deine Daten sind sicher (Sicherung). Es wird im Hintergrund weiter versucht.", "warn", 9000), 800);
+  setTimeout(() => toast("Gerätespeicher gerade nicht erreichbar – die Daten sind sicher (Sicherung). Es wird im Hintergrund weiter versucht.", "warn", 9000), 800);
   db.startRecovery();
 }
 // Gerätespeicher wieder erreichbar (nach Hänger, z. B. iPhone nach App-Wechsel): Stand sichern, Reserve-Fotos übernehmen
@@ -3575,7 +3575,7 @@ async function offerNewDb(msg) {
   if (probe.ok) {
     app.innerHTML = `<div class="card boot-fail"><h3>Gerätespeicher öffnet nicht</h3>
       <p>Safari öffnet den bisherigen Speicher dieser Seite nicht mehr (${h(msg)}). Ein neuer Speicher funktioniert.</p>
-      <p class="muted">Mit dem neuen Speicher startet Stahlwork leer und lädt deine Bauvorhaben nach dem Anmelden aus OneDrive.
+      <p class="muted">Mit dem neuen Speicher startet Stahlwork leer und lädt die Bauvorhaben nach dem Anmelden aus OneDrive.
       Der alte Speicher wird <strong>nicht gelöscht</strong> – Änderungen, die dort noch nicht hochgeladen sind, bleiben erhalten.</p>
       <div class="row wrap"><button class="primary" type="button" id="useNewDb">Mit neuem Speicher starten</button>
       <button class="secondary" type="button" id="retryDb">Nochmal versuchen</button></div></div>`;

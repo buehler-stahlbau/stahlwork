@@ -300,7 +300,7 @@ async function syncRights() {
     // Mindestversion (vom Admin gesetzt): ältere App gleicht nicht ab und schreibt damit auch nichts
     const minV = typeof data.minVersion === "string" && VER_RE.test(data.minVersion) ? data.minVersion : "";
     if (minV && verCmp(APP_VERSION, minV) < 0) {
-      const e = new Error(`Diese App-Version (${APP_VERSION.replace(/-.*/, "")}) ist veraltet – bitte aktualisieren (mindestens ${minV.replace(/-.*/, "")}). Deine Eingaben bleiben auf dem Gerät.`);
+      const e = new Error(`Diese App-Version (${APP_VERSION.replace(/-.*/, "")}) ist veraltet – bitte aktualisieren (mindestens ${minV.replace(/-.*/, "")}). Eingaben bleiben auf dem Gerät.`);
       e.outdated = minV;
       throw e;
     }
