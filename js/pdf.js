@@ -458,13 +458,14 @@ export async function buildPdf(p, d, onProgress = () => {}) {
   const by = creatorName(od.getAccount());
   for (let n = 1; n <= total; n++) {
     pdf.setPage(n);
-    // Fußzeile nur mit Seitenzahl (Firma, BV und Titel stehen schon im Kopf)
+    // Fußzeile wie bei den Planungs-PDFs: links Stand · erstellt von, rechts Seite
     hair(ML, FOOT_Y - 10, pageWidth - ML);
     font("normal", 7.5, MUTED);
+    pdf.text(`Stand ${created}${by ? " · erstellt von " + pdfSafe(by) : ""}`, ML, FOOT_Y);
     pdf.text(`Seite ${n} von ${total}`, pageWidth - ML, FOOT_Y, { align: "right" });
     // Prüfcode dezent senkrecht am linken Rand
     font("normal", 6.5, [170, 170, 166]);
-    pdf.text(`Prüfcode ${code} · erstellt ${created}${by ? " von " + pdfSafe(by) : ""}`, 22, FOOT_Y - 10, { angle: 90 });
+    pdf.text(`Prüfcode ${code}`, 22, FOOT_Y - 10, { angle: 90 });
   }
   color(DARK);
 
