@@ -4,7 +4,7 @@
    Stammdaten in den Einstellungen (monstamm)
 ========================================================= */
 import * as M from "./baumon.js";
-import { S } from "./store.js";
+import { S, saveSoon } from "./store.js";
 import { escapeHtml as h, toast } from "./util.js";
 import { buildPlanPdf } from "./baumon-pdf.js";
 import { HOL_SHORT, schoolHoliday } from "./plan-core.js";
@@ -167,12 +167,19 @@ export function renderMonStart(app) {
 }
 
 // Montagen aus der Terminplanung, für die es noch keinen Einsatz gibt; Lieferungen nur zur Info (nicht in der Planung)
+// „Ignorieren“: je Gerät gemerkt (Terminplanung evtl. nicht aktuell); ändert sich der Termin dort, erscheint er wieder
+const ignKey = (m) => `${m.id}|${m.von}|${m.bis}`;
+function ignored() { const st = S.state; if (!st.terUpIgnore || typeof st.terUpIgnore !== "object") st.terUpIgnore = {}; return st.terUpIgnore; }
 function upcomingCard(app, t) {
   let ms = [];
   try { ms = T.upcomingMontagen(t); } catch (e) { console.warn("BauTer", e); return; }
   const es = M.list("einsaetze");
   ms = ms.filter((m) => m.lief || !es.some((e) => e.bvNumber === m.bvNumber && e.bis >= t && e.von <= m.bis));
-  if (!ms.length) return;
+  const ign = ignored();
+  for (const k of Object.keys(ign)) if ((k.split("|")[2] || "") < t) delete ign[k]; // vorbei: vergessen
+  const nIgn = ms.filter((m) => ign[ignKey(m)]).length;
+  ms = ms.filter((m) => !ign[ignKey(m)]);
+  if (!ms.length && !nIgn) return;
   const mo = M.mondayOf(t), so = M.addDays(mo, 20);
   const kwA = M.isoWeek(mo), kwB = M.isoWeek(so);
   const row = (m) => {
@@ -180,10 +187,17 @@ function upcomingCard(app, t) {
     const when = m.von === m.bis ? `${M.wdName(m.von)} ${M.shortDate(m.von)}` : `${M.shortDate(m.von)}–${M.shortDate(m.bis)}`;
     return `<div class="ter-up-row"><span class="ter-up-bar ${m.lief ? "l" : ""}"></span><div class="grow"><b><span class="bv-num">${h(m.bvNumber)}</span> ${h(p ? p.client || p.title : (T.planOf(m.bvNumber) || {}).baustelle || "")}</b>${p && p.place ? ` <span class="muted">· ${h(p.place)}</span>` : ""}${p && p.pl ? ` <span class="muted">· PL ${h(plName(p))}</span>` : ""}
       <div class="muted">${h(when)}${m.lief ? " · Lieferung" : m.txt ? " · " + h(m.txt) : ""}</div></div>
-      ${m.lief ? `<span class="muted ter-up-note">nicht in der Planung</span>` : editable() ? `<button type="button" class="secondary small" data-mid="${h(m.id)}">Einsatz anlegen</button>` : ""}</div>`;
+      ${m.lief ? `<span class="muted ter-up-note">nicht in der Planung</span>` : editable() ? `<button type="button" class="secondary small" data-mid="${h(m.id)}">Einsatz anlegen</button>` : ""}
+      <button type="button" class="link-btn ter-up-ign" data-ign="${h(m.id)}" title="Hinweis ausblenden (z. B. Terminplanung nicht aktuell)">ignorieren</button></div>`;
   };
   const card = U.el(`<div class="card ter-up"><h3 class="section-title">Demnächst laut Terminplanung</h3>
-    <div class="muted ter-up-sub">laufende Woche + 2 Wochen (KW ${kwA}–${kwB}) · nur BV ohne Einsatz</div>${ms.map(row).join("")}</div>`);
+    <div class="muted ter-up-sub">laufende Woche + 2 Wochen (KW ${kwA}–${kwB}) · nur BV ohne Einsatz</div>${ms.map(row).join("")}
+    ${nIgn ? `<div class="muted ter-up-foot">${nIgn} ignoriert · <button type="button" class="link-btn" data-ign-all>wieder zeigen</button></div>` : ""}</div>`);
+  U.$$("[data-ign]", card).forEach((b) => {
+    b.onclick = () => { const m = ms.find((x) => x.id === b.dataset.ign); if (!m) return; ign[ignKey(m)] = Date.now(); saveSoon(); U.render(); };
+  });
+  const all = card.querySelector("[data-ign-all]");
+  if (all) all.onclick = () => { S.state.terUpIgnore = {}; saveSoon(); U.render(); };
   U.$$("[data-mid]", card).forEach((b) => {
     b.onclick = () => {
       const m = T.get("montage", b.dataset.mid);
