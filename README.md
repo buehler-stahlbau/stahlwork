@@ -23,6 +23,7 @@ js/bauter.js          BauTer: Daten + Abgleich (Terminplanung)
 js/bauter-ui.js       BauTer: Plan, Fenster
 js/bauter-pdf.js      BauTer: PDF DIN A0 quer
 js/pl.js              Projektleiter (Vorschläge, Favorit-Automatik)
+js/bv-module.js       BV archivieren/löschen: Einträge in BauTer, BauMon, BauKon
 vendor/               jsPDF 2.5.1, MSAL Browser 2.39.0, pdf.js 3.11, Leaflet 1.9.4
 ```
 
@@ -53,6 +54,10 @@ BauTer/
 - **Bauvorhaben** (Menü ganz oben, für alle Nutzer): Reiter Liste, Karte, Archiv.
   Klick auf ein BV öffnet die BV-Seite (Nummer, Bauherr, Ort, Stern, Archivieren)
   mit je einer Zeile pro Modul (BauDoc/BauTer/BauKon/BauMon – nur mit dem jeweiligen Recht).
+  Archivieren (seit 3.45, js/bv-module.js): künftige Termine (Beginn nach heute) in BauTer/BauMon/BauKon werden nach
+  Rückfrage entfernt, Vergangenes und Laufendes bleibt; ein BauTer-Plan ohne Termine fällt weg. Löschen (im Archiv):
+  alles zu diesem BV in BauTer (auch Auswertung), BauMon und BauKon wird mitgelöscht, auch ältere Jahre – nur online
+  und nur mit „bearbeiten“ in allen drei Modulen.
 - **BauDoc** zeigt nur die eigenen Favoriten; über das Suchfeld sind auch andere
   BV erreichbar („Weitere Bauvorhaben“).
 - **_BV/bauvorhaben.json** (seit 3.34, **ab 3.38 allein maßgeblich**): Welche BV es gibt, steht nur hier;

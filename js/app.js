@@ -34,6 +34,7 @@ import { canEdit as konCanEdit } from "./baukon.js";
 import { archive as terArchive, canEdit as terCanEdit } from "./bauter.js";
 import { initTerUI, renderTerPlan, openBVinTer, terInfo } from "./bauter-ui.js";
 import { initAuswUI, renderTerAusw } from "./bauter-ausw-ui.js";
+import * as bvMod from "./bv-module.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -1775,7 +1776,11 @@ function renderArchive(app) {
     };
     $('[data-a="delete"]', row).onclick = async () => {
       const extra = p.remote.folderId ? "\n\nDer Ordner wird auch in der Ablage gelöscht (landet dort im Papierkorb)." : "";
-      if (!confirm(`Bauvorhaben „${p.number} ${p.title}“ endgültig löschen?${extra}`)) return;
+      // alles zu diesem BV in BauTer/BauMon/BauKon mitlöschen (auch ältere Jahre)
+      const mods = await bvMod.allOf(p.number, currentRights() || {});
+      if (mods.error) { toast(mods.error, "warn", 8000); return; }
+      if (!confirm(`Bauvorhaben „${p.number} ${p.title}“ endgültig löschen?${extra}${mods.text}`)) return;
+      bvMod.removeAll(mods.groups);
       sync.tombBv(p); // für alle Geräte: BV gelöscht
       if (p.remote.folderId) {
         S.state.remote.pendingFolderDeletes.push(p.remote.folderId);
@@ -1850,7 +1855,10 @@ function renderBvDetail(app, p) {
     const warnPdf = noPdf.length
       ? `\n\nAchtung: ${noPdf.length} Dokumentation(en) ohne aktuelles PDF:\n${noPdf.slice(0, 8).map((d) => "– " + (d.title || "Dokumentation")).join("\n")}${noPdf.length > 8 ? "\n– …" : ""}\nBitte vorher das PDF erstellen, wenn der Ordner auf den Server soll.`
       : "";
-    if (!confirm(`Bauvorhaben „${p.number} ${p.title}“ ins Archiv verschieben?\n\nDer Ordner liegt danach vollständig in der Ablage › ${CONFIG.appFolder} › ${CONFIG.rootFolder} › ${CONFIG.archiveFolder} und kann von dort auf den Server verschoben werden.${warnPdf}`)) return;
+    // künftige Termine in BauTer/BauMon/BauKon werden mit entfernt (Vergangenes und Laufendes bleibt)
+    const fut = bvMod.futureOf(p.number, rr);
+    if (!confirm(`Bauvorhaben „${p.number} ${p.title}“ ins Archiv verschieben?\n\nDer Ordner liegt danach vollständig in der Ablage › ${CONFIG.appFolder} › ${CONFIG.rootFolder} › ${CONFIG.archiveFolder} und kann von dort auf den Server verschoben werden.${warnPdf}${fut.text}`)) return;
+    bvMod.removeFuture(p.number, rr, fut.fut);
     moveLocal(p, "archive");
     p.statusAt = Date.now();
     if (p.remote.folderId) p.moveTo = "archive";
