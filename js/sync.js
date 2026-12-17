@@ -238,6 +238,7 @@ export function anyModule(r) { return !!(r && RIGHT_KEYS.some((k) => r[k])); }
 // Änderungen an den Rechten als einzelne Schritte – beim Speichern auf den aktuellen Stand der Datei angewendet,
 // damit gleichzeitige Änderungen zweier Admins sich nicht gegenseitig überschreiben
 //   { mail, user: { doc, mon, kon, ter, terEdit, own } } | { mail, del: true } | { mail, admin: true/false } | { ownerRights: { … } }
+//   | { mail, roles: ["GL","PL","ML","RM"] } – Rollen nur als Kennzeichnung (seit 3.42, ohne Einfluss auf die Rechte)
 export function applyRightsOps(d, ops) {
   const out = { format: "stahlwork-rechte", version: 1, ...(d || {}), users: { ...((d && d.users) || {}) }, admins: [...((d && d.admins) || [])].map((x) => String(x).toLowerCase()) };
   for (const op of ops || []) {
@@ -245,13 +246,20 @@ export function applyRightsOps(d, ops) {
     if (op && op.ownerRights && typeof op.ownerRights === "object") { out.ownerRights = { ...op.ownerRights }; continue; } // nur der Besitzer (siehe Einstellungen)
     const m = String(op.mail || "").toLowerCase();
     if (!m) continue;
-    if (op.del) { delete out.users[m]; out.admins = out.admins.filter((x) => x !== m); continue; }
+    if (op.del) { delete out.users[m]; out.admins = out.admins.filter((x) => x !== m); if (out.roles && out.roles[m]) { out.roles = { ...out.roles }; delete out.roles[m]; } continue; }
+    if (Array.isArray(op.roles)) {
+      const rs = ROLE_KEYS.filter((k) => op.roles.includes(k));
+      out.roles = { ...(out.roles || {}) };
+      if (rs.length) out.roles[m] = rs; else delete out.roles[m];
+    }
     if (op.user) out.users[m] = { ...(out.users[m] || {}), ...op.user };
     if (op.admin === true && !out.admins.includes(m)) out.admins.push(m);
     if (op.admin === false) out.admins = out.admins.filter((x) => x !== m);
   }
   return out;
 }
+export const ROLE_KEYS = ["GL", "PL", "ML", "RM"];
+export const rolesOf = (d, mail) => { const r = ((d && d.roles) || {})[String(mail || "").toLowerCase()]; return Array.isArray(r) ? ROLE_KEYS.filter((k) => r.includes(k)) : []; };
 const adminsOf = (d) => ((d && d.admins) || []).map((x) => String(x).toLowerCase());
 async function trustedRights(app, f, data, me, owner) {
   const st = S.state;

@@ -52,6 +52,20 @@ export function loadPlNames(listDevices, onDone) {
   }).catch((e) => console.warn("PL-Namen", e)).finally(() => { loading = false; });
 }
 
+// Name eines Nutzers der App als „Nachname, Vorname“: vom Gerät gemeldet, eigenes Profil, sonst aus dem Anmeldenamen
+export function userName(mail, devName = "") {
+  const st = S.state, m = String(mail || "").toLowerCase();
+  const known = (st.plNames && st.plNames.names) || {};
+  return lastFirst(devName || known[m] || (m === me() && st.prefs && st.prefs.profile && st.prefs.profile.name) || nameFromMail(m));
+}
+// kurz „Nachname, V.“ (Benutzerliste)
+export function shortName(n) {
+  const s = String(n || ""), i = s.indexOf(",");
+  if (i < 0) return s;
+  const first = s.slice(i + 1).trim();
+  return s.slice(0, i).trim() + (first ? ", " + first.charAt(0).toUpperCase() + "." : "");
+}
+
 // Auswahlliste: Nutzer der App (aus der Rechte-Datei + eigenes Konto) und bisher eingetragene PL-Namen
 export function plCandidates() {
   const st = S.state;
@@ -68,8 +82,7 @@ export function plCandidates() {
   if (my) mails.add(my);
   for (const m of mails) {
     if (!mailRe.test(m)) continue;
-    const name = known[m] || (m === my && st.prefs && st.prefs.profile && st.prefs.profile.name) || nameFromMail(m);
-    add(lastFirst(name), m);
+    add(userName(m), m);
   }
   for (const p of allProjects()) if (p.pl) add(plName(p), p.plMail);
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name, "de", { sensitivity: "base" }));

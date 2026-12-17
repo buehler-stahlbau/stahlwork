@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.41.0-beta" />
+  <meta name="app-version" content="3.42.0-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -529,6 +529,11 @@
     .rights-card .r-table td.r-on { color: var(--brand-primary); } .rights-card .r-table td.r-off { color: var(--brand-gray-300, #c9c6c0); }
     .rights-card .r-table td .ico { width: 18px; height: 18px; }
     .rights-card .r-mail { overflow-wrap: anywhere; font-weight: 600; }
+    /* Rollen (nur Kennzeichnung): GL, PL, ML, RM */
+    .role-gl { --rc: var(--brand-gray-900); } .role-pl { --rc: var(--brand-red); } .role-ml { --rc: var(--brand-primary); } .role-rm { --rc: rgb(47,125,79); }
+    .role-tag { display: inline-block; margin-left: 5px; padding: 0 5px; border-radius: 4px; font-size: .68rem; font-weight: 700; line-height: 1.5; vertical-align: 1px; color: #fff; background: var(--rc); }
+    .r-roles .role-chip.on { background: var(--rc); border-color: var(--rc); color: #fff; }
+    .r-who { display: flex; flex-direction: column; margin: 0 0 6px; } .r-who .muted { font-size: .88rem; overflow-wrap: anywhere; }
     .rights-card .r-legend .r-ico .ico { width: 14px; height: 14px; vertical-align: -2px; color: var(--brand-primary); }
     @media (max-width: 600px) { .rights-card .r-table { font-size: .84rem; } .rights-card .r-table th { font-size: .64rem; padding: 6px 2px; } .rights-card .r-table td { padding: 8px 2px; } .rights-card .r-table td .ico { width: 16px; height: 16px; } }
     .r-form .r-ter { justify-content: space-between; gap: 10px; } .r-form .r-ter .seg button { padding: 0 12px; }

@@ -17,7 +17,7 @@ import {
 } from "./store.js";
 import { loadPdfJs, inspectPdf, isPdfFile } from "./anlage.js";
 import { captureSignature } from "./signature.js";
-import { plField, setPl, loadPlNames, plName } from "./pl.js";
+import { plField, setPl, loadPlNames, plName, userName, shortName } from "./pl.js";
 import { captureFromWebcam, hasWebcam, isMobileDevice } from "./camera.js";
 import { contentCode, sigValid, validSignatures, normalizeCode, isSafeSig } from "./integrity.js";
 import { searchPlaces, geoValid, loadLeaflet, TILE_URL, TILE_ATTRIBUTION } from "./geo.js";
@@ -3194,7 +3194,11 @@ function renderRightsCard(app) {
   const data = sync.applyRightsOps(st.rightsData || { format: "stahlwork-rechte", version: 1, admins: [], users: {} }, st.rightsDirty ? st.rightsOps : []); // inkl. noch nicht gespeicherter Änderungen
   const me = String((od.getAccount() || {}).username || "").toLowerCase();
   const admins = (data.admins || []).map((x) => String(x).toLowerCase());
-  const users = Object.entries(data.users || {}).filter(([mail]) => mail !== me).sort((a, b) => a[0].localeCompare(b[0])); // eigene Zeile steht oben
+  // Name „Nachname, V.“ (vom Gerät, sonst aus der Mail); die Mail steht erst im Fenster
+  const nameOf = (mail) => userName(mail, (devsOf(mail)[0] || {}).name || "");
+  const users = Object.entries(data.users || {}).filter(([mail]) => mail !== me).sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0]), "de", { sensitivity: "base" })); // eigene Zeile steht oben
+  const ROLES = [["GL", "Geschäftsleitung"], ["PL", "Projektleiter"], ["ML", "Montageleiter"], ["RM", "Richtmeister"]];
+  const roleTags = (mail) => sync.rolesOf(data, mail).map((k) => `<span class="role-tag role-${k.toLowerCase()}" title="${h(ROLES.find((x) => x[0] === k)[1])}">${k}</span>`).join("");
   // Rechte einer Zeile – wie sie gelten (Besitzer/Admin ohne eigene Häkchen: alle Module)
   const rowRights = (mail) => sync.rightsFor(data, mail, !ab && mail === me);
   const tam = st.rightsTampered;
@@ -3207,7 +3211,7 @@ function renderRightsCard(app) {
   const row = (mail, own) => {
     const rw = rowRights(mail);
     const badge = own ? (ab ? "Admin" : "Besitzer") : "";
-    return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""} tabindex="0" title="Bearbeiten"><td class="r-user"><span class="r-mail">${h(mail)}</span>${badge ? ` <span class="p-badge">${badge}</span>` : ""}${devLines(mail, minV)}</td>
+    return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""} tabindex="0" title="Bearbeiten"><td class="r-user"><span class="r-mail">${h(shortName(nameOf(mail)))}</span>${roleTags(mail)}${badge ? ` <span class="p-badge">${badge}</span>` : ""}${devLines(mail, minV)}</td>
       ${RIGHT_MODS.map(([k]) => cell(rw, k)).join("")}${rw.admin ? `<td class="r-on">${ICO_OK}</td>` : `<td class="r-off">–</td>`}</tr>`;
   };
   const card = el(`<div class="card rights-card"><div class="r-head"><h3 class="section-title">Benutzer und Rechte</h3><button type="button" class="secondary small" id="rNew">+ Benutzer</button></div>
@@ -3251,7 +3255,9 @@ function renderRightsCard(app) {
     const ON = [["", "aus"], ["on", "an"]];
     const ds = isNew ? [] : devsOf(mail);
     const body = el(`<div class="mon-form r-form">
-        ${isNew ? `<label class="field-label" for="eMail">E-Mail (Anmeldename)</label><input type="email" id="eMail" class="e-mail" placeholder="${h((CONFIG.orgDomains || [])[0] ? "name@" + CONFIG.orgDomains[0] : "vorname.nachname@…")}" autocomplete="off">` : `<p class="r-who"><b>${h(mail)}</b>${self ? ` <span class="p-badge">${ab ? "Admin" : "Besitzer"}</span>` : ""}</p>`}
+        ${isNew ? `<label class="field-label" for="eMail">E-Mail (Anmeldename)</label><input type="email" id="eMail" class="e-mail" placeholder="${h((CONFIG.orgDomains || [])[0] ? "name@" + CONFIG.orgDomains[0] : "vorname.nachname@…")}" autocomplete="off">` : `<p class="r-who"><b>${h(nameOf(mail))}${self ? ` <span class="p-badge">${ab ? "Admin" : "Besitzer"}</span>` : ""}</b><span class="muted">${h(mail)}</span></p>`}
+        <label class="field-label">Rolle <span class="muted">(nur Kennzeichnung, ändert keine Rechte)</span></label>
+        <div class="chips r-roles">${ROLES.map(([k, t]) => `<button type="button" class="chip role-chip role-${k.toLowerCase()} ${!isNew && sync.rolesOf(data, mail).includes(k) ? "on" : ""}" data-r="${k}"><b>${k}</b> ${t}</button>`).join("")}</div>
         <label class="field-label">Module</label>
         <div class="r-rows">${RIGHT_MODS.map(([k, l]) => k === "ter" ? segRow("ter", "BauTer", [["", "aus"], ["read", "lesen"], ["edit", "bearbeiten"]]) : segRow(k, l, ON)).join("")}</div>
         ${self ? "" : `<label class="field-label">Verwaltung</label><div class="r-rows">${segRow("admin", "Admin", ON, "darf Benutzer und Rechte verwalten")}</div>`}
@@ -3260,6 +3266,8 @@ function renderRightsCard(app) {
     const draw = () => $$(".seg[class*='e-']", body).forEach((sg) => { const k = [...sg.classList].find((c) => c.startsWith("e-")).slice(2); $$("[data-t]", sg).forEach((b) => b.classList.toggle("on", b.dataset.t === val[k])); });
     $$(".seg[class*='e-'] [data-t]", body).forEach((b) => { b.onclick = () => { const k = [...b.parentElement.classList].find((c) => c.startsWith("e-")).slice(2); val[k] = b.dataset.t; draw(); }; });
     draw();
+    $$(".role-chip", body).forEach((b) => { b.onclick = () => b.classList.toggle("on"); });
+    const roles = () => $$(".role-chip.on", body).map((b) => b.dataset.r);
     $$(".r-devdel", body).forEach((b) => { b.onclick = async () => {
       const d = ds[Number(b.dataset.i)];
       if (!d || !confirm(`Gerät aus der Liste entfernen?\n\n${d.device || "Gerät"} · ${String(d.app || "").replace(/-.*/, "")}`)) return;
@@ -3274,7 +3282,7 @@ function renderRightsCard(app) {
       const adm = self ? true : val.admin === "on";
       const any = RIGHT_KEYS_UI.some((k) => mods[k]);
       if (!any && !adm) { toast(isNew ? "Bitte mindestens ein Modul wählen." : "Mindestens ein Modul – sonst „Entfernen“.", "warn"); return false; }
-      if (self) { save(ab ? { mail, user: { ...mods, own: true } } : { ownerRights: mods }); return; }
+      if (self) { save(ab ? { mail, user: { ...mods, own: true } } : { ownerRights: mods }, { mail, roles: roles() }); return; }
       if (isNew) {
         const m = $(".e-mail", body).value.trim().toLowerCase();
         if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(m)) { toast("Bitte eine gültige E-Mail-Adresse (Anmeldename) eingeben.", "warn"); return false; }
@@ -3285,11 +3293,11 @@ function renderRightsCard(app) {
         // Ordner Stahlwork für die Person freigeben (Bearbeiten) – als Admin in der gemeinsamen Ablage nur, wenn OneDrive es erlaubt
         sync.share(m).then(() => toast(`${m}: Ordner Stahlwork freigegeben. Jetzt den Einladungslink schicken.`, "info", 6000))
           .catch((e) => toast("Freigabe nicht möglich: " + (e.message || e) + (ab ? " – bitte den Besitzer der Ablage bitten, den Ordner Stahlwork für die Person freizugeben (Bearbeiten)." : " – bitte den Ordner Stahlwork selbst für die Person freigeben (Bearbeiten)."), "warn", 10000));
-        save({ mail: m, user: { ...mods, own: true }, ...(adm ? { admin: true } : {}) });
+        save({ mail: m, user: { ...mods, own: true }, ...(adm ? { admin: true } : {}) }, { mail: m, roles: roles() });
         return;
       }
       if (adm && !adm0 && !confirm(`${mail} zum Admin machen?\n\nAdmins dürfen Benutzer und Rechte verwalten (auch weitere Admins ernennen).`)) return false;
-      save({ mail, user: { ...mods, own: true }, admin: adm });
+      save({ mail, user: { ...mods, own: true }, admin: adm }, { mail, roles: roles() });
     } });
     monModal(isNew ? "Benutzer hinzufügen" : self ? "Eigene Rechte" : "Rechte bearbeiten", body, acts);
     if (isNew) setTimeout(() => { const i = $(".e-mail", body); if (i) i.focus(); }, 50);
