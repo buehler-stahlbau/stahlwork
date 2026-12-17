@@ -213,7 +213,7 @@ function upcomingCard(app, t) {
   const card = U.el(`<div class="card ter-up"><h3 class="section-title">Demnächst laut Terminplanung</h3>
     <div class="muted ter-up-sub">laufende Woche + 2 Wochen (KW ${kwA}–${kwB}) · nur BV ohne Einsatz</div>${ms.map(row).join("")}
     ${ms.length ? "" : `<p class="muted ter-up-none">Alle anstehenden Montagen sind eingeplant.</p>`}
-    ${nRecent ? `<div class="muted ter-up-foot">${nIgn ? `${nIgn} ausgeblendet · ` : ""}<button type="button" class="link-btn" data-ign-list>Ausgeblendete der letzten 4 Wochen</button></div>` : ""}</div>`);
+    <div class="muted ter-up-foot">${nIgn} ausgeblendet · <button type="button" class="link-btn" data-ign-list>Ausgeblendete der letzten 4 Wochen</button></div></div>`);
   U.$$("[data-ign]", card).forEach((b) => {
     b.onclick = () => {
       const m = ms.find((x) => x.id === b.dataset.ign); if (!m) return;
