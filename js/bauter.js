@@ -206,6 +206,53 @@ export function extraCandidates(von, bis) {
   return out;
 }
 
+/* ---------- Betriebsurlaub und bestehende Termine (seit 3.42) ----------
+   Anlegen/Ändern: Balken, die Arbeitstage verlieren, werden je Balken verschoben (gleich viele Arbeitstage:
+   beginnt er vorher, wird er länger; beginnt er im Urlaub, wandert er dahinter) oder vom Urlaub überschrieben.
+   Löschen/Verkürzen: nur Balken, die vor dem Urlaub beginnen und danach weitergehen, rücken zusammen;
+   alle anderen bleiben, wo sie sind. Berechnet mit einer vorgegebenen Betriebsurlaubs-Liste (ohne zu speichern). */
+const wdWith = (d, bus) => !isWeekend(d) && !holiday(d) && !bus.some((b) => b.von <= d && d <= b.bis);
+const dayOk = (kind, r, d, bus) => wdWith(d, bus) || (kind === "montage" && (r.extra || []).includes(d));
+export function barDays(kind, r, bus) {
+  let n = 0;
+  for (let d = r.von, i = 0; d <= r.bis && i < 800; d = addDays(d, 1), i++) if (dayOk(kind, r, d, bus)) n++;
+  return n;
+}
+function nthDay(kind, r, von, n, bus) {
+  let last = von;
+  for (let d = von, c = 0, i = 0; i < 800; d = addDays(d, 1), i++) if (dayOk(kind, r, d, bus)) { c++; last = d; if (c >= n) return d; }
+  return last;
+}
+function firstDay(kind, r, from, bus) { let d = from; for (let i = 0; i < 400 && !dayOk(kind, r, d, bus); i++) d = addDays(d, 1); return d; }
+const extraIn = (r) => (r.extra ? { extra: r.extra.filter((d) => d >= r.von && d <= r.bis) } : {});
+// Balken mit gleich vielen Tagen bei neuer Betriebsurlaubs-Liste
+export function shiftBar(kind, r, n, bus) {
+  const von = firstDay(kind, r, r.von, bus);
+  const next = { ...r, von, bis: nthDay(kind, r, von, n, bus) };
+  return kind === "montage" ? { ...next, ...extraIn(next) } : next;
+}
+// betroffene Balken beim Anlegen/Ändern: [{ kind, r, n0, n1, shifted }]
+export function buAffected(bu, busBefore, busAfter, recs) {
+  const out = [];
+  for (const [kind, r] of recs) {
+    if (!r.von || !r.bis || r.von > bu.bis || r.bis < bu.von) continue;
+    const n0 = barDays(kind, r, busBefore), n1 = barDays(kind, r, busAfter);
+    if (n0 && n1 < n0) out.push({ kind, r, n0, n1, shifted: shiftBar(kind, r, n0, busAfter) });
+  }
+  return out.sort((a, b) => a.r.bvNumber.localeCompare(b.r.bvNumber) || a.r.von.localeCompare(b.r.von));
+}
+// beim Löschen/Verkürzen: Balken über den alten Urlaub hinweg rücken zusammen: [[kind, neu]]
+export function buShrink(old, busBefore, busAfter, recs) {
+  const out = [];
+  for (const [kind, r] of recs) {
+    if (!(r.von < old.von && r.bis > old.bis)) continue;
+    const n0 = barDays(kind, r, busBefore);
+    const bis = nthDay(kind, r, r.von, n0, busAfter);
+    if (n0 && bis < r.bis) { const next = { ...r, bis }; out.push([kind, kind === "montage" ? { ...next, ...extraIn(next) } : next]); }
+  }
+  return out;
+}
+
 /* ---------- Verteilung der Fertigung auf Wochen ---------- */
 const RAMP_MIN_AT = 10; // ab so vielen Arbeitstagen bleibt die erste Woche ohne Tonnage
 export const FK_DEFAULT = 7;

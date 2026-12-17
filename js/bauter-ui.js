@@ -775,6 +775,37 @@ export function openMont(m, preset = {}) {
   const win = modal(`Montage · ${bvText(bv)}`, body, actions);
 }
 
+/* ---------- Betriebsurlaub und bestehende Termine (Logik in bauter.js) ---------- */
+const barRecs = () => [...K.list("fertigung").map((r) => ["fertigung", r]), ...K.list("montage").map((r) => ["montage", r])];
+// speichern; Fertigung: festgehaltene Wochen nur, solange sie noch passen
+function putBar(kind, r) {
+  if (kind !== "fertigung") { K.put("montage", r); return; }
+  const n = { ...r, lock: K.cleanLocks(r) };
+  const s = K.weeksSum(K.weeksOf(n));
+  if (Object.keys(n.lock).length && (s.t !== (n.t || 0) || s.h !== (n.h || 0))) n.lock = {};
+  K.put("fertigung", n);
+}
+// je betroffenem Balken: verschieben (gleich viele Arbeitstage) oder vom Urlaub überschreiben
+function chooseBuShift(bu, aff, apply) {
+  const key = (a) => a.kind + ":" + a.r.id;
+  const pick = new Map(aff.map((a) => [key(a), true]));
+  const what = (a) => a.kind === "fertigung" ? `Fertigung${K.sectionsOf(a.r.bvNumber).length > 1 ? " Abschnitt " + (K.sectionsOf(a.r.bvNumber).findIndex((x) => x.id === a.r.id) + 1) : ""}` : a.r.lief ? "Lieferung" : "Montage";
+  const row = (a) => {
+    const before = a.r.von < bu.von, lost = a.n0 - a.n1, k = key(a);
+    return `<div class="bu-aff" data-k="${h(k)}"><div class="bu-aff-t"><b>${h(bvText(a.r.bvNumber))}</b><span class="muted">${h(what(a))} · ${h(range(a.r.von, a.r.bis))} · ${lost} ${lost === 1 ? "Tag" : "Tage"} im Urlaub</span></div>
+      <div class="seg bu-seg" role="group"><button type="button" data-t="1">${before ? "verlängern" : "verschieben"} → ${h(range(a.shifted.von, a.shifted.bis))}</button><button type="button" data-t="0" ${a.n1 ? "" : "disabled"}>überschreiben</button></div>
+      ${a.n1 ? "" : `<p class="ter-hint">Liegt ganz im Betriebsurlaub – wird verschoben.</p>`}</div>`;
+  };
+  const body = U.el(`<div class="mon-form ter-form"><p class="ter-hint">Betriebsurlaub ${h(range(bu.von, bu.bis))}: Diese Termine liegen im Zeitraum. Je Balken wählen – <b>verlängern/verschieben</b> (gleich viele Arbeitstage) oder <b>überschreiben</b> (der Urlaub nimmt die Tage weg).</p>${aff.map(row).join("")}</div>`);
+  const draw = () => U.$$(".bu-aff", body).forEach((x) => U.$$(".bu-seg [data-t]", x).forEach((b) => b.classList.toggle("on", (b.dataset.t === "1") === pick.get(x.dataset.k))));
+  U.$$(".bu-seg [data-t]", body).forEach((b) => { b.onclick = () => { pick.set(b.closest(".bu-aff").dataset.k, b.dataset.t === "1"); draw(); }; });
+  draw();
+  modal("Betriebsurlaub · betroffene Termine", body, [
+    { label: "Abbrechen", fn: () => toast("Betriebsurlaub nicht gespeichert.", "info", 2500) },
+    { label: "Speichern", cls: "primary", fn: () => { apply(new Set([...pick].filter(([, v]) => v).map(([k]) => k))); } },
+  ]);
+}
+
 /* =========================================================
    Fenster „Betriebsurlaub“ (Fertigung wird dort nicht verteilt, Montage spart ihn aus)
 ========================================================= */
@@ -799,15 +830,34 @@ export function openBU(rec) {
     if (!von || !bis || bis < von) { toast("Bitte Von und Bis angeben (Bis ≥ Von).", "warn"); return false; }
     const clash = K.list("betriebsurlaub").find((b) => b.id !== cur.id && b.von <= bis && b.bis >= von);
     if (clash) { toast(`Überschneidet sich mit dem Betriebsurlaub ${range(clash.von, clash.bis)}.`, "warn", 4000); return false; }
-    K.put("betriebsurlaub", { ...cur, von, bis, notiz: body.querySelector(".f-notiz").value.trim().slice(0, 120) });
-    changed();
+    const nu = { ...cur, von, bis, notiz: body.querySelector(".f-notiz").value.trim().slice(0, 120) };
+    const prev = rec ? K.get("betriebsurlaub", rec.id) : null;
+    const busNow = K.list("betriebsurlaub"), busMid = busNow.filter((b) => !prev || b.id !== prev.id);
+    // geänderter Urlaub: erst wie gelöscht (Balken darüber rücken zusammen), dann wie neu angelegt
+    const work = new Map(prev ? K.buShrink(prev, busNow, busMid, barRecs()).map(([k, r]) => [k + ":" + r.id, [k, r]]) : []);
+    const recs = barRecs().map(([k, r]) => work.get(k + ":" + r.id) || [k, r]);
+    const aff = K.buAffected(nu, busMid, [...busMid, nu], recs);
+    const apply = (picked) => {
+      K.put("betriebsurlaub", nu);
+      for (const [k, r] of work.values()) putBar(k, r);
+      for (const a of aff) putBar(a.kind, picked.has(a.kind + ":" + a.r.id) ? a.shifted : a.r);
+      changed();
+      const n = picked.size + work.size;
+      if (n) toast(`Betriebsurlaub gespeichert · ${n} ${n === 1 ? "Termin" : "Termine"} angepasst.`, "info", 3500);
+    };
+    if (!aff.length) { apply(new Set()); return true; }
+    setTimeout(() => chooseBuShift(nu, aff, apply), 0);
     return true;
   };
   const actions = ro ? [{ label: "Schließen", fn: () => {} }] : [
     ...(rec ? [{ label: "Löschen", cls: "danger-outline", fn: () => {
-      if (!confirm(`Betriebsurlaub ${range(rec.von, rec.bis)} löschen?`)) return false;
+      if (!confirm(`Betriebsurlaub ${range(rec.von, rec.bis)} löschen?\n\nFertigung und Montage, die vorher beginnen und danach weitergehen, rücken zusammen. Alles, was erst danach beginnt, bleibt, wo es ist.`)) return false;
+      const busNow = K.list("betriebsurlaub");
+      const sh = K.buShrink(rec, busNow, busNow.filter((b) => b.id !== rec.id), barRecs());
       K.remove("betriebsurlaub", rec.id);
+      for (const [k, r] of sh) putBar(k, r);
       changed();
+      if (sh.length) toast(`Betriebsurlaub gelöscht · ${sh.length} ${sh.length === 1 ? "Termin" : "Termine"} zusammengerückt.`, "info", 3500);
     } }] : []),
     { label: "Abbrechen", fn: () => {} },
     { label: "Speichern", cls: "primary", fn: () => save() },
