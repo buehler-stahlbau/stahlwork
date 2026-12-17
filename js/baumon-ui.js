@@ -208,7 +208,7 @@ function upcomingCard(app, t) {
     return `<div class="ter-up-row"><span class="ter-up-bar ${m.lief ? "l" : ""}"></span><div class="grow"><b><span class="bv-num">${h(m.bvNumber)}</span> ${h(p ? p.client || p.title : (T.planOf(m.bvNumber) || {}).baustelle || "")}</b>${p && p.place ? ` <span class="muted">· ${h(p.place)}</span>` : ""}${p && p.pl ? ` <span class="muted">· PL ${h(plName(p))}</span>` : ""}
       <div class="muted">${h(when)}${m.lief ? " · Lieferung" : m.txt ? " · " + h(m.txt) : ""}</div></div>
       ${m.lief ? `<span class="muted ter-up-note">nicht in der Planung</span>` : editable() ? `<button type="button" class="secondary small" data-mid="${h(m.id)}">Einsatz anlegen</button>` : ""}
-      ${editable() ? `<button type="button" class="link-btn ter-up-ign" data-ign="${h(m.id)}" title="Hinweis für alle ausblenden (z. B. Terminplanung nicht aktuell)">ignorieren</button>` : ""}</div>`;
+      ${editable() ? `<button type="button" class="link-btn ter-up-ign" data-ign="${h(m.id)}" title="BV ausblenden und ignorieren">ignorieren</button>` : ""}</div>`;
   };
   const card = U.el(`<div class="card ter-up"><h3 class="section-title">Demnächst laut Terminplanung</h3>
     <div class="muted ter-up-sub">laufende Woche + 2 Wochen (KW ${kwA}–${kwB}) · nur BV ohne Einsatz</div>${ms.map(row).join("")}
