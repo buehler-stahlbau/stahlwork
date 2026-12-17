@@ -136,8 +136,8 @@ export function renderMonStart(app) {
   // Heute krank / im Urlaub
   const abwHeute = M.absentOn(t).sort((a, b) => (M.get("monteure", a.monteurId).name).localeCompare(M.get("monteure", b.monteurId).name, "de"));
   if (abwHeute.length) {
-    const ac = U.el(`<div class="card"><h3 class="section-title">Heute abwesend</h3><div class="mon-abw-list">${abwHeute.map((a) => `<button type="button" class="mon-abw-chip ${a.typ}" data-aid="${h(a.id)}"><b>${h(M.get("monteure", a.monteurId).name)}</b> · ${M.ABW_TYPES[a.typ]} bis ${h(M.wdName(a.bis))} ${h(M.shortDate(a.bis))}</button>`).join("")}</div></div>`);
-    U.$$("[data-aid]", ac).forEach((b) => { b.onclick = () => openAbw(M.get("abwesenheiten", b.dataset.aid)); });
+    const ac = U.el(`<div class="card"><h3 class="section-title">Heute abwesend</h3><div class="mon-abw-list">${abwHeute.map((a) => `<button type="button" class="mon-abw-chip ${a.typ}${editable() ? "" : " no-click"}" data-aid="${h(a.id)}"${editable() ? "" : ' tabindex="-1"'}><b>${h(M.get("monteure", a.monteurId).name)}</b> · ${M.ABW_TYPES[a.typ]} bis ${h(M.wdName(a.bis))} ${h(M.shortDate(a.bis))}</button>`).join("")}</div></div>`);
+    if (editable()) U.$$("[data-aid]", ac).forEach((b) => { b.onclick = () => openAbw(M.get("abwesenheiten", b.dataset.aid)); }); // nur lesen: nicht anklickbar (wie BauKon)
     app.appendChild(ac);
   }
   // Heute im Einsatz
