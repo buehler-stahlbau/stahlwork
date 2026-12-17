@@ -166,6 +166,7 @@ export async function run({ full = false } = {}) {
   if (running) { rerun = true; rerunFull = rerunFull || full; return; }
 
   running = true;
+  primeDirs();
   const before = snapshot();
   od.unprime();
   thumbBudget = THUMB_BATCH;
@@ -181,6 +182,7 @@ export async function run({ full = false } = {}) {
     od.clearPrimed(); // gemerkte Ordner können veraltet sein -> beim nächsten Mal neu suchen
     status.outdated = e && e.outdated ? e.outdated : null;
     if (e && e.authRequired) setStatus("signedout", "Anmeldung abgelaufen – bitte neu anmelden");
+    else if (e && e.status === 403 && od.getAblage()) setStatus("error", "Zugang wird noch eingerichtet – Eingaben bleiben auf dem Gerät.");
     else setStatus(navigator.onLine ? "error" : "offline", (e && e.message) || String(e));
   } finally {
     running = false;
@@ -246,6 +248,11 @@ export function applyRightsOps(d, ops) {
     if (op && typeof op.minVersion === "string") { if (VER_RE.test(op.minVersion) && verCmp(op.minVersion, out.minVersion) > 0) out.minVersion = op.minVersion; continue; } // nur erhöhen
     if (op && op.ownerRights && typeof op.ownerRights === "object") { out.ownerRights = { ...op.ownerRights }; continue; } // nur der Besitzer (siehe Einstellungen)
     if (op && op.ordner && typeof op.ordner === "object") { out.ordner = Object.fromEntries(od.DIR_KEYS.filter((k) => ID_OK.test(String(op.ordner[k] || ""))).map((k) => [k, String(op.ordner[k])])); continue; }
+    if (op && op.freigabe && typeof op.freigabe === "object") { // vom Gerät mit Besitzer-Konto: gesetzte Zugriffe je Person
+      out.freigaben = { ...(out.freigaben || {}) };
+      for (const [k, v] of Object.entries(op.freigabe)) { const mm = String(k).toLowerCase(); if (typeof v === "string" && v) out.freigaben[mm] = v.slice(0, 400); else delete out.freigaben[mm]; }
+      continue;
+    }
     const m = String(op.mail || "").toLowerCase();
     if (!m) continue;
     if (op.del) { delete out.users[m]; out.admins = out.admins.filter((x) => x !== m); if (out.roles && out.roles[m]) { out.roles = { ...out.roles }; delete out.roles[m]; } continue; }
@@ -326,6 +333,116 @@ async function switchAblage(z) {
   dirChecked = false;
   await saveNow();
   try { await od.writeAblagePointer(od.getAblage()); } catch (e) { console.warn("Merkzettel", e); }
+}
+/* Zugriffe je Ordner passend zu den Rechten (seit 3.43). Setzen kann sie nur der Besitzer der Ablage – also
+   das Gerät des Besitzers oder eines Admins, der das Besitzer-Konto verbunden hat. Was gesetzt ist, steht je
+   Person als Kennung in rechte.json („freigaben“); weicht sie vom Soll ab, zeigt die Benutzerliste
+   „Freigabe ausstehend“. Zugriffe, die nicht von der App stammen (andere Personen), bleiben unberührt. */
+const SHARE_KEYS = ["rechte", "bv", "geraete", "nutzer", "doc", "mon", "kon", "ter"];
+const SHARE_EVERY = 24 * 3600e3;
+function shareRolesOf(d, m) {
+  const r = rightsFor(d, m, false);
+  if (!anyModule(r) && !r.admin) return null;
+  const o = { rechte: r.admin ? "write" : "read", bv: "write", geraete: "write", nutzer: "write" };
+  if (r.doc) o.doc = "write";
+  if (r.mon) o.mon = "write";
+  if (r.terEdit) o.ter = "write"; else if (r.ter || r.mon) o.ter = "read"; // BauMon zeigt anstehende Montagen aus BauTer
+  if (r.konEdit) o.kon = "write"; else if (r.kon) o.kon = "read";
+  return o;
+}
+function hashStr(t) { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); }
+export function shareSig(d, mail, rightsId) {
+  const o = shareRolesOf(d || {}, String(mail || "").toLowerCase());
+  if (!o) return "";
+  const ord = (d && d.ordner) || {};
+  return SHARE_KEYS.filter((k) => o[k]).map((k) => k + ":" + o[k][0]).join(",") + "#" + hashStr(SHARE_KEYS.map((k) => (k === "rechte" ? rightsId : ord[k]) || "").join("|") + (d && d.freigabeModus === "ordner" ? "|o" : ""));
+}
+// Freigabe für diese Person noch nicht (passend) gesetzt?
+export function sharePending(d, mail) {
+  if (!d || !d.ordner || !S.state.rightsFileId) return false;
+  const m = String(mail || "").toLowerCase();
+  return shareSig(d, m, S.state.rightsFileId) !== String((d.freigaben || {})[m] || "");
+}
+async function syncShares() {
+  const st = S.state, d = st.rightsData, r = st.rights || {};
+  if (!d || !d.ordner || !st.rightsFileId || !r.admin || !od.canManageShares()) return;
+  const ab = od.getAblage();
+  const me = String((od.getAccount() || {}).username || "").toLowerCase();
+  let ownerMail = me;
+  if (ab) {
+    ownerMail = String(od.ownerAccount().username || "").toLowerCase();
+    const key = ab.driveId + "|" + ownerMail;
+    if (st.ownerDriveOk !== key) {
+      if ((await od.ownerDriveId()) !== ab.driveId) { st.shareErr = { _owner: "Das verbundene Konto ist nicht der Besitzer der Ablage." }; return; }
+      st.ownerDriveOk = key;
+    }
+  }
+  const fr = d.freigaben || {};
+  const rid = st.rightsFileId;
+  const mails = [...new Set([...Object.keys(d.users || {}), ...adminsOf(d), ...Object.keys(fr)].map((x) => String(x).toLowerCase()))].filter((m) => m && m !== ownerMail);
+  const full = Date.now() - (st.shareCheckAt || 0) > SHARE_EVERY;
+  // fehlgeschlagen: erst nach einer Stunde erneut versuchen (nicht bei jedem Abgleich)
+  const prevErr = st.shareErr && Date.now() - (st.shareErrAt || 0) < 3600e3 ? st.shareErr : {};
+  const todo = mails.filter((m) => full || (shareSig(d, m, rid) !== String(fr[m] || "") && !prevErr[m]));
+  const keepErr = Object.fromEntries(Object.entries(prevErr).filter(([m]) => m !== "_owner" && mails.includes(m) && !todo.includes(m)));
+  if (!todo.length) { st.shareErr = Object.keys(keepErr).length ? keepErr : null; return; }
+  const roles = Object.fromEntries(todo.map((m) => [m, shareRolesOf(d, m) || {}]));
+  const failed = {};
+  const msg = (e) => String((e && e.message) || e).slice(0, 200);
+  const ids = { ...d.ordner, rechte: rid, app: ab ? ab.itemId : (await od.getAppFolder()).id };
+  const keys = [...SHARE_KEYS];
+  if (d.freigabeModus === "ordner") keys.push("app"); // Hauptordner nicht mehr freigeben
+  // Absicherung: eine Freigabe, die auch beim übergeordneten Ordner steht, ist geerbt (auch wenn OneDrive es nicht
+  // kennzeichnet) – sie wird nur dort angefasst, wo sie gesetzt ist
+  const lists = {};
+  for (const k of [...new Set([...keys, "app", "doc"])]) {
+    if (!ids[k]) continue;
+    try { lists[k] = await od.listPerms(ids[k]); } catch (e) { if (e && e.authRequired) throw e; lists[k] = e; }
+  }
+  const above = (k) => (k === "app" ? [] : k === "nutzer" ? ["app", "doc"] : ["app"]);
+  const inherited = (k, pid) => above(k).some((a) => Array.isArray(lists[a]) && lists[a].some((p) => p.id === pid));
+  for (const k of keys) {
+    const id = ids[k];
+    if (!id) continue;
+    if (!Array.isArray(lists[k])) { for (const m of todo) failed[m] = msg(lists[k]); continue; }
+    const cur = lists[k].filter((p) => !inherited(k, p.id));
+    const add = { write: [], read: [] };
+    for (const m of todo) {
+      const want = roles[m][k] || null;
+      const mine = cur.filter((p) => p.mail === m);
+      const keep = want ? mine.find((p) => p.role === want) : null;
+      try { for (const p of mine) if (p !== keep) await od.deletePerm(id, p.id); }
+      catch (e) { if (e && e.authRequired) throw e; failed[m] = msg(e); continue; }
+      if (want && !keep) add[want].push(m);
+    }
+    for (const role of ["write", "read"]) {
+      if (!add[role].length) continue;
+      try { await od.invitePerms(id, add[role], role); }
+      catch (e) {
+        if (e && e.authRequired) throw e;
+        for (const m of add[role]) { try { await od.invitePerms(id, [m], role); } catch (e2) { if (e2 && e2.authRequired) throw e2; failed[m] = msg(e2); } }
+      }
+    }
+  }
+  const upd = {};
+  for (const m of todo) { if (failed[m]) continue; const sig = shareSig(d, m, rid); if (sig !== String(fr[m] || "")) upd[m] = sig || null; }
+  const errs = { ...keepErr, ...failed };
+  if (Object.keys(failed).length) st.shareErrAt = Date.now();
+  st.shareErr = Object.keys(errs).length ? errs : null;
+  if (full) st.shareCheckAt = Date.now();
+  if (Object.keys(upd).length) {
+    st.rightsOps = [...(st.rightsDirty ? st.rightsOps || [] : []), { freigabe: upd }];
+    st.rightsDirty = true;
+    await syncRights();
+  }
+}
+// Ordner-Verzeichnis aus dem gespeicherten Stand (nach dem App-Start, vor dem ersten Abgleich)
+let dirsPrimed = false;
+function primeDirs() {
+  if (dirsPrimed) return;
+  dirsPrimed = true;
+  const d = S.state.rightsData;
+  if (d && d.ordner) od.setDirIds(d.ordner);
 }
 // Kennung der Rechte-Datei merken (Einladungslink, gemeinsame Ablage ohne Freigabe des Hauptordners)
 function rememberRightsId(id) {
@@ -412,7 +529,8 @@ async function syncRights(depth = 0) {
     const r0 = rightsFor(data, me, owner);
     // Ordner-Verzeichnis pflegen (Besitzer/Admins mit Zugriff auf den Hauptordner, einmal je Sitzung)
     const dirOp = app && r0.admin && f ? await dirMapOp(app, data) : null;
-    const ops = [...(st.rightsDirty ? st.rightsOps || [] : []), ...(dirOp ? [dirOp] : [])];
+    const taken = st.rightsDirty ? st.rightsOps || [] : [];
+    const ops = [...taken, ...(dirOp ? [dirOp] : [])];
     const restore = st.rightsTampered && !st.rightsTampered.restored && r0.admin && !ops.length; // Besitzer/Admin: gültige Fassung wieder speichern
     if (restore) {
       const res = await writeRights({ ...data, format: "stahlwork-rechte", version: 1, changedAt: Date.now(), changedBy: me }, f ? f.eTag : null);
@@ -427,8 +545,10 @@ async function syncRights(depth = 0) {
       st.rightsOwnETag = res.eTag;
       data = next;
       st.rightsTrusted = data;
-      st.rightsOps = [];
-      st.rightsDirty = false;
+      // nur die eben gespeicherten Schritte abhaken – währenddessen neu eingegebene bleiben für den nächsten Abgleich
+      const rest = (st.rightsOps || []).slice(taken.length);
+      st.rightsOps = rest;
+      st.rightsDirty = rest.length > 0;
       if (st.rightsTampered) st.rightsTampered = { ...st.rightsTampered, restored: true }; // gültige Fassung ist damit wieder gespeichert
     } else if (owner && !f) {
       const res = await od.putJson(app.id, RIGHTS_FILE, data, null); // Rechte-Datei anlegen
@@ -470,6 +590,7 @@ async function syncDevice() {
 }
 // Übersicht (nur für Admins, beim Öffnen): alle gemeldeten Geräte
 export async function listDevices() {
+  primeDirs();
   const dir = await od.appDir("geraete", CONFIG.devicesFolder || "_Geraete");
   const kids = (await od.listChildren(dir.id)).filter((k) => !k.folder && /\.json$/.test(k.name));
   const out = await Promise.all(kids.map(async (k) => {
@@ -507,6 +628,12 @@ async function syncAll(full) {
   try { await syncRights(); }
   catch (e) { if (e && e.outdated) { try { await syncDevice(); } catch {} } throw e; } // veraltet: trotzdem in der Geräteliste zeigen
   try { await syncDevice(); } catch (e) { if (e && e.authRequired) throw e; console.warn("Gerät", e); }
+  try { await syncShares(); }
+  catch (e) {
+    if (e && e.authRequired && !e.owner) throw e;
+    console.warn("Freigaben", e);
+    st.shareErr = { _owner: e && e.owner ? "Anmeldung des Besitzer-Kontos abgelaufen – bitte neu verbinden." : "Freigaben konnten nicht gesetzt werden: " + String((e && e.message) || e).slice(0, 200) };
+  }
   const rights = st.rights || {};
   let firstError = null;
   // Bauvorhaben-Liste (Nummer, Bauherr, Ort, Kartenposition) ist die gemeinsame Grundlage aller Module;

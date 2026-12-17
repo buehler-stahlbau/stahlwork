@@ -133,6 +133,13 @@ BauTer/
   jedes Gerät wechselt selbst zur neuen Ablage, stellt die gespeicherten OneDrive-Kennungen anhand der Zuordnungsdatei
   (`mapId`, `{ format: "stahlwork-umzug", map: { alt: neu } }`) um und führt lokale Eingaben mit dem neuen Stand
   zusammen; ohne Freigabe der neuen Ablage erscheint „Zugang wird noch eingerichtet“. Die alte Ablage bleibt als Sicherung.
+- **Zugriffe je Ordner** (seit 3.43): Passend zu den Rechten setzt die App die Freigaben je Ordner (Rechte-Datei
+  lesen, Admins bearbeiten; `_BV`, `_Geraete`, `nutzer` bearbeiten; BauDoc/BauMon mit Recht bearbeiten; BauTer
+  bearbeiten bzw. lesen mit BauTer- oder BauMon-Recht; BauKon bearbeiten bzw. lesen). Setzen kann das nur der Besitzer der
+  Ablage: auf seinem Gerät automatisch, sonst auf dem Gerät eines Admins, der unter „Benutzer und Rechte“ zusätzlich das
+  **Besitzer-Konto verbunden** hat (gearbeitet wird weiter mit dem eigenen Konto). Was gesetzt ist, steht je Person in
+  `rechte.json` (`freigaben`); weicht es vom Soll ab, zeigt die Liste „Freigabe ausstehend“. Freigaben anderer Personen
+  bleiben unberührt. Mit `freigabeModus: "ordner"` wird der Hauptordner nicht mehr freigegeben (für den Umzug).
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
   komplett auf dem Gerät gehalten, inkl. Fotos.
 - **Andere Bauvorhaben** erscheinen nur in der Liste. Der Inhalt wird beim Öffnen

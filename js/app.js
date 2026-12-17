@@ -3141,7 +3141,7 @@ function loadDevices(force) {
   if (devLoading) return;
   if (!force && devList && lastRenderedView === "settings" && devAt >= (sync.status.lastSync || 0)) return; // beim Öffnen und nach jedem Abgleich frisch
   devLoading = true; devAt = Date.now();
-  sync.listDevices().then((l) => { devList = l; }).catch((e) => console.warn("Geräte", e))
+  sync.listDevices().then((l) => { devList = l; }).catch((e) => { console.warn("Geräte", e); if (!devList) devList = []; }) // erst nach dem nächsten Abgleich erneut versuchen
     .finally(() => { devLoading = false; if (S.state.view === "settings") requestRender(); });
 }
 // Geräte eines Benutzers (neueste zuerst); seit 30 Tagen nicht gemeldet: ausgeblendet
@@ -3212,7 +3212,9 @@ function renderRightsCard(app) {
   const row = (mail, own) => {
     const rw = rowRights(mail);
     const badge = own ? (ab ? "Admin" : "Besitzer") : "";
-    return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""} tabindex="0" title="Bearbeiten"><td class="r-user"><span class="r-mail">${h(shortName(nameOf(mail)))}</span>${roleTags(mail)}${badge ? ` <span class="p-badge">${badge}</span>` : ""}${devLines(mail, minV)}</td>
+    const sErr = !own && st.shareErr && st.shareErr[mail];
+    const pend = !own && (sErr || sync.sharePending(data, mail)) ? ` <span class="r-pend" title="${h(sErr ? "Freigabe fehlgeschlagen: " + sErr : "Der Zugriff auf die Daten wird beim nächsten Abgleich auf dem Gerät des Besitzers bzw. eines Admins mit verbundenem Besitzer-Konto angepasst.")}">${sErr ? "Freigabe fehlgeschlagen" : "Freigabe ausstehend"}</span>` : "";
+    return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""} tabindex="0" title="Bearbeiten"><td class="r-user"><span class="r-mail">${h(shortName(nameOf(mail)))}</span>${roleTags(mail)}${badge ? ` <span class="p-badge">${badge}</span>` : ""}${pend}${devLines(mail, minV)}</td>
       ${RIGHT_MODS.map(([k]) => cell(rw, k)).join("")}${rw.admin ? `<td class="r-on">${ICO_OK}</td>` : `<td class="r-off">–</td>`}</tr>`;
   };
   const card = el(`<div class="card rights-card"><div class="r-head"><h3 class="section-title">Benutzer und Rechte</h3><button type="button" class="secondary small" id="rNew">+ Benutzer</button></div>
@@ -3227,7 +3229,9 @@ function renderRightsCard(app) {
         <p class="muted">Einladungslink hier einfügen – z. B. in der App auf dem Home-Bildschirm, wenn sich der Link dort nicht öffnen lässt.</p>
         <div class="row"><input type="url" id="rJoin" placeholder="https://…?ablage=…" autocomplete="off"><button type="button" class="primary small" id="rJoinBtn">Beitreten</button></div></details>` : ""}
     ${st.rightsDirty ? `<p class="muted small-note">Änderungen werden beim nächsten Abgleich gespeichert.</p>` : ""}
-    <p class="muted small-note r-minv">Mindestversion: ${minV ? h(minV.replace(/-.*/, "")) : "keine"}${sync.verCmp(APP_VERSION, minV) > 0 ? ` · <button type="button" class="link-btn" id="devMin">auf ${h(APP_VERSION.replace(/-.*/, ""))} setzen</button>` : ""} <span title="Ältere Apps gleichen dann nicht mehr ab (sie schreiben nichts) und zeigen „Bitte aktualisieren“; Eingaben bleiben auf dem Gerät.">ⓘ</span></p></div>`);
+    <p class="muted small-note r-minv">Mindestversion: ${minV ? h(minV.replace(/-.*/, "")) : "keine"}${sync.verCmp(APP_VERSION, minV) > 0 ? ` · <button type="button" class="link-btn" id="devMin">auf ${h(APP_VERSION.replace(/-.*/, ""))} setzen</button>` : ""} <span title="Ältere Apps gleichen dann nicht mehr ab (sie schreiben nichts) und zeigen „Bitte aktualisieren“; Eingaben bleiben auf dem Gerät.">ⓘ</span></p>
+    ${ab ? `<p class="muted small-note r-owner">${od.ownerAccount() ? `Zugriffe werden über das Besitzer-Konto ${h(od.ownerAccount().username)} gesetzt · <button type="button" class="link-btn" id="rOwnOff">trennen</button>` : `<button type="button" class="link-btn" id="rOwnOn">Besitzer-Konto verbinden</button>`} <span title="Damit die Zugriffe auf die Daten automatisch zu den Rechten passen, einmal zusätzlich mit dem Konto des Besitzers der Ablage anmelden. Gearbeitet wird weiter mit dem eigenen Konto.">ⓘ</span></p>` : ""}
+    ${st.shareErr && st.shareErr._owner ? `<p class="error-text small-note">${h(st.shareErr._owner)}</p>` : ""}</div>`);
   app.appendChild(card);
   const mb = $("#devMin", card);
   if (mb) mb.onclick = () => {
@@ -3237,6 +3241,10 @@ function renderRightsCard(app) {
     st.rightsOps = [...(st.rightsDirty ? st.rightsOps || [] : []), { minVersion: APP_VERSION }];
     st.rightsDirty = true; saveSoon(); sync.schedule(300); render();
   };
+  const oOn = $("#rOwnOn", card);
+  if (oOn) oOn.onclick = () => { if (confirm("Besitzer-Konto verbinden?\n\nEs folgt die Anmeldung mit dem Konto des Besitzers der Ablage. Gearbeitet wird danach weiter mit dem eigenen Konto.")) od.connectOwner(); };
+  const oOff = $("#rOwnOff", card);
+  if (oOff) oOff.onclick = () => { if (!confirm("Besitzer-Konto trennen?\n\nZugriffe werden dann auf diesem Gerät nicht mehr angepasst.")) return; od.disconnectOwner(); st.shareErr = null; saveSoon(); render(); };
   const tok = $("#rTamOk", card); if (tok) tok.onclick = () => { st.rightsTampered = null; saveSoon(); render(); };
   // Änderung als Schritt merken; beim Abgleich auf den aktuellen Stand der Rechte-Datei angewendet
   const save = (...ops) => { st.rightsOps = [...(st.rightsDirty ? st.rightsOps || [] : []), ...ops]; st.rightsDirty = true; saveSoon(); sync.schedule(500); render(); };
@@ -3292,7 +3300,7 @@ function renderRightsCard(app) {
         if (m === me || (data.users || {})[m]) { toast("Diese Person steht schon in der Liste.", "warn"); return false; }
         if (adm && !confirm(`${m} zum Admin machen?\n\nAdmins dürfen Benutzer und Rechte verwalten (auch weitere Admins ernennen).`)) return false;
         // Ordner Stahlwork für die Person freigeben (Bearbeiten) – als Admin in der gemeinsamen Ablage nur, wenn OneDrive es erlaubt
-        sync.share(m).then(() => toast(`${m}: Ordner Stahlwork freigegeben. Jetzt den Einladungslink schicken.`, "info", 6000))
+        if (data.freigabeModus !== "ordner") sync.share(m).then(() => toast(`${m}: Ordner Stahlwork freigegeben. Jetzt den Einladungslink schicken.`, "info", 6000))
           .catch((e) => toast("Freigabe nicht möglich: " + (e.message || e) + (ab ? " – bitte den Besitzer der Ablage bitten, den Ordner Stahlwork für die Person freizugeben (Bearbeiten)." : " – bitte den Ordner Stahlwork selbst für die Person freigeben (Bearbeiten)."), "warn", 10000));
         save({ mail: m, user: { ...mods, own: true }, ...(adm ? { admin: true } : {}) }, { mail: m, roles: roles() });
         return;

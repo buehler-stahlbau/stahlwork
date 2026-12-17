@@ -76,10 +76,45 @@ export async function init() {
       try { history.replaceState(history.state, "", location.pathname + location.search); } catch {}
     }
   }
-  account = (res && res.account) || pca.getAllAccounts()[0] || null;
-  if (account) pca.setActiveAccount(account);
+  // Hauptkonto und (für Admins) zusätzlich verbundenes Konto des Besitzers der Ablage auseinanderhalten
+  const lc = (x) => String(x || "").toLowerCase();
+  const ls = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const all = pca.getAllAccounts() || [];
+  const byName = (n) => (n ? all.find((a) => lc(a.username) === lc(n)) || null : null);
+  const mainName = ls(MAIN_KEY);
+  const connecting = ls(CONNECT_KEY);
+  try { localStorage.removeItem(CONNECT_KEY); } catch {}
+  if (res && res.account && connecting && mainName && lc(res.account.username) !== lc(mainName)) {
+    try { localStorage.setItem(OWNER_KEY, res.account.username); } catch {}
+    account = byName(mainName) || null;
+  } else {
+    const ownerName = ls(OWNER_KEY);
+    account = (res && res.account) || byName(mainName) || all.find((a) => lc(a.username) !== lc(ownerName)) || all[0] || null;
+  }
+  if (account) { pca.setActiveAccount(account); try { localStorage.setItem(MAIN_KEY, account.username); } catch {} }
+  ownerAcc = byName(ls(OWNER_KEY));
+  if (ownerAcc && account && lc(ownerAcc.username) === lc(account.username)) ownerAcc = null;
   return account;
 }
+
+/* ---------- Besitzer-Konto (seit 3.43) ----------
+   Admins können zusätzlich das Konto des Besitzers der Ablage verbinden. Damit setzt die App die Zugriffe
+   je Ordner passend zu den Rechten (nur Besitzer dürfen das zuverlässig). Gearbeitet wird weiter mit dem eigenen Konto. */
+const MAIN_KEY = "stahlwork-konto", OWNER_KEY = "stahlwork-besitzer-konto", CONNECT_KEY = "stahlwork-besitzer-verbinden";
+let ownerAcc = null;
+export function ownerAccount() { return ownerAcc; }
+export function connectOwner() {
+  try { localStorage.setItem(CONNECT_KEY, "1"); if (account) localStorage.setItem(MAIN_KEY, account.username); } catch {}
+  return pca.loginRedirect({ scopes: CONFIG.scopes, prompt: "select_account" });
+}
+export function disconnectOwner() { ownerAcc = null; try { localStorage.removeItem(OWNER_KEY); } catch {} }
+async function getOwnerToken(forceRefresh = false) {
+  if (!pca || !ownerAcc) throw new AuthRequired();
+  try { return (await pca.acquireTokenSilent({ scopes: CONFIG.scopes, account: ownerAcc, forceRefresh })).accessToken; }
+  catch (e) { const a = new AuthRequired(); a.owner = true; throw a; }
+}
+// darf dieses Gerät die Zugriffe setzen? eigenes OneDrive (Besitzer) oder verbundenes Besitzer-Konto
+export function canManageShares() { return !ablage || !!ownerAcc; }
 
 export function login() {
   return pca.loginRedirect({ scopes: scopes(), prompt: "select_account" });
@@ -90,6 +125,8 @@ export function relogin() {
   return pca.loginRedirect({ scopes: scopes(), loginHint: account ? account.username : undefined });
 }
 export function logout() {
+  disconnectOwner();
+  try { localStorage.removeItem(MAIN_KEY); } catch {}
   return pca.logoutRedirect({ account });
 }
 
@@ -122,11 +159,11 @@ async function dlfetch(url) {
     finally { if (timer) clearTimeout(timer); }
   }
 }
-async function gfetch(path, { method = "GET", body, headers = {} } = {}) {
+async function gfetch(path, { method = "GET", body, headers = {}, owner = false } = {}) {
   const url = path.startsWith("https://") ? path : GRAPH + path;
   let force = false;
   for (let attempt = 0; attempt < 6; attempt++) {
-    const token = await getToken(force);
+    const token = owner ? await getOwnerToken(force) : await getToken(force);
     let res;
     try {
       // Zeitlimit bis zur Antwort: schlechtes Handynetz soll den Abgleich nicht endlos blockieren.
@@ -353,14 +390,50 @@ export async function unshareAppFolder(email) {
   let n = 0;
   for (const p of j.value || []) {
     if ((p.roles || []).includes("owner")) continue;
-    const users = [p.grantedToV2 && p.grantedToV2.user, p.grantedTo && p.grantedTo.user, ...(p.grantedToIdentitiesV2 || []).map((x) => x.user), ...(p.grantedToIdentities || []).map((x) => x.user)].filter(Boolean);
-    if (users.some((u) => String(u.email || u.userPrincipalName || "").toLowerCase() === want)) {
-      const res = await gfetch(`${D()}/items/${iid(app.id)}/permissions/${iid(p.id)}`, { method: "DELETE" });
-      if (!res.ok && res.status !== 404) throw await toError(res);
+    if (permMail(p) === want) {
+      await delPerm(app.id, p.id, {});
       n++;
     }
   }
   return n;
+}
+
+/* Zugriffe je Ordner (mit dem Besitzer-Konto, im eigenen OneDrive mit dem eigenen) */
+const asOwner = () => ({ owner: !!ablage });
+const permMail = (p) => {
+  const g = p.grantedToV2 || {};
+  const us = [g.user, g.siteUser, p.grantedTo && p.grantedTo.user, ...(p.grantedToIdentitiesV2 || []).flatMap((x) => [x.user, x.siteUser]), ...(p.grantedToIdentities || []).map((x) => x.user)].filter(Boolean);
+  for (const u of us) {
+    const m = String(u.email || u.userPrincipalName || String(u.loginName || "").split("|").pop() || "").toLowerCase();
+    if (/^[^@\s]+@[^@\s]+$/.test(m)) return m;
+  }
+  return "";
+};
+// direkt gesetzte Zugriffe einzelner Personen (ohne geerbte, ohne Besitzer, ohne Links)
+export async function listPerms(itemId) {
+  const res = await gfetch(`${D()}/items/${iid(itemId)}/permissions`, asOwner());
+  if (!res.ok) throw await toError(res);
+  const j = await res.json();
+  return (j.value || []).filter((p) => !p.inheritedFrom && !(p.roles || []).includes("owner") && !p.link)
+    .map((p) => ({ id: p.id, mail: permMail(p), role: (p.roles || []).includes("write") ? "write" : "read" })).filter((p) => p.mail);
+}
+export async function invitePerms(itemId, mails, role) {
+  const res = await gfetch(`${D()}/items/${iid(itemId)}/invite`, { ...asOwner(), method: "POST", headers: JSON_HDR,
+    body: JSON.stringify({ recipients: mails.map((email) => ({ email })), requireSignIn: true, sendInvitation: false, roles: [role] }) });
+  if (!res.ok) throw await toError(res);
+}
+export async function deletePerm(itemId, permId) { return delPerm(itemId, permId, asOwner()); }
+async function delPerm(itemId, permId, opts) {
+  const pid = String(permId || "");
+  if (!/^[A-Za-z0-9!._=+\/-]{1,400}$/.test(pid)) throw new GraphError(400, "Ungültige Kennung");
+  const res = await gfetch(`${D()}/items/${iid(itemId)}/permissions/${encodeURIComponent(pid)}`, { ...opts, method: "DELETE" });
+  if (!res.ok && res.status !== 404) throw await toError(res);
+}
+// gehört das verbundene Besitzer-Konto wirklich zur Ablage?
+export async function ownerDriveId() {
+  const res = await gfetch(`${CONFIG.driveBase}?$select=id`, asOwner());
+  if (!res.ok) throw await toError(res);
+  return (await res.json()).id;
 }
 
 // Ordner der Sparte BauDoc: <Hauptordner>/BauDoc
