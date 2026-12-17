@@ -267,7 +267,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
       }
     });
     y = bodyTop + bodyH;
-    line(ML, y, W - ML, y, DARK, 1.4);
+    line(ML, y - 0.7, W - ML, y - 0.7, DARK, 1.4); // ganz über der Wochenzeile – beide Summenzeilen gleich hoch
 
     /* Summen: je Woche und je Monat */
     font("normal", 11, MUTED);
@@ -291,7 +291,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
       if (i) line(x0, y + SUM_H, x0, y + 2 * SUM_H, WEEK, 1.6);
     });
     const yEnd = y + 2 * SUM_H;
-    line(gx, yEnd, W - ML, yEnd, LINE, 0.6);
+    line(gx, yEnd + 0.3, W - ML, yEnd + 0.3, LINE, 0.6);
     // Wochenlinien (Montag) über Kopf, Zeilen und Wochensummen
     for (let w = 0; w <= nW; w++) line(colX(w * 7), top + 20, colX(w * 7), y + SUM_H, WEEK, 1.6);
     mStarts.forEach((i) => { if (i) line(colX(i), top, colX(i), top + 20, WEEK, 1.6); });

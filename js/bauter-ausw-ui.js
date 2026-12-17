@@ -76,7 +76,7 @@ export function renderTerAusw(app) {
       <div class="seg" role="group" aria-label="Einheit"><button type="button" data-u="h" class="${unit === "h" ? "on" : ""}">Stunden</button><button type="button" data-u="t" class="${unit === "t" ? "on" : ""}">Tonnage</button></div>
       <button type="button" class="secondary small g-pdf" id="awPdf">PDF</button></div>
     <div class="aw-chart">${chartSvg(ser)}</div>
-    ${unit === "t" ? `<p class="muted aw-note">Soll in Tonnage: ${nf(A.sollStd() / K.FK_DEFAULT)} t je Woche (${nf(A.sollStd())} h ÷ ${fk1(K.FK_DEFAULT)}), Kürzung wie bei den Stunden</p>` : ""}</div>`);
+    <p class="muted aw-note">${unit === "t" ? `Soll in Tonnage: ${nf(A.sollStd() / K.FK_DEFAULT)} t je Woche (${nf(A.sollStd())} h ÷ ${fk1(K.FK_DEFAULT)}), Kürzung wie bei den Stunden` : `Soll in Stunden: ${nf(A.sollStd())} h je Woche, gekürzt bei Feiertag, Betriebsurlaub, Brückentag und Ferien`}</p></div>`);
   card.querySelector("#awPrev").onclick = () => { offset--; U.render(); };
   card.querySelector("#awNext").onclick = () => { offset++; U.render(); };
   const nw = card.querySelector("#awNow"); if (nw) nw.onclick = () => { offset = 0; U.render(); };
