@@ -24,13 +24,8 @@ export function lastFirst(name) {
   const w = n.split(" ");
   return w.length < 2 ? n : w[w.length - 1] + ", " + w.slice(0, -1).join(" ");
 }
-// Name, den ein Admin in den Rechten eingetragen hat (seit 3.41; Vorrang vor allem anderen)
-export function rightsName(mail) {
-  const u = ((S.state.rightsData || {}).users || {})[String(mail || "").toLowerCase()];
-  return u && typeof u.name === "string" ? u.name.trim().slice(0, 80) : "";
-}
-// angezeigter PL eines BV: Nutzer der App als „Nachname, Vorname“ (aktueller Name aus den Rechten, sonst wie eingetragen), freie Namen wie eingetragen
-export function plName(p) { return p && p.pl ? (p.plMail ? lastFirst(rightsName(p.plMail) || p.pl) : p.pl) : ""; }
+// angezeigter PL eines BV: Nutzer der App als „Nachname, Vorname“, freie Namen wie eingetragen
+export function plName(p) { return p && p.pl ? (p.plMail ? lastFirst(p.pl) : p.pl) : ""; }
 // kurz für den Terminplan (PDF): „Nachname V.“ – freie Namen ohne Komma bleiben, wie sie eingetragen sind
 export function plShort(p) {
   const n = plName(p);
@@ -73,7 +68,7 @@ export function plCandidates() {
   if (my) mails.add(my);
   for (const m of mails) {
     if (!mailRe.test(m)) continue;
-    const name = rightsName(m) || known[m] || (m === my && st.prefs && st.prefs.profile && st.prefs.profile.name) || nameFromMail(m);
+    const name = known[m] || (m === my && st.prefs && st.prefs.profile && st.prefs.profile.name) || nameFromMail(m);
     add(lastFirst(name), m);
   }
   for (const p of allProjects()) if (p.pl) add(plName(p), p.plMail);

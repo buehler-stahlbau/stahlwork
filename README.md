@@ -93,7 +93,7 @@ BauTer/
   bei BV in `_daten`. Die App zeigt und findet nur die eigenen (in OneDrive sieht sie, wer Zugriff
   auf die Ablage hat). Nicht in BV-Liste, Karte, Archiv, `_BV`. Auf dem Gerät je Konto getrennt.
 - **BauTer** (Terminplanung, seit 3.37): Reiter Planung. „+ BV einplanen“ (vorhandenes oder neues BV,
-  Projektleiter, EXC, DV, Kürzel aus 2 Buchstaben – automatischer Vorschlag, doppelt nach Rückfrage möglich).
+  Projektleiter, EXC, DV, Kürzel aus 2 Buchstaben – automatischer Vorschlag, doppelt nicht möglich).
   Danach Fertigung (blau, nur Arbeitstage, Abschnitte mit Tonnage und Faktor h/t – Stunden = Tonnage × Faktor,
   Vorschlag: Faktor des letzten Abschnitts, sonst 7,0; je Woche verteilt, geänderte Wochen werden festgehalten;
   ab 10 Arbeitstagen bleibt die erste Woche ohne Tonnage (Anlauf), von Hand umverteilbar; seit 3.39) und Montage (rot, ohne Wochenenden/Feiertage/Betriebsurlaub, Zusatztage wählbar;
@@ -116,8 +116,6 @@ BauTer/
   BauMon-Übersicht: „Demnächst laut Terminplanung“ (laufende Woche + 2 Wochen, nur BV ohne Einsatz).
 - **Projektleiter** (seit 3.37): Grunddatum des BV in `_BV/bauvorhaben.json` (`pl`, `plMail`, `plAt` mit eigenem
   Zeitpunkt), änderbar im BV-Fenster und in BauTer. Wer als PL eingetragen wird, bekommt das BV als Favorit und einen Hinweis.
-  Name eines Nutzers (seit 3.41): vom Admin in den Rechten eingetragen (`users[mail].name`, „Nachname, Vorname“) – Vorrang
-  vor dem Gerätenamen und dem aus der Mail abgeleiteten Namen.
 - **Benutzer und Rechte** (nur Besitzer und Admins): Tabelle mit BauDoc, BauTer (lesen/bearbeiten), BauKon, BauMon
   und Admin; „+ Benutzer“ neben der Überschrift. Admins und Besitzer haben eigene Modul-Häkchen
   (Besitzer: `ownerRights` in `rechte.json`). Die E-Mail-Signatur sehen nur Nutzer mit BauMon.
