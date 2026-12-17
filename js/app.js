@@ -1752,10 +1752,12 @@ function renderArchive(app) {
       moveLocal(p, "active");
       p.statusAt = Date.now();
       if (p.remote.folderId) p.moveTo = "active";
-      // wer wiederherstellt, arbeitet daran -> bei ihm immer Favorit (andere Nutzer unverändert)
-      if (!p.fav) { p.fav = true; favoritesChanged(); }
+      // Favorit nur nach Rückfrage (nur bei diesem Nutzer; andere unverändert)
+      const fav = !p.fav && confirm(`${p.number} wiederhergestellt.\n\nAuch als Favorit markieren?`);
+      if (fav) { p.fav = true; favoritesChanged(); }
       touchProject(p);
-      toast(`${p.number} wiederhergestellt – in den Favoriten.`, "info", 3000);
+      toast(`${p.number} wiederhergestellt${p.fav ? " – in den Favoriten" : ""}.`, "info", 3000);
+      if (fav) sync.schedule(300, { full: true });
       render();
     };
     $('[data-a="delete"]', row).onclick = async () => {
