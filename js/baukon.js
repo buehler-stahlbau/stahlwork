@@ -62,10 +62,12 @@ export function kon() {
   return m;
 }
 
-// Bearbeiten: im eigenen OneDrive immer, in der gemeinsamen Ablage mit dem Recht „BauKon“
+// Bearbeiten: Recht „BauKon bearbeiten“ (eigenes OneDrive: Besitzer nach seinen Häkchen)
+// gespeicherte Rechte von vor 3.42 (ohne konEdit): kon = bearbeiten
 export function canEdit() {
-  if (od.getAblage && od.getAblage()) return !!(S.state.rights && S.state.rights.kon);
-  return true;
+  const r = S.state.rights;
+  if (od.getAblage && od.getAblage()) return !!(r && (r.konEdit !== undefined ? r.konEdit : r.kon));
+  return !r || !r.owner || r.konEdit !== false;
 }
 
 /* ---------- Archiv: vorbei seit mehr als 12 Monaten -> je Jahr eigene Datei (siehe plan-archive.js) ---------- */

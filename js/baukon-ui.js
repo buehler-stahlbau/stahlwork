@@ -38,7 +38,7 @@ export function renderKonStart(app) {
   const t = K.today();
   // Wochenende: nächster Werktag
   const day = K.nextWeekday(t);
-  app.appendChild(U.el(`<div class="page-head"><h1>BauKon</h1>${editable() ? `<button class="primary" id="konNew" type="button">+ Zuteilung</button>` : ""}</div>`));
+  app.appendChild(U.el(`<div class="page-head"><h1>BauKon</h1>${editable() ? `<button class="primary" id="konNew" type="button">+ Zuteilung</button>` : `<span class="ro-hint">nur Leserecht</span>`}</div>`));
   const nb = U.$("#konNew");
   if (nb) nb.onclick = () => openZut(null, { von: day });
   const people = K.sortedKonstrukteure();
@@ -159,7 +159,7 @@ export function renderKonPlan(app) {
   K.archive.need(days[0]); // weiter als 12 Monate zurück: ältere Jahre im Hintergrund laden
   const last = days.length - 1;
   const t = K.today();
-  app.appendChild(U.el(`<div class="page-head"><h1>Planung</h1>${editable() ? `<div class="row ter-head-btns"><button class="secondary" id="konPlanBU" type="button" title="Betriebsurlaub"><span class="pc-l">Betriebsurlaub</span><span class="ph-l">BU</span></button><button class="primary" id="konNew" type="button">+ Zuteilung</button></div>` : ""}</div>`));
+  app.appendChild(U.el(`<div class="page-head"><h1>Planung</h1>${editable() ? `<div class="row ter-head-btns"><button class="secondary" id="konPlanBU" type="button" title="Betriebsurlaub"><span class="pc-l">Betriebsurlaub</span><span class="ph-l">BU</span></button><button class="primary" id="konNew" type="button">+ Zuteilung</button></div>` : `<span class="ro-hint">nur Leserecht</span>`}</div>`));
   const pbu = U.$("#konPlanBU"); if (pbu) pbu.onclick = () => openBetriebsurlaub();
   const nb = U.$("#konNew");
   if (nb) nb.onclick = () => openZut(null, { von: K.nextWeekday(t) });
@@ -927,7 +927,7 @@ function editPerson(k) {
 export function renderKonPersonal(app) {
   const ro = !editable();
   const t = K.today();
-  app.appendChild(U.el(`<div class="page-head"><h1>Personal</h1>${ro ? "" : `<button class="primary" id="konPNew" type="button">+ Neu</button>`}</div>`));
+  app.appendChild(U.el(`<div class="page-head"><h1>Personal</h1>${ro ? `<span class="ro-hint">nur Leserecht</span>` : `<button class="primary" id="konPNew" type="button">+ Neu</button>`}</div>`));
   const pn = U.$("#konPNew"); if (pn) pn.onclick = () => editPerson(null);
   // Abwesenheit: Standard die nächsten 14 Tage, optional alle (vergangene nie); Schule/Teilzeit-frei je Person eine Zeile
   const people = K.sortedKonstrukteure(true);

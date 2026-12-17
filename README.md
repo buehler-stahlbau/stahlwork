@@ -120,7 +120,7 @@ BauTer/
   (BauMon-Daten, Art `ignoriert`, seit 3.42), Fenster „Ignorierte der letzten 4 Wochen“ mit „wieder zeigen“.
 - **Projektleiter** (seit 3.37): Grunddatum des BV in `_BV/bauvorhaben.json` (`pl`, `plMail`, `plAt` mit eigenem
   Zeitpunkt), änderbar im BV-Fenster und in BauTer. Wer als PL eingetragen wird, bekommt das BV als Favorit und einen Hinweis.
-- **Benutzer und Rechte** (nur Besitzer und Admins): Tabelle mit BauDoc, BauTer (lesen/bearbeiten), BauKon, BauMon
+- **Benutzer und Rechte** (nur Besitzer und Admins): Tabelle mit BauDoc, BauTer (lesen/bearbeiten), BauKon (lesen/bearbeiten, seit 3.42: `kon` = bearbeiten wie bisher, `konRead` = nur lesen), BauMon
   und Admin; „+ Benutzer“ neben der Überschrift. Admins und Besitzer haben eigene Modul-Häkchen
   (Besitzer: `ownerRights` in `rechte.json`). Die E-Mail-Signatur sehen nur Nutzer mit BauMon.
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden

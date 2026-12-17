@@ -208,7 +208,8 @@ export async function loadProject() {
    Andere: Eintrag in rechte.json { users: { "<anmeldename>": { doc, mon, kon, ter, terEdit, own } }, admins: [...] }
    Module je Person, auch für Admins (ab 3.37): own = eigene Häkchen gesetzt. Admin ohne own (älterer Stand) = alle Module.
    Besitzer der Ablage: eigene Häkchen in ownerRights (fehlt = alle Module). Admin = darf Benutzer und Rechte verwalten.
-   BauTer: ter = lesen, terEdit = bearbeiten (schließt lesen ein). Ältere Versionen kennen ter nicht und lassen es unverändert. */
+   BauTer: ter = lesen, terEdit = bearbeiten (schließt lesen ein). Ältere Versionen kennen ter nicht und lassen es unverändert.
+   BauKon (seit 3.42): kon = bearbeiten (wie bisher), konRead = nur lesen. Ältere Versionen zeigen konRead nicht (kein BauKon). */
 export const RIGHT_KEYS = ["doc", "mon", "kon", "ter"];
 const RIGHTS_FILE = "rechte.json";
 // "3.36.0-beta" < "3.36.1-beta" < "3.40.0" (nur die Zahlen zählen)
@@ -226,7 +227,7 @@ export function rightsFor(data, me, owner) {
   const u = owner ? ownR : ((d.users || {})[me] || null);
   const all = owner ? !ownR : admin && !(u && u.own); // älterer Stand: Besitzer/Admin hat alle Module
   const has = (k) => all || !!(u && u[k]);
-  return { doc: has("doc"), mon: has("mon"), kon: has("kon"), ter: has("ter") || has("terEdit"), terEdit: has("terEdit"), admin, owner: !!owner };
+  return { doc: has("doc"), mon: has("mon"), kon: has("kon") || has("konRead"), konEdit: has("kon"), ter: has("ter") || has("terEdit"), terEdit: has("terEdit"), admin, owner: !!owner };
 }
 // irgendein Modul freigeschaltet?
 export function anyModule(r) { return !!(r && RIGHT_KEYS.some((k) => r[k])); }
@@ -237,7 +238,7 @@ export function anyModule(r) { return !!(r && RIGHT_KEYS.some((k) => r[k])); }
    Fehlt die Angabe (nicht prüfbar), gilt die Datei wie bisher – es wird niemand ausgesperrt. */
 // Änderungen an den Rechten als einzelne Schritte – beim Speichern auf den aktuellen Stand der Datei angewendet,
 // damit gleichzeitige Änderungen zweier Admins sich nicht gegenseitig überschreiben
-//   { mail, user: { doc, mon, kon, ter, terEdit, own } } | { mail, del: true } | { mail, admin: true/false } | { ownerRights: { … } }
+//   { mail, user: { doc, mon, kon, konRead, ter, terEdit, own } } | { mail, del: true } | { mail, admin: true/false } | { ownerRights: { … } }
 //   | { mail, roles: ["GL","PL","ML","RM"] } – Rollen nur als Kennzeichnung (seit 3.42, ohne Einfluss auf die Rechte)
 export function applyRightsOps(d, ops) {
   const out = { format: "stahlwork-rechte", version: 1, ...(d || {}), users: { ...((d && d.users) || {}) }, admins: [...((d && d.admins) || [])].map((x) => String(x).toLowerCase()) };
@@ -299,7 +300,7 @@ async function syncRights() {
   let app;
   try { app = await od.getAppFolder({ fresh: true }); }
   catch (e) {
-    if (e && (e.status === 403 || e.status === 404) && !owner) { st.rights = { doc: false, mon: false, kon: false, ter: false, terEdit: false, admin: false, owner: false, noShare: true, at: Date.now() }; return; }
+    if (e && (e.status === 403 || e.status === 404) && !owner) { st.rights = { doc: false, mon: false, kon: false, konEdit: false, ter: false, terEdit: false, admin: false, owner: false, noShare: true, at: Date.now() }; return; }
     throw e;
   }
   for (let attempt = 0; attempt < 3; attempt++) {

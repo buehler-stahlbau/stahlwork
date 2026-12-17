@@ -478,7 +478,7 @@ let loginError = "";
    Eigenes OneDrive = alles. Gemeinsame Ablage = Rechte aus rechte.json (beim Abgleich geladen). */
 function currentRights() {
   // eigenes OneDrive: Besitzer – Module nach eigenen Häkchen (beim Abgleich geladen), vorher alle
-  if (!od.isConfigured() || !od.getAblage()) return (od.isConfigured() && S.state.rights && S.state.rights.owner) ? S.state.rights : { doc: true, mon: true, kon: true, ter: true, terEdit: true, admin: true, owner: true };
+  if (!od.isConfigured() || !od.getAblage()) return (od.isConfigured() && S.state.rights && S.state.rights.owner) ? S.state.rights : { doc: true, mon: true, kon: true, konEdit: true, ter: true, terEdit: true, admin: true, owner: true };
   return S.state.rights || null;
 }
 function renderAccessPage(app, kind) {
@@ -3173,7 +3173,8 @@ const ICO_PEN = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d
 const ICO_OK = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 // Text der eigenen Rechte (z. B. „BauDoc, BauTer (lesen)“)
 function rightsText(r) {
-  return RIGHT_MODS.filter(([k]) => r[k]).map(([k, l]) => (k === "ter" ? `${l} (${r.terEdit ? "bearbeiten" : "lesen"})` : l)).join(", ");
+  const rw = (k) => k === "ter" ? r.terEdit : r.konEdit !== undefined ? r.konEdit : r.kon;
+  return RIGHT_MODS.filter(([k]) => r[k]).map(([k, l]) => (k === "ter" || k === "kon" ? `${l} (${rw(k) ? "bearbeiten" : "lesen"})` : l)).join(", ");
 }
 
 /* ---------- Einstellungen: Benutzer und Rechte (nur Besitzer und Admins) ---------- */
@@ -3205,7 +3206,7 @@ function renderRightsCard(app) {
   loadDevices();
   const minV = data.minVersion || "";
   const cell = (rw, k) => {
-    if (k === "ter") return rw.terEdit ? `<td class="r-on" title="bearbeiten">${ICO_PEN}</td>` : rw.ter ? `<td class="r-on" title="lesen">${ICO_EYE}</td>` : `<td class="r-off">–</td>`;
+    if (k === "ter" || k === "kon") { const ed = k === "ter" ? rw.terEdit : rw.konEdit; return ed ? `<td class="r-on" title="bearbeiten">${ICO_PEN}</td>` : rw[k] ? `<td class="r-on" title="lesen">${ICO_EYE}</td>` : `<td class="r-off">–</td>`; }
     return rw[k] ? `<td class="r-on">${ICO_OK}</td>` : `<td class="r-off">–</td>`;
   };
   const row = (mail, own) => {
@@ -3249,8 +3250,8 @@ function renderRightsCard(app) {
     const isNew = !mail, self = mail === me;
     const rw = isNew ? { doc: true } : rowRights(mail);
     const adm0 = !isNew && admins.includes(mail);
-    // je Modul ein Schalter: aus / an (BauTer: aus / lesen / bearbeiten), Admin ebenso
-    const val = { ...Object.fromEntries(RIGHT_MODS.map(([k]) => [k, rw[k] ? "on" : ""])), ter: rw.terEdit ? "edit" : rw.ter ? "read" : "", admin: adm0 ? "on" : "" };
+    // je Modul ein Schalter: aus / an (BauTer und BauKon: aus / lesen / bearbeiten), Admin ebenso
+    const val = { ...Object.fromEntries(RIGHT_MODS.map(([k]) => [k, rw[k] ? "on" : ""])), ter: rw.terEdit ? "edit" : rw.ter ? "read" : "", kon: rw.konEdit ? "edit" : rw.kon ? "read" : "", admin: adm0 ? "on" : "" };
     const segRow = (k, label, opts, sub = "") => `<div class="r-row"><span class="r-l">${label}${sub ? `<small>${sub}</small>` : ""}</span><div class="seg e-${k}" role="group" aria-label="${h(label)}">${opts.map(([v, t]) => `<button type="button" data-t="${v}">${t}</button>`).join("")}</div></div>`;
     const ON = [["", "aus"], ["on", "an"]];
     const ds = isNew ? [] : devsOf(mail);
@@ -3259,7 +3260,7 @@ function renderRightsCard(app) {
         <label class="field-label">Rolle <span class="muted">(nur Kennzeichnung, ändert keine Rechte)</span></label>
         <div class="chips r-roles">${ROLES.map(([k, t]) => `<button type="button" class="chip role-chip role-${k.toLowerCase()} ${!isNew && sync.rolesOf(data, mail).includes(k) ? "on" : ""}" data-r="${k}"><b>${k}</b> ${t}</button>`).join("")}</div>
         <label class="field-label">Module</label>
-        <div class="r-rows">${RIGHT_MODS.map(([k, l]) => k === "ter" ? segRow("ter", "BauTer", [["", "aus"], ["read", "lesen"], ["edit", "bearbeiten"]]) : segRow(k, l, ON)).join("")}</div>
+        <div class="r-rows">${RIGHT_MODS.map(([k, l]) => k === "ter" || k === "kon" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["edit", "bearbeiten"]]) : segRow(k, l, ON)).join("")}</div>
         ${self ? "" : `<label class="field-label">Verwaltung</label><div class="r-rows">${segRow("admin", "Admin", ON, "darf Benutzer und Rechte verwalten")}</div>`}
         ${ds.length ? `<label class="field-label">Geräte</label><div class="r-devs">${ds.map((d, i) => `<div class="r-devrow"><span class="${devOld(d, minV) ? "old" : ""}">${devText(d, minV)}</span><button type="button" class="icon-btn r-devdel" data-i="${i}" title="Gerät aus der Liste entfernen" aria-label="Gerät entfernen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("")}</div>
           <p class="muted small-note">Entfernen nur aus dieser Liste – meldet sich das Gerät wieder, erscheint es neu. Geräte ohne Meldung seit 30 Tagen werden ausgeblendet.</p>` : ""}</div>`);
@@ -3278,9 +3279,9 @@ function renderRightsCard(app) {
     if (!isNew && !self) acts.push({ label: "Entfernen", cls: "danger-outline", fn: () => { remove(mail); } });
     acts.push({ label: "Abbrechen", fn: () => {} });
     acts.push({ label: isNew ? "Hinzufügen" : "Speichern", cls: "primary", fn: () => {
-      const mods = { doc: val.doc === "on", mon: val.mon === "on", kon: val.kon === "on", ter: !!val.ter, terEdit: val.ter === "edit" };
+      const mods = { doc: val.doc === "on", mon: val.mon === "on", kon: val.kon === "edit", konRead: val.kon === "read", ter: !!val.ter, terEdit: val.ter === "edit" };
       const adm = self ? true : val.admin === "on";
-      const any = RIGHT_KEYS_UI.some((k) => mods[k]);
+      const any = RIGHT_KEYS_UI.some((k) => mods[k]) || mods.konRead;
       if (!any && !adm) { toast(isNew ? "Bitte mindestens ein Modul wählen." : "Mindestens ein Modul – sonst „Entfernen“.", "warn"); return false; }
       if (self) { save(ab ? { mail, user: { ...mods, own: true } } : { ownerRights: mods }, { mail, roles: roles() }); return; }
       if (isNew) {
