@@ -57,7 +57,7 @@ BauTer/
   Archivieren (seit 3.45, js/bv-module.js): künftige Termine (Beginn nach heute) in BauTer/BauMon/BauKon werden nach
   Rückfrage entfernt, Vergangenes und Laufendes bleibt; ein BauTer-Plan ohne Termine fällt weg. Löschen (im Archiv):
   alles zu diesem BV in BauTer (auch Auswertung), BauMon und BauKon wird mitgelöscht, auch ältere Jahre – nur online
-  und nur mit „bearbeiten“ in allen drei Modulen.
+  und nur mit „bearbeiten“ in allen drei Modulen (sonst kein Knopf „Löschen“).
 - **BauDoc** zeigt nur die eigenen Favoriten; über das Suchfeld sind auch andere
   BV erreichbar („Weitere Bauvorhaben“).
 - **_BV/bauvorhaben.json** (seit 3.34, **ab 3.38 allein maßgeblich**): Welche BV es gibt, steht nur hier;

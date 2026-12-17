@@ -55,6 +55,8 @@ export function removeFuture(num, rr, fut) {
 }
 
 /* ---------- Löschen ---------- */
+// nur mit „bearbeiten“ in BauTer, BauMon und BauKon (sonst ist der Knopf „Löschen“ im Archiv nicht da)
+export const canDelete = (rr) => !!(rr && rr.ter && rr.mon && rr.kon && Ter.canEdit() && Mon.canEdit() && Kon.canEdit());
 // lädt vorher alle Archiv-Jahre (sonst blieben ältere Einträge stehen); null = nicht möglich (Grund in .error)
 export async function allOf(num, rr) {
   const miss = [["BauTer", rr.ter && Ter.canEdit()], ["BauMon", rr.mon && Mon.canEdit()], ["BauKon", rr.kon && Kon.canEdit()]].filter((x) => !x[1]).map((x) => x[0]);

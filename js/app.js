@@ -1758,7 +1758,7 @@ function renderArchive(app) {
           <div class="muted p-place">${p.place ? h(p.place) : ""}${count}</div>
         </div>
         <div class="row">
-          <button class="danger-outline small" data-a="delete" type="button">Löschen</button>
+          ${bvMod.canDelete(currentRights()) ? `<button class="danger-outline small" data-a="delete" type="button">Löschen</button>` : ""}
           <button class="secondary small" data-a="restore" type="button">Wiederherstellen</button>
         </div>
       </div>`);
@@ -1774,7 +1774,8 @@ function renderArchive(app) {
       if (fav) sync.schedule(300, { full: true });
       render();
     };
-    $('[data-a="delete"]', row).onclick = async () => {
+    const delBtn = $('[data-a="delete"]', row);
+    if (delBtn) delBtn.onclick = async () => {
       const extra = p.remote.folderId ? "\n\nDer Ordner wird auch in der Ablage gelöscht (landet dort im Papierkorb)." : "";
       // alles zu diesem BV in BauTer/BauMon/BauKon mitlöschen (auch ältere Jahre)
       const mods = await bvMod.allOf(p.number, currentRights() || {});
