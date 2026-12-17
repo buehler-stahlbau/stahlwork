@@ -68,7 +68,7 @@ export function renderTerAusw(app) {
   app.appendChild(U.el(`<div class="page-head"><h1>Auslastung Fertigung</h1></div>`));
   const card = U.el(`<div class="card mon-plan-card aw-card">
     <div class="g-tools"><div class="g-nav"><button type="button" class="icon-btn" id="awPrev" aria-label="Eine Woche früher" title="Eine Woche früher">${ICO_PREV}</button>
-      <span class="g-range">KW ${isoWeek(start)}/${start.slice(0, 4)} – KW ${isoWeek(last)}/${addDays(last, 3).slice(0, 4)}</span>
+      <span class="g-range">KW ${isoWeek(start)}–${isoWeek(last)}</span>
       <button type="button" class="icon-btn" id="awNext" aria-label="Eine Woche später" title="Eine Woche später">${ICO_NEXT}</button>
       ${offset ? `<button type="button" class="secondary small" id="awNow">Heute</button>` : ""}</div>
       <span class="grow"></span>
