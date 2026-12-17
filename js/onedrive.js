@@ -21,7 +21,8 @@ if (ablage && !(ablage.driveId && ablage.itemId)) ablage = null;
 export function getAblage() { return ablage; }
 export function setAblage(a) {
   clearPrimed();
-  ablage = a && a.driveId && a.itemId ? { driveId: String(a.driveId), itemId: String(a.itemId), owner: String(a.owner || "").slice(0, 120) } : null;
+  ablage = a && a.driveId && a.itemId ? { driveId: String(a.driveId), itemId: String(a.itemId), owner: String(a.owner || "").slice(0, 120), ...(a.rightsId ? { rightsId: String(a.rightsId) } : {}) } : null;
+  noApp = false;
   try { ablage ? localStorage.setItem("stahlwork-ablage", JSON.stringify(ablage)) : localStorage.removeItem("stahlwork-ablage"); } catch {}
 }
 // Fremdes OneDrive braucht zusätzlich Files.ReadWrite.All (nur dann anfragen – das eigene OneDrive geht ohne)
@@ -198,7 +199,7 @@ export async function primeChildren(folderId) {
 }
 export function primeFrom(folderId, list) { primed.set(folderId, new Map(list.map((k) => [String(k.name).toLowerCase(), k]))); }
 export function unprime() { primed.clear(); }
-export function clearPrimed() { primed.clear(); folderMemo.clear(); }
+export function clearPrimed() { primed.clear(); folderMemo.clear(); noApp = false; }
 const touched = (parentId) => { if (parentId) primed.delete(parentId); else primed.clear(); };
 
 export async function getChild(parentId, name) {
@@ -249,6 +250,62 @@ export async function getAppFolder({ fresh = false } = {}) {
   return a;
 }
 
+/* ---------- Ordner-Verzeichnis (seit 3.43) ----------
+   Ist der Hauptordner nicht freigegeben (nur einzelne Ordner je Modul), findet die App die Ordner über ihre
+   Kennungen in der Rechte-Datei (`ordner`, von Besitzer/Admins gepflegt). Sonst wie bisher über den Namen. */
+let dirIds = {};
+let noApp = false; // Hauptordner in dieser Sitzung nicht erreichbar
+export function setDirIds(m) { dirIds = m && typeof m === "object" && !Array.isArray(m) ? { ...m } : {}; }
+export function appReachable() { return !noApp; }
+export function markNoApp() { if (ablage) noApp = true; }
+export const DIR_KEYS = ["bv", "geraete", "doc", "nutzer", "mon", "kon", "ter"];
+async function byId(key) {
+  const id = dirIds[key];
+  if (!id) throw new GraphError(403, "Kein Zugriff – Freigabe fehlt");
+  const res = await gfetch(`${D()}/items/${iid(id)}?$select=id,name,eTag,folder,parentReference`);
+  if (res.ok) return res.json();
+  if (res.status === 403 || res.status === 404) throw new GraphError(res.status, "Kein Zugriff – Freigabe fehlt");
+  throw await toError(res);
+}
+// Ordner eines Moduls direkt unter dem Hauptordner (key aus DIR_KEYS, name = Ordnername)
+export async function appDir(key, name) {
+  const k = "dir:" + key;
+  if (folderMemo.has(k)) return folderMemo.get(k);
+  if (!noApp) {
+    try { const a = await getAppFolder(); const f = await ensureFolder(a.id, name); folderMemo.set(k, f); return f; }
+    catch (e) { if (!ablage || !(e.status === 403 || e.status === 404) || !dirIds[key]) throw e; noApp = true; }
+  }
+  const f = await byId(key);
+  folderMemo.set(k, f);
+  return f;
+}
+// Ordner über seine Kennung aus dem Verzeichnis (z. B. nutzer = BauDoc/_daten/nutzer)
+export async function dirById(key) {
+  const k = "dir:" + key;
+  if (folderMemo.has(k)) return folderMemo.get(k);
+  const f = await byId(key);
+  folderMemo.set(k, f);
+  return f;
+}
+// Datei über ihre Kennung (z. B. die Rechte-Datei, wenn der Hauptordner nicht freigegeben ist)
+export async function getJsonById(itemId) {
+  const res = await gfetch(`${D()}/items/${iid(itemId)}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw await toError(res);
+  const item = await res.json();
+  const c = await fetchContent(item);
+  return { data: await c.json(), eTag: item.eTag, id: item.id, modBy: userMail(item.lastModifiedBy), item };
+}
+export async function putJsonById(itemId, obj, eTag) {
+  const headers = { "Content-Type": "application/json" };
+  if (eTag) headers["If-Match"] = eTag;
+  const res = await gfetch(`${D()}/items/${iid(itemId)}/content`, { method: "PUT", headers, body: JSON.stringify(obj, null, 1) });
+  if (res.status === 412) return { conflict: true };
+  if (!res.ok) throw await toError(res);
+  const j = await res.json();
+  return { eTag: j.eTag, id: j.id };
+}
+
 /* ---------- Merkzettel im EIGENEN OneDrive: welche gemeinsame Ablage nutze ich? ----------
    Damit jede weitere Installation (Home-Bildschirm-App am iPhone hat einen eigenen Speicher,
    neues Gerät, anderer Browser) die gemeinsame Ablage nach der Anmeldung von selbst findet. */
@@ -262,12 +319,12 @@ export async function readAblagePointer() {
   const c = url ? await dlfetch(url) : await gfetch(`${CONFIG.driveBase}/items/${iid(item.id)}/content`);
   if (!c.ok) return null;
   const j = await c.json();
-  return j && j.driveId && j.itemId ? { driveId: String(j.driveId), itemId: String(j.itemId), owner: String(j.owner || "") } : null;
+  return j && j.driveId && j.itemId ? { driveId: String(j.driveId), itemId: String(j.itemId), owner: String(j.owner || ""), ...(j.rightsId ? { rightsId: String(j.rightsId) } : {}) } : null;
 }
 export async function writeAblagePointer(a) {
   const res = await gfetch(`${CONFIG.driveBase}/root:/${encPath(POINTER())}:/content`, {
     method: "PUT", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ format: "stahlwork-ablage", driveId: a.driveId, itemId: a.itemId, owner: a.owner || "", at: new Date().toISOString() }, null, 1),
+    body: JSON.stringify({ format: "stahlwork-ablage", driveId: a.driveId, itemId: a.itemId, owner: a.owner || "", ...(a.rightsId ? { rightsId: a.rightsId } : {}), at: new Date().toISOString() }, null, 1),
   });
   if (!res.ok) throw await toError(res);
 }
@@ -308,22 +365,22 @@ export async function unshareAppFolder(email) {
 // wird als Ganzes verschoben – alle Verknüpfungen (IDs) bleiben dabei gültig.
 export async function getRootFolder() {
   if (folderMemo.has("root")) return folderMemo.get("root");
-  if (ablage) { const a = await getAppFolder(); const r = await ensureFolder(a.id, CONFIG.rootFolder); folderMemo.set("root", r); return r; }
+  if (ablage) { const r = await appDir("doc", CONFIG.rootFolder); folderMemo.set("root", r); return r; }
   const app = CONFIG.appFolder;
   const path = `${app}/${CONFIG.rootFolder}`;
   const cur = await getByPath(path);
   if (cur) { folderMemo.set("root", cur); return cur; }
-  const appDir = (await getByPath(app)) || (await createFolder(null, app, "fail"));
+  const appF = (await getByPath(app)) || (await createFolder(null, app, "fail"));
   const olds = [CONFIG.rootFolder, ...(CONFIG.legacyAppFolders || []).map((a) => `${a}/${CONFIG.rootFolder}`)];
   for (const old of olds) {
     const o = await getByPath(old);
-    if (o && o.folder && o.id !== appDir.id) {
-      await moveItem(o.id, appDir.id);
+    if (o && o.folder && o.id !== appF.id) {
+      await moveItem(o.id, appF.id);
       const moved = await getByPath(path);
       if (moved) return moved;
     }
   }
-  return createFolder(appDir.id, CONFIG.rootFolder, "fail");
+  return createFolder(appF.id, CONFIG.rootFolder, "fail");
 }
 
 export async function listChildren(itemId) {

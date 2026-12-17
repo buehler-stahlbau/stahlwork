@@ -228,8 +228,7 @@ const ARCH = makeArchive({
 });
 export const archive = ARCH;
 async function dataDir() {
-  const appDir = await od.getAppFolder();
-  const dir = await od.ensureFolder(appDir.id, CONFIG.monFolder || "BauMon");
+  const dir = await od.appDir("mon", CONFIG.monFolder || "BauMon");
   return od.ensureFolder(dir.id, CONFIG.dataFolder);
 }
 

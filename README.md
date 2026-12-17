@@ -123,6 +123,11 @@ BauTer/
 - **Benutzer und Rechte** (nur Besitzer und Admins): Tabelle mit BauDoc, BauTer (lesen/bearbeiten), BauKon (lesen/bearbeiten, seit 3.42: `kon` = bearbeiten wie bisher, `konRead` = nur lesen), BauMon
   und Admin; „+ Benutzer“ neben der Überschrift. Admins und Besitzer haben eigene Modul-Häkchen
   (Besitzer: `ownerRights` in `rechte.json`). Die E-Mail-Signatur sehen nur Nutzer mit BauMon.
+- **Ordner-Verzeichnis** (seit 3.43): `ordner` in `rechte.json` (Kennungen von `_BV`, `_Geraete`, `BauDoc`,
+  `BauDoc/_daten/nutzer`, `BauMon`, `BauKon`, `BauTer`; pflegt der Besitzer bzw. ein Admin). Ist der Hauptordner nicht
+  freigegeben (nur einzelne Ordner), findet die App die Ordner darüber und die Rechte-Datei über ihre Kennung
+  (Einladungslink `…?ablage=<driveId>~<itemId>~<Name>~<Kennung rechte.json>`, ältere Links ohne 4. Teil gehen weiter).
+  Ohne BauDoc-Recht werden dann nur die persönlichen Einstellungen (Ordner `nutzer`) abgeglichen.
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
   komplett auf dem Gerät gehalten, inkl. Fotos.
 - **Andere Bauvorhaben** erscheinen nur in der Liste. Der Inhalt wird beim Öffnen

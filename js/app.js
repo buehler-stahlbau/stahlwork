@@ -560,9 +560,9 @@ async function leaveAblage({ block = true } = {}) {
   await resetLocal();
   location.replace(location.pathname);
 }
-// Einladung (Link …?ablage=<driveId>~<itemId>~<Name>) annehmen – aus dem Link oder von Hand eingefügt
+// Einladung (Link …?ablage=<driveId>~<itemId>~<Name>[~<Kennung der Rechte-Datei>]) annehmen – aus dem Link oder von Hand eingefügt
 async function joinAblage(v, { fromLink = false } = {}) {
-  const [driveId, itemId, owner] = String(v || "").split("~").map((x) => decodeURIComponent(x || ""));
+  const [driveId, itemId, owner, rightsId] = String(v || "").split("~").map((x) => decodeURIComponent(x || ""));
   const cur = od.getAblage();
   if (!driveId || !itemId) { if (!fromLink) toast("Das ist kein gültiger Einladungslink.", "warn"); return false; }
   if (cur && cur.driveId === driveId && cur.itemId === itemId) { if (!fromLink) toast("Diese gemeinsame Ablage wird bereits genutzt.", "info"); return false; }
@@ -574,7 +574,7 @@ async function joinAblage(v, { fromLink = false } = {}) {
   }
   if (!(await guardSwitch("die neue Ablage übernehmen"))) return false;
   if (!confirm(`Gemeinsame Ablage von ${owner || "einem Kollegen"} verwenden?\n\nStahlwork arbeitet dann mit diesen Daten – auf allen eigenen Geräten. Was auf diesem Gerät noch nicht hochgeladen ist, wird verworfen (die eigene Ablage bleibt unverändert).`)) return false;
-  const ab = { driveId, itemId, owner: owner || "" };
+  const ab = { driveId, itemId, owner: owner || "", ...(rightsId ? { rightsId } : {}) };
   // im eigenen OneDrive merken -> Home-Bildschirm-App, andere Geräte finden die Ablage von selbst
   if (od.isSignedIn()) { try { await od.writeAblagePointer(ab); } catch (e) { console.warn("Merkzettel", e); } }
   od.setAblage(ab);
@@ -3314,7 +3314,7 @@ function renderRightsCard(app) {
   if (lk) lk.onclick = async () => {
     try {
       const info = await sync.inviteInfo();
-      const url = `${od.redirectUri()}?ablage=${encodeURIComponent(info.driveId)}~${encodeURIComponent(info.itemId)}~${encodeURIComponent((ab && ab.owner) || (od.getAccount() || {}).name || "")}`; // Name des Besitzers der Ablage
+      const url = `${od.redirectUri()}?ablage=${encodeURIComponent(info.driveId)}~${encodeURIComponent(info.itemId)}~${encodeURIComponent((ab && ab.owner) || (od.getAccount() || {}).name || "")}${info.rightsId ? "~" + encodeURIComponent(info.rightsId) : ""}`; // Name des Besitzers der Ablage, Kennung der Rechte-Datei
       try { await navigator.clipboard.writeText(url); toast("Einladungslink kopiert – per E-Mail oder Teams schicken.", "info", 5000); }
       catch { prompt("Einladungslink (kopieren):", url); }
     } catch (e) { toast("Link nicht möglich: " + (e.message || e), "error", 7000); }

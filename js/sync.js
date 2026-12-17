@@ -245,6 +245,7 @@ export function applyRightsOps(d, ops) {
   for (const op of ops || []) {
     if (op && typeof op.minVersion === "string") { if (VER_RE.test(op.minVersion) && verCmp(op.minVersion, out.minVersion) > 0) out.minVersion = op.minVersion; continue; } // nur erhöhen
     if (op && op.ownerRights && typeof op.ownerRights === "object") { out.ownerRights = { ...op.ownerRights }; continue; } // nur der Besitzer (siehe Einstellungen)
+    if (op && op.ordner && typeof op.ordner === "object") { out.ordner = Object.fromEntries(od.DIR_KEYS.filter((k) => ID_OK.test(String(op.ordner[k] || ""))).map((k) => [k, String(op.ordner[k])])); continue; }
     const m = String(op.mail || "").toLowerCase();
     if (!m) continue;
     if (op.del) { delete out.users[m]; out.admins = out.admins.filter((x) => x !== m); if (out.roles && out.roles[m]) { out.roles = { ...out.roles }; delete out.roles[m]; } continue; }
@@ -260,6 +261,36 @@ export function applyRightsOps(d, ops) {
   return out;
 }
 export const ROLE_KEYS = ["GL", "PL", "ML", "RM"];
+const ID_OK = /^[A-Za-z0-9!._-]{1,200}$/;
+/* Ordner-Verzeichnis (seit 3.43): Kennungen der Ordner, die einzeln freigegeben werden können –
+   damit die App sie auch ohne Freigabe des Hauptordners findet. Pflegt der Besitzer bzw. ein Admin. */
+let dirChecked = false;
+async function dirMapOp(app, data) {
+  if (dirChecked) return null;
+  const want = {};
+  const f = async (key, parentId, name) => { want[key] = (await od.ensureFolder(parentId, name)).id; return want[key]; };
+  await f("bv", app.id, CONFIG.bvFolder || "_BV");
+  await f("geraete", app.id, CONFIG.devicesFolder || "_Geraete");
+  const doc = await f("doc", app.id, CONFIG.rootFolder);
+  const dd = (await od.ensureFolder(doc, CONFIG.dataFolder)).id;
+  await f("nutzer", dd, CONFIG.usersFolder);
+  await f("mon", app.id, CONFIG.monFolder || "BauMon");
+  await f("kon", app.id, CONFIG.konFolder || "BauKon");
+  await f("ter", app.id, CONFIG.terFolder || "BauTer");
+  const cur = data.ordner || {};
+  if (od.DIR_KEYS.every((k) => cur[k] === want[k])) { dirChecked = true; return null; }
+  return { ordner: want };
+}
+// Kennung der Rechte-Datei merken (Einladungslink, gemeinsame Ablage ohne Freigabe des Hauptordners)
+function rememberRightsId(id) {
+  const st = S.state;
+  if (st.rightsFileId !== id) st.rightsFileId = id;
+  const ab = od.getAblage();
+  if (ab && ab.rightsId !== id) {
+    od.setAblage({ ...ab, rightsId: id });
+    od.writeAblagePointer(od.getAblage()).catch((e) => console.warn("Merkzettel", e));
+  }
+}
 export const rolesOf = (d, mail) => { const r = ((d && d.roles) || {})[String(mail || "").toLowerCase()]; return Array.isArray(r) ? ROLE_KEYS.filter((k) => r.includes(k)) : []; };
 const adminsOf = (d) => ((d && d.admins) || []).map((x) => String(x).toLowerCase());
 async function trustedRights(app, f, data, me, owner) {
@@ -297,16 +328,27 @@ async function syncRights() {
   const st = S.state;
   const me = String((od.getAccount() || {}).username || "").toLowerCase();
   const owner = !od.getAblage();
-  let app;
+  const ab = od.getAblage();
+  const noShare = () => { st.rights = { doc: false, mon: false, kon: false, konEdit: false, ter: false, terEdit: false, admin: false, owner: false, noShare: true, at: Date.now() }; };
+  // Hauptordner freigegeben: wie bisher; sonst (nur einzelne Ordner freigegeben) die Rechte-Datei über ihre Kennung
+  let app = null;
   try { app = await od.getAppFolder({ fresh: true }); }
   catch (e) {
-    if (e && (e.status === 403 || e.status === 404) && !owner) { st.rights = { doc: false, mon: false, kon: false, konEdit: false, ter: false, terEdit: false, admin: false, owner: false, noShare: true, at: Date.now() }; return; }
-    throw e;
+    if (!(e && (e.status === 403 || e.status === 404) && !owner)) throw e;
+    if (!(ab && ab.rightsId)) { noShare(); return; }
+    od.markNoApp();
   }
+  const readRights = async () => {
+    if (app) return od.getJson(app.id, RIGHTS_FILE);
+    try { return await od.getJsonById(ab.rightsId); } catch (e) { if (e && (e.status === 403 || e.status === 404)) return undefined; throw e; }
+  };
+  const writeRights = (obj, eTag) => (app ? od.putJson(app.id, RIGHTS_FILE, obj, eTag) : od.putJsonById(ab.rightsId, obj, eTag));
   for (let attempt = 0; attempt < 3; attempt++) {
-    const f = await od.getJson(app.id, RIGHTS_FILE);
+    const f = await readRights();
+    if (f === undefined || (!app && !f)) { noShare(); return; }
+    if (f && f.id) rememberRightsId(f.id);
     let data = (f && f.data && f.data.format === "stahlwork-rechte") ? f.data : { format: "stahlwork-rechte", version: 1, admins: [], users: {} };
-    if (f) data = await trustedRights(app, f, data, me, owner);
+    if (f) data = await trustedRights(app || f.item || {}, f, data, me, owner);
     // Mindestversion (vom Admin gesetzt): ältere App gleicht nicht ab und schreibt damit auch nichts
     const minV = typeof data.minVersion === "string" && VER_RE.test(data.minVersion) ? data.minVersion : "";
     if (minV && verCmp(APP_VERSION, minV) < 0) {
@@ -315,17 +357,20 @@ async function syncRights() {
       throw e;
     }
     const r0 = rightsFor(data, me, owner);
-    const ops = st.rightsDirty ? st.rightsOps || [] : [];
+    // Ordner-Verzeichnis pflegen (Besitzer/Admins mit Zugriff auf den Hauptordner, einmal je Sitzung)
+    const dirOp = app && r0.admin && f ? await dirMapOp(app, data) : null;
+    const ops = [...(st.rightsDirty ? st.rightsOps || [] : []), ...(dirOp ? [dirOp] : [])];
     const restore = st.rightsTampered && !st.rightsTampered.restored && r0.admin && !ops.length; // Besitzer/Admin: gültige Fassung wieder speichern
     if (restore) {
-      const res = await od.putJson(app.id, RIGHTS_FILE, { ...data, format: "stahlwork-rechte", version: 1, changedAt: Date.now(), changedBy: me }, f ? f.eTag : null);
+      const res = await writeRights({ ...data, format: "stahlwork-rechte", version: 1, changedAt: Date.now(), changedBy: me }, f ? f.eTag : null);
       if (res.conflict) continue;
       st.rightsOwnETag = res.eTag;
       st.rightsTampered = { ...st.rightsTampered, restored: true };
     } else if (ops.length && r0.admin) {
       const next = { ...applyRightsOps(data, ops), changedAt: Date.now(), changedBy: me };
-      const res = await od.putJson(app.id, RIGHTS_FILE, next, f ? f.eTag : null);
+      const res = await writeRights(next, f ? f.eTag : null);
       if (res.conflict) continue; // inzwischen geändert: neu lesen und Schritte erneut anwenden
+      if (dirOp) dirChecked = true;
       st.rightsOwnETag = res.eTag;
       data = next;
       st.rightsTrusted = data;
@@ -335,7 +380,10 @@ async function syncRights() {
     } else if (owner && !f) {
       const res = await od.putJson(app.id, RIGHTS_FILE, data, null); // Rechte-Datei anlegen
       st.rightsOwnETag = res.eTag;
+      if (res.id) rememberRightsId(res.id);
     }
+    if (!dirOp && f) dirChecked = true;
+    od.setDirIds(data.ordner);
     st.rightsData = data;
     st.rights = rightsFor(data, me, owner);
     return;
@@ -362,17 +410,14 @@ async function syncDevice() {
   const user = String(acc.username || "").toLowerCase();
   const dv = st.deviceReport || {};
   if (dv.v === APP_VERSION && dv.user === user && Date.now() - (dv.at || 0) < DEVICE_EVERY) return;
-  const app = await od.getAppFolder();
-  const dir = await od.ensureFolder(app.id, CONFIG.devicesFolder || "_Geraete");
+  const dir = await od.appDir("geraete", CONFIG.devicesFolder || "_Geraete");
   const rec = { format: "stahlwork-geraet", version: 1, user, name: (st.prefs && st.prefs.profile && st.prefs.profile.name) || acc.name || "", device: deviceName(), app: APP_VERSION, at: Date.now() };
   await od.putJson(dir.id, `${st.deviceId}.json`, rec, null);
   st.deviceReport = { v: APP_VERSION, user, at: rec.at };
 }
 // Übersicht (nur für Admins, beim Öffnen): alle gemeldeten Geräte
 export async function listDevices() {
-  const app = await od.getAppFolder();
-  const dir = (await od.listChildren(app.id)).find((k) => k.folder && k.name === (CONFIG.devicesFolder || "_Geraete")); // frisch, nicht aus gemerkter Liste
-  if (!dir) return [];
+  const dir = await od.appDir("geraete", CONFIG.devicesFolder || "_Geraete");
   const kids = (await od.listChildren(dir.id)).filter((k) => !k.folder && /\.json$/.test(k.name));
   const out = await Promise.all(kids.map(async (k) => {
     try { const r = await od.getJson(dir.id, k.name); const d = r && r.data; return d && d.format === "stahlwork-geraet" ? { ...d, id: k.name.replace(/\.json$/, ""), itemId: k.id, dirId: dir.id } : null; } catch { return null; }
@@ -386,8 +431,10 @@ export async function removeDevice(d) { if (d && d.itemId && d.dirId) await od.d
 export async function share(mail) { return od.shareAppFolder(mail); }
 export async function unshare(mail) { return od.unshareAppFolder(mail); }
 export async function inviteInfo() {
+  const ab = od.getAblage();
+  if (ab) return { driveId: ab.driveId, itemId: ab.itemId, rightsId: S.state.rightsFileId || ab.rightsId || "" };
   const app = await od.getAppFolder();
-  return { driveId: app.parentReference && app.parentReference.driveId, itemId: app.id };
+  return { driveId: app.parentReference && app.parentReference.driveId, itemId: app.id, rightsId: S.state.rightsFileId || "" };
 }
 
 // BV-Bezeichnung: BauMon (Einsätze, Bühnen) und BauKon (Zuteilungen) führen die Bezeichnung des BV mit.
@@ -441,8 +488,7 @@ async function syncAll(full) {
 async function syncKonPdfs() {
   const list = (await outboxSafe()).filter((o) => o.kon);
   if (!list.length) return;
-  const appDir = await od.getAppFolder();
-  const dir = await od.ensureFolder(appDir.id, CONFIG.konFolder || "BauKon");
+  const dir = await od.appDir("kon", CONFIG.konFolder || "BauKon");
   const pdfDir = await od.ensureFolder(dir.id, "Einteilung");
   for (const o of list) {
     await od.uploadFile(pdfDir.id, o.name, o.blob, "application/pdf");
@@ -455,8 +501,7 @@ async function syncKonPdfs() {
 async function syncTerPdfs() {
   const list = (await outboxSafe()).filter((o) => o.ter);
   if (!list.length) return;
-  const appDir = await od.getAppFolder();
-  const dir = await od.ensureFolder(appDir.id, CONFIG.terFolder || "BauTer");
+  const dir = await od.appDir("ter", CONFIG.terFolder || "BauTer");
   const pdfDir = await od.ensureFolder(dir.id, "Terminplan");
   for (const o of list) {
     await od.uploadFile(pdfDir.id, o.name, o.blob, "application/pdf");
@@ -469,8 +514,7 @@ async function syncTerPdfs() {
 async function syncMonPdfs() {
   const list = (await outboxSafe()).filter((o) => o.mon);
   if (!list.length) return;
-  const appDir = await od.getAppFolder();
-  const dir = await od.ensureFolder(appDir.id, CONFIG.monFolder || "BauMon");
+  const dir = await od.appDir("mon", CONFIG.monFolder || "BauMon");
   const pdfDir = await od.ensureFolder(dir.id, "Montageplanung");
   for (const o of list) {
     await od.uploadFile(pdfDir.id, o.name, o.blob, "application/pdf");
@@ -481,6 +525,11 @@ async function syncMonPdfs() {
 
 async function syncBauDoc(full, withContent = true) {
   const st = S.state;
+  // nur einzelne Ordner freigegeben und kein BauDoc-Recht: nur die persönlichen Einstellungen (Ordner nutzer)
+  if (!withContent && !od.appReachable()) {
+    if (full || st.prefs.dirty) await syncPrefs(null, null);
+    return null;
+  }
   const root = await od.getRootFolder();
   st.remote.rootId = root.id;
   const dataDir = await od.ensureFolder(root.id, CONFIG.dataFolder);
@@ -626,8 +675,7 @@ async function syncBvIndex(full) {
   const localChanged = Object.keys(pendingDel).length || local.some((p) => !sameJ(pick(bvRecord(p)), base[p.bvKey])) || Object.keys(base).some((k) => !localKeys.has(k));
   const migrate = !bvMigrated && bvAdopted;
   if (!full && !localChanged && !migrate) return;
-  const app = await od.getAppFolder();
-  const dir = await od.ensureFolder(app.id, CONFIG.bvFolder || "_BV");
+  const dir = await od.appDir("bv", CONFIG.bvFolder || "_BV");
   for (let attempt = 0; attempt < 4; attempt++) {
     const remote = await od.getJson(dir.id, BV_FILE, { ifChanged: !localChanged && !migrate && st.bvETag ? st.bvETag : null });
     if (remote && remote.unchanged) { bvListOk = true; return; }
@@ -820,14 +868,14 @@ async function syncPrefs(root, dataDir) {
       pr.profileAt = Date.now(); pr.profileFor = acc.username;
     } catch (e) { console.warn("Profil", e && e.message); }
   }
-  const folder = await od.ensureFolder(dataDir.id, CONFIG.usersFolder);
+  const folder = dataDir ? await od.ensureFolder(dataDir.id, CONFIG.usersFolder) : await od.dirById("nutzer");
   const name = sanitizeName(String(acc.username || acc.homeAccountId || "nutzer").toLowerCase()) + ".json";
   let remote = await od.getJson(folder.id, name, { ifChanged: !pr.dirty ? pr.remoteETag : null });
   if (remote && remote.unchanged) return; // seit dem letzten Abgleich unverändert, lokal nichts Neues
   if (remote) pr.remoteETag = remote.eTag;
 
   // Umzug aus dem alten Ordner BauDoc/_Nutzer (bis Version 2.8)
-  const legacyDir = await od.getChild(root.id, CONFIG.legacyUsersFolder);
+  const legacyDir = root ? await od.getChild(root.id, CONFIG.legacyUsersFolder) : null;
   if (legacyDir) {
     const legacy = await od.getJson(legacyDir.id, name);
     if (legacy) {
