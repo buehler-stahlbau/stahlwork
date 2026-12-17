@@ -278,6 +278,8 @@
     .tp .col.today { background: rgba(46,91,138,.07); }
     .tp .rowline { grid-column: 1 / -1; border-top: 1.5px solid var(--ter-sep); z-index: 7; pointer-events: none; align-self: start; height: 0; }
     .tp .bv { display: flex; flex-direction: column; justify-content: center; padding: 0 10px; line-height: 1.2; cursor: pointer; }
+    .tp .leer-bg { grid-column: 1 / -1; background: rgba(46,91,138,.06); z-index: 1; pointer-events: none; } /* BV noch ohne Termine */
+    .tp .rowline.leer-end { border-top: 3px solid var(--brand-gray-500); }
     .tp .bv .n { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tp .bv .tt { font-size: .7rem; font-weight: 600; color: var(--brand-gray-500); white-space: nowrap; } .tp .bv .tn { display: none; font-style: normal; font-weight: 600; color: var(--brand-gray-500); }
     .ter-wk td.w-h { white-space: nowrap; color: var(--brand-gray-500); }

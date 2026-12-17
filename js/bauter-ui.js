@@ -157,15 +157,19 @@ function gridHtml(days, bvs, ed) {
     html += `<div class="col ${cls}" style="grid-column:${C(i)};grid-row:${r0} / ${r0 + nRows}"></div>`;
   });
   if (!bvs.length) html += `<div class="tp-empty" style="grid-row:${r0} / span 2"><span>${K.list("plaene").length ? "In diesem Zeitraum keine Termine." : ed ? "Noch kein BV eingeplant –<br>oben „+ BV einplanen“." : "Noch kein BV eingeplant."}</span></div>`;
+  // BV ohne Termine im/nach dem Zeitraum stehen oben (gleiche Regel wie rowsFor)
+  const nLeer = bvs.filter((bv) => ![...K.sectionsOf(bv), ...K.montagenOf(bv)].some((x) => x.bis >= days[0])).length;
   bvs.forEach((bv, k) => {
     const r = r0 + k * 2;
     const info = bvInfo(bv);
     const fs = K.sectionsOf(bv), ms = K.montagenOf(bv);
     const leer = K.waitsForDates(bv) || (!fs.length && !ms.length);
+    // BV ohne Termine: eigener Block mit leichtem Hintergrund, kräftige Linie darunter
+    if (k < nLeer) html += `<div class="leer-bg" style="grid-row:${r} / span 2"></div>`;
     const neu = !fs.length && !ms.length ? "noch ohne Termine" : "noch ohne neue Termine";
     const tt = K.totalsOf(bv).t;
     html += `<div class="bv lh ${flashBv === bv ? "flash" : ""}" data-bv="${h(bv)}" style="grid-row:${r} / span 2" title="${h([bv, info.label].filter(Boolean).join(" "))}" role="button" tabindex="0"><div class="n"><span class="bv-num">${h(bv)}${tt ? `<i class="tn"> · ${nf(tt)} t</i>` : ""}</span> <span>${h(info.client)}</span></div>${leer ? `<div class="neu"><span class="nl">${neu}</span><span class="ns">ohne Termine</span></div>` : tt ? `<div class="tt">${nf(tt)} t gesamt</div>` : ""}</div>`;
-    if (k) html += `<div class="rowline" style="grid-row:${r}"></div>`;
+    if (k) html += `<div class="rowline${nLeer && k === nLeer && nLeer < bvs.length ? " leer-end" : ""}" style="grid-row:${r}"></div>`;
     if (ed) html += `<div class="lane f" data-bv="${h(bv)}" data-k="f" style="grid-row:${r}"></div><div class="lane m" data-bv="${h(bv)}" data-k="m" style="grid-row:${r + 1}"></div>`;
     // Fertigung: nur an Arbeitstagen; gleichzeitige Abschnitte an den gemeinsamen Tagen als zwei schmale Spuren
     fs.forEach((f, fi) => {
