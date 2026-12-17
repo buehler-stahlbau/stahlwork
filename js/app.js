@@ -1187,9 +1187,10 @@ function bvRowSide(p, rr) {
   const mon = rr.mon && p.number ? monInfo(p.number) : null;
   const kon = rr.kon && p.number ? konInfo(p.number) : null;
   const ter = rr.ter && p.number ? terInfo(p.number) : null;
-  if (mon) parts.push(`<span class="muted">${h(mon.text)}</span>`);
-  if (kon) parts.push(`<span class="muted">${h(kon.text)}</span>`);
+  // Reihenfolge wie im Menü: Terminplan, Konstruktion, Montage
   if (ter) parts.push(`<span class="muted">${h(ter.text)}</span>`);
+  if (kon) parts.push(`<span class="muted">${h(kon.text)}</span>`);
+  if (mon) parts.push(`<span class="muted">${h(mon.text)}</span>`);
   return parts.join("");
 }
 
