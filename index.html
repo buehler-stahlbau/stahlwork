@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.45.1-beta" />
+  <meta name="app-version" content="3.45.2-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -251,7 +251,7 @@
     .tp-legend .lg-bu { background: repeating-linear-gradient(135deg, #d6d4cf 0 3px, #f3f2ef 3px 6px); border: 1px solid #d6d4cf; }
     @media (max-width: 1050px){ .tp-legend { display: none; } }
     .tp-scroll { overflow-x: auto; }
-    .tp { display: grid; position: relative; font-size: .78rem; --lw: 178px; --dw: 23px; --sub: 21px; grid-template-columns: var(--lw) repeat(var(--days), minmax(var(--dw), 1fr)); min-width: calc(var(--lw) + var(--days) * var(--dw)); user-select: none; -webkit-user-select: none; }
+    .tp { display: grid; position: relative; font-size: .78rem; --lw: 178px; --dw: 23px; --sub: 19px; grid-template-columns: var(--lw) repeat(var(--days), minmax(var(--dw), 1fr)); min-width: calc(var(--lw) + var(--days) * var(--dw)); user-select: none; -webkit-user-select: none; }
     .tp > * { min-width: 0; }
     .tp .lh { grid-column: 1; position: sticky; left: 0; z-index: 6; background: #fff; }
     .tp .corner { grid-row: 1 / 4; display: flex; align-items: flex-end; padding: 6px 10px; font-size: .72rem; color: var(--brand-gray-500); font-weight: 600; border-bottom: 1px solid var(--ter-sep); z-index: 7; }
@@ -295,8 +295,12 @@
     .tp .b { z-index: 3; margin: 3px 0; min-height: 0; padding: 0 5px; border: 0; border-radius: 3px; color: #fff; font-size: .68rem; font-weight: 600; display: flex; align-items: center; white-space: nowrap; overflow: hidden; cursor: pointer; box-shadow: 0 1px 1px rgba(0,0,0,.15); }
     .tp .b > span { overflow: hidden; text-overflow: ellipsis; }
     .tp .b.f { background: var(--ter-fert); }
-    .tp .b.f.par { align-self: start; margin: 0; height: calc((var(--sub) - 5px) / 2); margin-top: 2px; }
-    .tp .b.f.par.l1 { margin-top: calc((var(--sub) - 5px) / 2 + 3px); }
+    .tp .b.f.par { align-self: start; margin: 0; height: calc((var(--sub) - 5px) / 2); margin-top: 3px; }
+    .tp .b.f.par.l1 { margin-top: calc((var(--sub) - 5px) / 2 + 4px); }
+    /* innerhalb eines BV dichter: Fertigung unten, Montage oben nur 1px Rand (Balken bleiben 15px hoch, Abstand zwischen BV bleibt) */
+    .tp .b.f:not(.par) { margin: 3px 0 1px; }
+    .tp .b.m, .tp .b.l { margin: 1px 0 3px; }
+    .tp .bl { margin: 1px 0 3px; }
     .tp .b.m { background: var(--ter-mont); }
     .tp .b.f.fremd { background: repeating-linear-gradient(135deg, rgba(47,143,216,.85) 0 4px, rgba(47,143,216,.22) 4px 8px); border: 1.5px dashed var(--ter-fert); box-shadow: none; }
     .tp .b.l { background: repeating-linear-gradient(135deg, rgba(203,49,48,.85) 0 4px, rgba(203,49,48,.22) 4px 8px); border: 1.5px dashed var(--ter-mont); box-shadow: none; }
