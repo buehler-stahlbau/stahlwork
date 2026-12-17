@@ -230,7 +230,9 @@ function enableLanes(g, days) {
     let von = days[Math.min(a, b)], bis = days[Math.max(a, b)];
     if (k === "f") { // Fertigung nur an Arbeitstagen: auf den ersten/letzten Arbeitstag im Zeitraum
       const ws = []; for (let d = von; d <= bis; d = addDays(d, 1)) if (K.isWorkday(d)) ws.push(d);
-      if (ws.length) { von = ws[0]; bis = ws[ws.length - 1]; } else { von = bis = nextWorkday(von); }
+      if (ws.length) { von = ws[0]; bis = ws[ws.length - 1]; }
+      else if (K.isBU(von) || K.isBU(bis)) { toast("Im Betriebsurlaub kann keine Fertigung angelegt werden.", "warn", 3500); return; }
+      else { von = bis = nextWorkday(von); } // Wochenende/Feiertag: auf den nächsten Arbeitstag
       openFert(null, { bvNumber: bv, von, bis });
     } else openMont(null, { bvNumber: bv, von, bis });
   };
