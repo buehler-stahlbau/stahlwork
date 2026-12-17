@@ -278,7 +278,7 @@ function openVer(v) {
     return true;
   };
   modal("Verschiebung (Simulation)", body, [
-    ...(v ? [{ label: "Löschen", cls: "danger-outline", fn: () => { A.remove("verschiebung", v.id); changed(); } }] : []),
+    ...(v ? [{ label: "Löschen", cls: "danger-outline", fn: () => { if (!confirm(`Verschiebung ${bvText(v.bvNumber)} (${A.secLabel(v)}, ${v.wo > 0 ? "+" : "−"}${Math.abs(v.wo)} Wo.) löschen?`)) return false; A.remove("verschiebung", v.id); changed(); } }] : []),
     { label: "Abbrechen", fn: () => {} },
     { label: "Speichern", cls: "primary", fn: save },
   ]);

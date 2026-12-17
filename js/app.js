@@ -2296,6 +2296,7 @@ function renderDocEditor(container, p, d) {
       renderNow();
     };
     $("[data-anl-del]", dA).onclick = async () => {
+      if (!confirm("PDF-Anlage entfernen?")) return;
       const a = draftAnl[d.id];
       delete draftAnl[d.id];
       saveSoon();
