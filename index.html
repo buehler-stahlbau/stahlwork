@@ -107,6 +107,15 @@
     .list-filter input { width: 100%; min-height: 44px; padding: 8px 12px 8px 38px; border-radius: 999px; border: 1px solid var(--brand-gray-200); background: #fff; font: inherit; color: inherit; }
     .list-filter input:focus { outline: none; border-color: var(--brand-gray-500); }
     .project-item .p-meta { display: flex; flex-direction: column; gap: 1px; }
+    /* BV-Liste: Modul-Infos (BauMon, BauKon, BauTer) rechts – jede Zeile gleich hoch */
+    .project-item .p-side { flex: 0 1 46%; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: .9rem; }
+    .project-item .p-side > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .project-item.p-fixed { min-height: 84px; }
+    @media (max-width: 699px) {
+      .project-item.p-fixed { flex-wrap: wrap; }
+      .project-item.p-fixed .p-side { order: 5; flex: 1 0 100%; padding-left: 52px; }
+      .project-item.p-fixed .p-side:empty { display: none; }
+    }
     /* BV-Seite */
     .bv-page { max-width: 760px; margin: 0 auto; }
     /* BV als Fenster über der Liste */

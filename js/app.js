@@ -1175,14 +1175,14 @@ function renderBvList(app) {
       list.appendChild(el(`<div class="empty"><div class="empty-icon">▦</div><p><strong>Noch keine Bauvorhaben.</strong></p>
          <p class="muted">Mit „+ Neu“ das erste Bauvorhaben anlegen.</p></div>`));
     } else if (!shown.length) list.appendChild(el(`<p class="muted">Keine Treffer.</p>`));
-    shown.forEach((p) => list.appendChild(projectRow(p, { star: !!rr.doc, meta: bvRowMeta(p, rr),
+    shown.forEach((p) => list.appendChild(projectRow(p, { star: !!rr.doc, meta: rr.doc ? docsMeta(p) : "", side: bvRowSide(p, rr), fixed: true,
       open: () => go({ sparte: "bv", view: "bvlist", selectedProjectId: p.id, selectedDocId: null }, { scroll: false }) })));
   };
   fill();
 }
 
-// Kurzinfo je BV in der Bauvorhaben-Liste: was in den Modulen los ist
-function bvRowMeta(p, rr) {
+// Kurzinfo je BV in der Bauvorhaben-Liste: was in den Modulen los ist (breit: rechte Spalte)
+function bvRowSide(p, rr) {
   const parts = [];
   const mon = rr.mon && p.number ? monInfo(p.number) : null;
   const kon = rr.kon && p.number ? konInfo(p.number) : null;
@@ -1190,7 +1190,6 @@ function bvRowMeta(p, rr) {
   if (mon) parts.push(`<span class="muted">${h(mon.text)}</span>`);
   if (kon) parts.push(`<span class="muted">${h(kon.text)}</span>`);
   if (ter) parts.push(`<span class="muted">${h(ter.text)}</span>`);
-  if (rr.doc) parts.push(docsMeta(p));
   return parts.join("");
 }
 
@@ -1304,13 +1303,14 @@ function projectRow(p, opt = {}) {
   const pending = p.dirty && od.isConfigured();
   const pend = pending ? `<span class="p-pend" title="Noch nicht hochgeladen" aria-label="Noch nicht hochgeladen">⏳</span>` : "";
   const row = el(`
-    <div class="project-item ${pending ? "has-pend" : ""} ${justAdded === p.id ? "flash" : ""}" data-pid="${h(p.id)}">
+    <div class="project-item ${opt.fixed ? "p-fixed" : ""} ${pending ? "has-pend" : ""} ${justAdded === p.id ? "flash" : ""}" data-pid="${h(p.id)}">
       ${star ? `<button class="fav-btn ${p.fav ? "is-fav" : ""}" type="button" data-a="fav" aria-label="Favorit umschalten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.9 6.2.7-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.2-.7z"/></svg></button>` : ""}
       <div class="p-info">
         <div class="p-title"><span class="bv-num">${h(p.number)}</span> ${h(p.client || p.title)}</div>
-        ${p.place ? `<div class="p-place">${h(p.place)}</div>` : ""}
-        <div class="p-meta">${meta}</div>
+        ${p.place || opt.fixed ? `<div class="p-place">${h(p.place || "") || "&nbsp;"}</div>` : ""}
+        ${meta || !opt.fixed ? `<div class="p-meta">${meta}</div>` : ""}
       </div>
+      ${opt.side != null ? `<div class="p-side">${opt.side}</div>` : ""}
       ${pend}<span class="chevron" aria-hidden="true">›</span>
     </div>`);
   row.onclick = (e) => {
