@@ -154,7 +154,6 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
     days.forEach((d, i) => {
       const x = colX(i), we = i % 7 >= 5, fer = schoolHoliday(d);
       if (hols[i]) { fill(HOL); pdf.rect(x, y, cw, 28, "F"); }
-      else if (bus[i]) { fill([243, 242, 239]); pdf.rect(x, y, cw, 28, "F"); hatch(x, y, cw, 28, BU, 4, 0.8); }
       else if (fer) { fill(FER); pdf.rect(x, y, cw, 28, "F"); }
       else if (we) { fill(WE); pdf.rect(x, y, cw, 28, "F"); }
       font("normal", 9.5, hols[i] ? [23, 50, 79] : MUTED); pdf.text(wdName(d).charAt(0), x + cw / 2, y + 11, { align: "center" });
