@@ -780,23 +780,38 @@ export function openMont(m, preset = {}) {
 }
 
 /* ---------- Betriebsurlaub und bestehende Termine (Logik in bauter.js) ---------- */
-const barRecs = () => [...K.list("fertigung").map((r) => ["fertigung", r]), ...K.list("montage").map((r) => ["montage", r])];
-// speichern; Fertigung: festgehaltene Wochen nur, solange sie noch passen
+// nur laufende Termine (archivierte bleiben unberührt)
+const barRecs = () => [...K.listMain("fertigung").map((r) => ["fertigung", r]), ...K.listMain("montage").map((r) => ["montage", r])];
+const barKey = (kind, r) => kind + ":" + r.id;
+const sameBar = (a, b) => !!a && a.von === b.von && a.bis === b.bis && JSON.stringify(a.extra || []) === JSON.stringify(b.extra || []) && JSON.stringify(a.buOver || []) === JSON.stringify(b.buOver || []);
+// speichern; Fertigung: festgehaltene Wochen nur, solange sie noch passen (true = zurückgesetzt)
 function putBar(kind, r) {
-  if (kind !== "fertigung") { K.put("montage", r); return; }
+  if (kind !== "fertigung") { K.put("montage", r); return false; }
   const n = { ...r, lock: K.cleanLocks(r) };
   const s = K.weeksSum(K.weeksOf(n));
-  if (Object.keys(n.lock).length && (s.t !== (n.t || 0) || s.h !== (n.h || 0))) n.lock = {};
+  const reset = Object.keys(n.lock).length > 0 && (s.t !== (n.t || 0) || s.h !== (n.h || 0));
+  if (reset) n.lock = {};
   K.put("fertigung", n);
+  return reset || Object.keys(n.lock).length < Object.keys(r.lock || {}).length;
 }
+// nur wirklich geänderte Balken speichern; Rückgabe: [angepasst, festgehaltene Wochen zurückgesetzt]
+function putBars(list) {
+  let n = 0, reset = 0;
+  for (const [k, r] of list) { if (sameBar(K.get(k, r.id), r)) continue; n++; if (putBar(k, r)) reset++; }
+  return [n, reset];
+}
+const buToast = (what, n, reset) => {
+  if (!n) return;
+  toast(`${what} · ${n} ${n === 1 ? "Termin" : "Termine"} angepasst.${reset ? ` Festgehaltene Wochen bei ${reset} ${reset === 1 ? "Fertigung" : "Fertigungen"} neu verteilt.` : ""}`, "info", 4500);
+};
 // je betroffenem Balken: verschieben (gleich viele Arbeitstage) oder vom Urlaub überschreiben
 function chooseBuShift(bu, aff, apply) {
-  const key = (a) => a.kind + ":" + a.r.id;
-  const pick = new Map(aff.map((a) => [key(a), true]));
+  const key = (a) => barKey(a.kind, a.r);
+  const pick = new Map(aff.map((a) => [key(a), a.pre !== false || !a.n1]));
   const what = (a) => a.kind === "fertigung" ? `Fertigung${K.sectionsOf(a.r.bvNumber).length > 1 ? " Abschnitt " + (K.sectionsOf(a.r.bvNumber).findIndex((x) => x.id === a.r.id) + 1) : ""}` : a.r.lief ? "Lieferung" : "Montage";
   const row = (a) => {
-    const before = a.r.von < bu.von, lost = a.n0 - a.n1, k = key(a);
-    return `<div class="bu-aff" data-k="${h(k)}"><div class="bu-aff-t"><b>${h(bvText(a.r.bvNumber))}</b><span class="muted">${h(what(a))} · ${h(range(a.r.von, a.r.bis))} · ${lost} ${lost === 1 ? "Tag" : "Tage"} im Urlaub</span></div>
+    const before = a.r.von < bu.von, lost = a.n0 - a.n1, k = key(a), o = K.get(a.kind, a.r.id) || a.r;
+    return `<div class="bu-aff" data-k="${h(k)}"><div class="bu-aff-t"><b>${h(bvText(a.r.bvNumber))}</b><span class="muted">${h(what(a))} · ${h(range(o.von, o.bis))} · ${lost} ${lost === 1 ? "Tag" : "Tage"} im Urlaub</span></div>
       <div class="seg bu-seg" role="group"><button type="button" data-t="1">${before ? "verlängern" : "verschieben"} → ${h(range(a.shifted.von, a.shifted.bis))}</button><button type="button" data-t="0" ${a.n1 ? "" : "disabled"}>überschreiben</button></div>
       ${a.n1 ? "" : `<p class="ter-hint">Liegt ganz im Betriebsurlaub – wird verschoben.</p>`}</div>`;
   };
@@ -804,10 +819,11 @@ function chooseBuShift(bu, aff, apply) {
   const draw = () => U.$$(".bu-aff", body).forEach((x) => U.$$(".bu-seg [data-t]", x).forEach((b) => b.classList.toggle("on", (b.dataset.t === "1") === pick.get(x.dataset.k))));
   U.$$(".bu-seg [data-t]", body).forEach((b) => { b.onclick = () => { pick.set(b.closest(".bu-aff").dataset.k, b.dataset.t === "1"); draw(); }; });
   draw();
+  const no = () => toast("Betriebsurlaub nicht gespeichert.", "info", 2500);
   modal("Betriebsurlaub · betroffene Termine", body, [
-    { label: "Abbrechen", fn: () => toast("Betriebsurlaub nicht gespeichert.", "info", 2500) },
+    { label: "Abbrechen", fn: no },
     { label: "Speichern", cls: "primary", fn: () => { apply(new Set([...pick].filter(([, v]) => v).map(([k]) => k))); } },
-  ]);
+  ], { onDismiss: no });
 }
 
 /* =========================================================
@@ -836,18 +852,25 @@ export function openBU(rec) {
     if (clash) { toast(`Überschneidet sich mit dem Betriebsurlaub ${range(clash.von, clash.bis)}.`, "warn", 4000); return false; }
     const nu = { ...cur, von, bis, notiz: body.querySelector(".f-notiz").value.trim().slice(0, 120) };
     const prev = rec ? K.get("betriebsurlaub", rec.id) : null;
+    // nur Notiz geändert: Termine bleiben unberührt
+    if (prev && prev.von === von && prev.bis === bis) { K.put("betriebsurlaub", nu); changed(); return true; }
     const busNow = K.list("betriebsurlaub"), busMid = busNow.filter((b) => !prev || b.id !== prev.id);
     // geänderter Urlaub: erst wie gelöscht (Balken darüber rücken zusammen), dann wie neu angelegt
-    const work = new Map(prev ? K.buShrink(prev, busNow, busMid, barRecs()).map(([k, r]) => [k + ":" + r.id, [k, r]]) : []);
-    const recs = barRecs().map(([k, r]) => work.get(k + ":" + r.id) || [k, r]);
-    const aff = K.buAffected(nu, busMid, [...busMid, nu], recs);
+    const work = new Map(prev ? K.buShrink(prev, busNow, busMid, barRecs()).map(([k, r]) => [barKey(k, r), [k, r]]) : []);
+    const recs = barRecs().map(([k, r]) => work.get(barKey(k, r)) || [k, r]);
+    const marked = (r) => !!prev && (r.buOver || []).includes(prev.id);
+    // vom bisherigen Urlaub überschrieben: bleibt voreingestellt auf „überschreiben“
+    const aff = K.buAffected(nu, busMid, [...busMid, nu], recs).map((a) => ({ ...a, pre: !marked(a.r) }));
     const apply = (picked) => {
-      K.put("betriebsurlaub", nu);
-      for (const [k, r] of work.values()) putBar(k, r);
-      for (const a of aff) putBar(a.kind, picked.has(a.kind + ":" + a.r.id) ? a.shifted : a.r);
+      K.put("betriebsurlaub", nu); // vergibt bei neuem Urlaub die id
+      const out = new Map(work);
+      // Kennzeichen „vom Urlaub überschrieben“: bleibt beim Löschen/Verkürzen fix, statt zusammenzurücken
+      const mark = (r, on) => { const m = (r.buOver || []).filter((id) => id !== nu.id); const x = { ...r, buOver: on ? [...m, nu.id] : m }; if (!x.buOver.length) delete x.buOver; return x; };
+      for (const [k, r] of recs) if (marked(r)) out.set(barKey(k, r), [k, mark(r, false)]);
+      for (const a of aff) { const sh = picked.has(barKey(a.kind, a.r)); out.set(barKey(a.kind, a.r), [a.kind, mark(sh ? a.shifted : a.r, !sh)]); }
+      const [n, reset] = putBars(out.values());
       changed();
-      const n = picked.size + work.size;
-      if (n) toast(`Betriebsurlaub gespeichert · ${n} ${n === 1 ? "Termin" : "Termine"} angepasst.`, "info", 3500);
+      buToast("Betriebsurlaub gespeichert", n, reset);
     };
     if (!aff.length) { apply(new Set()); return true; }
     setTimeout(() => chooseBuShift(nu, aff, apply), 0);
@@ -859,9 +882,9 @@ export function openBU(rec) {
       const busNow = K.list("betriebsurlaub");
       const sh = K.buShrink(rec, busNow, busNow.filter((b) => b.id !== rec.id), barRecs());
       K.remove("betriebsurlaub", rec.id);
-      for (const [k, r] of sh) putBar(k, r);
+      const [n, reset] = putBars(sh);
       changed();
-      if (sh.length) toast(`Betriebsurlaub gelöscht · ${sh.length} ${sh.length === 1 ? "Termin" : "Termine"} zusammengerückt.`, "info", 3500);
+      buToast("Betriebsurlaub gelöscht", n, reset);
     } }] : []),
     { label: "Abbrechen", fn: () => {} },
     { label: "Speichern", cls: "primary", fn: () => save() },

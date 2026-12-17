@@ -89,6 +89,8 @@ export function list(kind) {
   for (const r of ARCH.records(kind)) if (!main[r.id]) out.push(r);
   return out;
 }
+// nur die laufenden Datensätze (ohne Archiv)
+export function listMain(kind) { return Object.values(ter().data[kind]); }
 export function get(kind, id) {
   if (!id) return null;
   const r = ter().data[kind][id];
@@ -226,8 +228,9 @@ function nthDay(kind, r, von, n, bus) {
 function firstDay(kind, r, from, bus) { let d = from; for (let i = 0; i < 400 && !dayOk(kind, r, d, bus); i++) d = addDays(d, 1); return d; }
 const extraIn = (r) => (r.extra ? { extra: r.extra.filter((d) => d >= r.von && d <= r.bis) } : {});
 // Balken mit gleich vielen Tagen bei neuer Betriebsurlaubs-Liste
-export function shiftBar(kind, r, n, bus) {
-  const von = firstDay(kind, r, r.von, bus);
+// keepVon: Balken beginnt vor dem Urlaub – Anfang bleibt, nur das Ende wandert
+export function shiftBar(kind, r, n, bus, keepVon = false) {
+  const von = keepVon ? r.von : firstDay(kind, r, r.von, bus);
   const next = { ...r, von, bis: nthDay(kind, r, von, n, bus) };
   return kind === "montage" ? { ...next, ...extraIn(next) } : next;
 }
@@ -237,7 +240,7 @@ export function buAffected(bu, busBefore, busAfter, recs) {
   for (const [kind, r] of recs) {
     if (!r.von || !r.bis || r.von > bu.bis || r.bis < bu.von) continue;
     const n0 = barDays(kind, r, busBefore), n1 = barDays(kind, r, busAfter);
-    if (n0 && n1 < n0) out.push({ kind, r, n0, n1, shifted: shiftBar(kind, r, n0, busAfter) });
+    if (n0 && n1 < n0) out.push({ kind, r, n0, n1, shifted: shiftBar(kind, r, n0, busAfter, r.von < bu.von) });
   }
   return out.sort((a, b) => a.r.bvNumber.localeCompare(b.r.bvNumber) || a.r.von.localeCompare(b.r.von));
 }
@@ -245,7 +248,7 @@ export function buAffected(bu, busBefore, busAfter, recs) {
 export function buShrink(old, busBefore, busAfter, recs) {
   const out = [];
   for (const [kind, r] of recs) {
-    if (!(r.von < old.von && r.bis > old.bis)) continue;
+    if (!(r.von < old.von && r.bis > old.bis) || (r.buOver || []).includes(old.id)) continue; // überschrieben: gewinnt die Tage einfach zurück
     const n0 = barDays(kind, r, busBefore);
     const bis = nthDay(kind, r, r.von, n0, busAfter);
     if (n0 && bis < r.bis) { const next = { ...r, bis }; out.push([kind, kind === "montage" ? { ...next, ...extraIn(next) } : next]); }

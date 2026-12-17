@@ -1065,7 +1065,7 @@ document.addEventListener("keydown", (ev) => {
   ev.preventDefault();
   btn.click();
 });
-export function modal(title, body, actions) {
+export function modal(title, body, actions, opts = {}) {
   const wrap = U.el(`<div class="mon-modal" role="dialog" aria-modal="true" aria-label="${h(title)}">
     <div class="mon-modal-card"><div class="mon-modal-head"><h3>${h(title)}</h3><button type="button" class="icon-btn" data-x aria-label="Schließen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="mon-modal-body"></div><div class="mon-modal-foot"></div></div></div>`);
@@ -1079,11 +1079,13 @@ export function modal(title, body, actions) {
     b.onclick = () => { if (a.fn() !== false) close(); };
     foot.appendChild(b);
   }
-  wrap.querySelector("[data-x]").onclick = close;
+  // X oder Klick daneben: wie „Abbrechen“ (opts.onDismiss)
+  const dismiss = () => { close(); if (opts.onDismiss) opts.onDismiss(); };
+  wrap.querySelector("[data-x]").onclick = dismiss;
   // nur schließen, wenn Drücken UND Loslassen außerhalb waren (nicht beim Markieren von Text, das außerhalb endet)
   let downOut = false;
   wrap.addEventListener("pointerdown", (e) => { downOut = e.target === wrap; });
-  wrap.addEventListener("click", (e) => { if (e.target === wrap && downOut) close(); downOut = false; });
+  wrap.addEventListener("click", (e) => { if (e.target === wrap && downOut) dismiss(); downOut = false; });
   document.body.appendChild(wrap);
   document.body.classList.add("modal-open");
   return { wrap, close };

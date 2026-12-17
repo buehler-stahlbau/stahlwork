@@ -100,7 +100,8 @@ BauTer/
   „Nur Lieferung“ schraffiert) – über die Knöpfe oder durch Tippen/Ziehen im Streifen. Summen je Woche
   und Monat, Feiertage BW, Ferien, Betriebsurlaub. PDF DIN A0 quer (4 bis 32 Wochen; Spalten EXC+DV, PL und leere Spalte „Farbe“ wählbar).
   Betriebsurlaub anlegen/ändern (seit 3.42): betroffene Balken je Balken verlängern/verschieben (gleich viele Arbeitstage) oder
-  überschreiben; löschen/verkürzen: Balken, die vorher beginnen und danach weitergehen, rücken zusammen, alle anderen bleiben.
+  überschreiben (Kennzeichen `buOver` am Balken); löschen/verkürzen: Balken, die vorher beginnen und danach weitergehen, rücken
+  zusammen (nicht die überschriebenen), alle anderen bleiben. Nur Notiz geändert: Termine bleiben unberührt.
   Ein Plan gilt als aktiv, solange er keine Termine hat oder der letzte Termin nicht älter als 12 Monate ist
   (sonst Archiv, wie BauKon). Dasselbe BV von zwei Geräten gleichzeitig eingeplant: der zuletzt gespeicherte Plan gilt.
   Reiter „Auswertung“ (seit 3.39, nur mit „BauTer bearbeiten“): Säulen = Soll-Stunden je Woche (Standard 2.100 h;
