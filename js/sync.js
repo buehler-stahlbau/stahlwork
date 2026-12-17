@@ -214,7 +214,7 @@ export async function loadProject() {
    BauKon (seit 3.42): kon = bearbeiten (wie bisher), konRead = nur lesen. Ältere Versionen zeigen konRead nicht (kein BauKon). */
 export const RIGHT_KEYS = ["doc", "mon", "kon", "ter"];
 const RIGHTS_FILE = "rechte.json";
-// "3.36.0-beta" < "3.36.1-beta" < "3.40.0" (nur die Zahlen zählen)
+// "3.36.0-beta" < "3.36.1-beta" < "3.40.0" (nur die Zahlen zählen; ab 3.45.8 ohne Zusatz)
 export function verCmp(a, b) {
   const p = (v) => String(v || "").split("-")[0].split(".").map((x) => parseInt(x, 10) || 0);
   const x = p(a), y = p(b);
