@@ -116,8 +116,8 @@ BauTer/
   Angezeigt werden alle BV mit Terminen ab dem ersten angezeigten Tag (auch spätere – Zeile dann leer); links die Gesamttonnage.
   Je BV immer eine Zeile: weitere Abschnitte/Montagen über „+ Abschnitt“ bzw. „+ Montage“ im Fenster oder den Streifen.
   Liegen alle Termine in der Vergangenheit, holt „+ BV einplanen“ das BV wieder in die Planung (`wieder` im Plan).
-  BauMon-Übersicht: „Demnächst laut Terminplanung“ (laufende Woche + 2 Wochen, nur BV ohne Einsatz); „ignorieren“ gilt für alle
-  (BauMon-Daten, Art `ignoriert`, seit 3.42), Fenster „Ignorierte der letzten 4 Wochen“ mit „wieder zeigen“.
+  BauMon-Übersicht: „Demnächst laut Terminplanung“ (laufende Woche + 2 Wochen, nur BV ohne Einsatz); „ausblenden“ gilt für alle
+  (BauMon-Daten, Art `ignoriert`, seit 3.42), Fenster „Ausgeblendete der letzten 4 Wochen“ mit „wieder zeigen“.
 - **Projektleiter** (seit 3.37): Grunddatum des BV in `_BV/bauvorhaben.json` (`pl`, `plMail`, `plAt` mit eigenem
   Zeitpunkt), änderbar im BV-Fenster und in BauTer. Wer als PL eingetragen wird, bekommt das BV als Favorit und einen Hinweis.
 - **Benutzer und Rechte** (nur Besitzer und Admins): Tabelle mit BauDoc, BauTer (lesen/bearbeiten), BauKon (lesen/bearbeiten, seit 3.42: `kon` = bearbeiten wie bisher, `konRead` = nur lesen), BauMon

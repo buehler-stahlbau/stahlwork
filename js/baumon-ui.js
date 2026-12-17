@@ -168,7 +168,7 @@ export function renderMonStart(app) {
 }
 
 // Montagen aus der Terminplanung, für die es noch keinen Einsatz gibt; Lieferungen nur zur Info (nicht in der Planung)
-// „Ignorieren“: gilt für alle (BauMon-Daten), z. B. wenn die Terminplanung nicht aktuell ist;
+// „Ausblenden“ (intern: ignoriert): gilt für alle (BauMon-Daten), z. B. wenn die Terminplanung nicht aktuell ist;
 // ändert sich der Termin dort, erscheint er wieder. Nach 4 Wochen (und vorbei) vergessen.
 const IGN_DAYS = 28;
 const ignOf = (m) => M.list("ignoriert").find((x) => x.mid === m.id && x.von === m.von && x.bis === m.bis);
@@ -184,12 +184,12 @@ function openIgnored() {
     const when = x.von === x.bis ? `${M.wdName(x.von)} ${M.shortDate(x.von)}` : `${M.shortDate(x.von)}–${M.shortDate(x.bis)}`;
     const am = new Date(x.updatedAt || 0);
     return `<div class="ter-up-row"><span class="ter-up-bar"></span><div class="grow"><b><span class="bv-num">${h(x.bvNumber)}</span> ${h(p ? p.client || p.title : (T.planOf(x.bvNumber) || {}).baustelle || "")}</b>
-      <div class="muted">Montage ${h(when)} · ignoriert${x.by ? " von " + h(userName(x.by)) : ""} am ${h(M.shortDate(M.dayStr(am)))}</div></div>
+      <div class="muted">Montage ${h(when)} · ausgeblendet${x.by ? " von " + h(userName(x.by)) : ""} am ${h(M.shortDate(M.dayStr(am)))}</div></div>
       ${editable() ? `<button type="button" class="link-btn ter-up-ign" data-show="${h(x.id)}">wieder zeigen</button>` : ""}</div>`;
   };
-  const body = U.el(`<div class="mon-form ter-up">${list.length ? list.map(row).join("") : `<p class="muted">In den letzten 4 Wochen wurde nichts ignoriert.</p>`}</div>`);
+  const body = U.el(`<div class="mon-form ter-up">${list.length ? list.map(row).join("") : `<p class="muted">In den letzten 4 Wochen wurde nichts ausgeblendet.</p>`}</div>`);
   U.$$("[data-show]", body).forEach((b) => { b.onclick = () => { M.remove("ignoriert", b.dataset.show); b.closest(".ter-up-row").remove(); U.render(); }; });
-  modal("Ignoriert · letzte 4 Wochen", body, [{ label: "Schließen", fn: () => {} }]);
+  modal("Ausgeblendet · letzte 4 Wochen", body, [{ label: "Schließen", fn: () => {} }]);
 }
 function upcomingCard(app, t) {
   let ms = [];
@@ -208,12 +208,12 @@ function upcomingCard(app, t) {
     return `<div class="ter-up-row"><span class="ter-up-bar ${m.lief ? "l" : ""}"></span><div class="grow"><b><span class="bv-num">${h(m.bvNumber)}</span> ${h(p ? p.client || p.title : (T.planOf(m.bvNumber) || {}).baustelle || "")}</b>${p && p.place ? ` <span class="muted">· ${h(p.place)}</span>` : ""}${p && p.pl ? ` <span class="muted">· PL ${h(plName(p))}</span>` : ""}
       <div class="muted">${h(when)}${m.lief ? " · Lieferung" : m.txt ? " · " + h(m.txt) : ""}</div></div>
       ${m.lief ? `<span class="muted ter-up-note">nicht in der Planung</span>` : editable() ? `<button type="button" class="secondary small" data-mid="${h(m.id)}">Einsatz anlegen</button>` : ""}
-      ${editable() ? `<button type="button" class="link-btn ter-up-ign" data-ign="${h(m.id)}" title="BV ausblenden und ignorieren">ignorieren</button>` : ""}</div>`;
+      ${editable() ? `<button type="button" class="link-btn ter-up-ign" data-ign="${h(m.id)}" title="BV ausblenden">ausblenden</button>` : ""}</div>`;
   };
   const card = U.el(`<div class="card ter-up"><h3 class="section-title">Demnächst laut Terminplanung</h3>
     <div class="muted ter-up-sub">laufende Woche + 2 Wochen (KW ${kwA}–${kwB}) · nur BV ohne Einsatz</div>${ms.map(row).join("")}
     ${ms.length ? "" : `<p class="muted ter-up-none">Alle anstehenden Montagen sind eingeplant.</p>`}
-    ${nRecent ? `<div class="muted ter-up-foot">${nIgn ? `${nIgn} ignoriert · ` : ""}<button type="button" class="link-btn" data-ign-list>Ignorierte der letzten 4 Wochen</button></div>` : ""}</div>`);
+    ${nRecent ? `<div class="muted ter-up-foot">${nIgn ? `${nIgn} ausgeblendet · ` : ""}<button type="button" class="link-btn" data-ign-list>Ausgeblendete der letzten 4 Wochen</button></div>` : ""}</div>`);
   U.$$("[data-ign]", card).forEach((b) => {
     b.onclick = () => {
       const m = ms.find((x) => x.id === b.dataset.ign); if (!m) return;
