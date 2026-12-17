@@ -3205,7 +3205,7 @@ function renderRightsCard(app) {
   const row = (mail, own) => {
     const rw = rowRights(mail);
     const badge = own ? (ab ? "Admin" : "Besitzer") : "";
-    return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""} tabindex="0" title="Bearbeiten"><td class="r-user"><span class="r-mail">${h(mail)}</span>${badge ? ` <span class="p-badge">${badge}</span>` : ""}${devLines(mail, minV)}</td>
+    return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""} tabindex="0" title="Bearbeiten"><td class="r-user">${((data.users || {})[mail] || {}).name ? `<span class="r-name">${h(data.users[mail].name)}</span>` : ""}<span class="r-mail">${h(mail)}</span>${badge ? ` <span class="p-badge">${badge}</span>` : ""}${devLines(mail, minV)}</td>
       ${RIGHT_MODS.map(([k]) => cell(rw, k)).join("")}${rw.admin ? `<td class="r-on">${ICO_OK}</td>` : `<td class="r-off">–</td>`}</tr>`;
   };
   const card = el(`<div class="card rights-card"><div class="r-head"><h3 class="section-title">Benutzer und Rechte</h3><button type="button" class="secondary small" id="rNew">+ Benutzer</button></div>
@@ -3250,6 +3250,7 @@ function renderRightsCard(app) {
     const ds = isNew ? [] : devsOf(mail);
     const body = el(`<div class="mon-form r-form">
         ${isNew ? `<label class="field-label" for="eMail">E-Mail (Anmeldename)</label><input type="email" id="eMail" class="e-mail" placeholder="${h((CONFIG.orgDomains || [])[0] ? "name@" + CONFIG.orgDomains[0] : "vorname.nachname@…")}" autocomplete="off">` : `<p class="r-who"><b>${h(mail)}</b>${self ? ` <span class="p-badge">${ab ? "Admin" : "Besitzer"}</span>` : ""}</p>`}
+        ${self ? "" : `<label class="field-label" for="eName">Name <span class="muted">(Nachname, Vorname – z. B. für die Auswahl als Projektleiter)</span></label><input type="text" id="eName" class="e-name" maxlength="80" placeholder="Mustermann, Max" value="${h(isNew ? "" : ((data.users || {})[mail] || {}).name || "")}" autocomplete="off">`}
         <label class="field-label">Module</label>
         <div class="r-rows">${RIGHT_MODS.map(([k, l]) => k === "ter" ? segRow("ter", "BauTer", [["", "aus"], ["read", "lesen"], ["edit", "bearbeiten"]]) : segRow(k, l, ON)).join("")}</div>
         ${self ? "" : `<label class="field-label">Verwaltung</label><div class="r-rows">${segRow("admin", "Admin", ON, "darf Benutzer und Rechte verwalten")}</div>`}
@@ -3273,6 +3274,8 @@ function renderRightsCard(app) {
       const any = RIGHT_KEYS_UI.some((k) => mods[k]);
       if (!any && !adm) { toast(isNew ? "Bitte mindestens ein Modul wählen." : "Mindestens ein Modul – sonst „Entfernen“.", "warn"); return false; }
       if (self) { save(ab ? { mail, user: { ...mods, own: true } } : { ownerRights: mods }); return; }
+      const nm = (($(".e-name", body) || {}).value || "").trim().replace(/\s+/g, " ").slice(0, 80);
+      if (nm && !nm.includes(",")) { toast("Name bitte als „Nachname, Vorname“ eingeben.", "warn"); return false; }
       if (isNew) {
         const m = $(".e-mail", body).value.trim().toLowerCase();
         if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(m)) { toast("Bitte eine gültige E-Mail-Adresse (Anmeldename) eingeben.", "warn"); return false; }
@@ -3283,11 +3286,11 @@ function renderRightsCard(app) {
         // Ordner Stahlwork für die Person freigeben (Bearbeiten) – als Admin in der gemeinsamen Ablage nur, wenn OneDrive es erlaubt
         sync.share(m).then(() => toast(`${m}: Ordner Stahlwork freigegeben. Jetzt den Einladungslink schicken.`, "info", 6000))
           .catch((e) => toast("Freigabe nicht möglich: " + (e.message || e) + (ab ? " – bitte den Besitzer der Ablage bitten, den Ordner Stahlwork für die Person freizugeben (Bearbeiten)." : " – bitte den Ordner Stahlwork selbst für die Person freigeben (Bearbeiten)."), "warn", 10000));
-        save({ mail: m, user: { ...mods, own: true }, ...(adm ? { admin: true } : {}) });
+        save({ mail: m, user: { ...mods, own: true, name: nm }, ...(adm ? { admin: true } : {}) });
         return;
       }
       if (adm && !adm0 && !confirm(`${mail} zum Admin machen?\n\nAdmins dürfen Benutzer und Rechte verwalten (auch weitere Admins ernennen).`)) return false;
-      save({ mail, user: { ...mods, own: true }, admin: adm });
+      save({ mail, user: { ...mods, own: true, name: nm }, admin: adm });
     } });
     monModal(isNew ? "Benutzer hinzufügen" : self ? "Eigene Rechte" : "Rechte bearbeiten", body, acts);
     if (isNew) setTimeout(() => { const i = $(".e-mail", body); if (i) i.focus(); }, 50);
