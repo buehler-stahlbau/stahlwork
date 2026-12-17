@@ -2008,12 +2008,11 @@ export function renderMonPersonal(app) {
 
   // Abwesenheit: Standard die nächsten 14 Tage, optional alle (vergangene nie)
   const items = M.list("abwesenheiten").filter((a) => M.get("monteure", a.monteurId)).map((a) => ({ id: a.id, pid: a.monteurId, typ: a.typ, von: a.von, bis: a.bis, notiz: a.notiz }));
-  const abwCard = U.el(`<div class="card list-card"><div class="card-head"><h3 class="section-title">Abwesenheit</h3>${ro ? "" : `<div class="row"><button type="button" class="secondary small" id="monBU">Betriebsurlaub</button><button type="button" class="secondary small" id="abwNew">+ Abwesenheit</button></div>`}</div>
+  const abwCard = U.el(`<div class="card list-card"><div class="card-head"><h3 class="section-title">Abwesenheit</h3>${ro ? "" : `<div class="row"><button type="button" class="secondary small" id="abwNew">+ Abwesenheit</button></div>`}</div>
     ${abwListHtml({ items, t, all: monAbwAll, nameOf: (id) => (M.get("monteure", id) || {}).name || "?", label: (typ) => M.ABW_TYPES[typ] || typ })}</div>`);
   app.appendChild(abwCard);
   wireAbwList(abwCard, { onRange: (all) => { monAbwAll = all; U.render(); } });
   const an = abwCard.querySelector("#abwNew"); if (an) an.onclick = () => openAbw(null, { von: t, bis: t });
-  const bu = abwCard.querySelector("#monBU"); if (bu) bu.onclick = () => openBetriebsurlaub();
   U.$$("[data-aid]", abwCard).forEach((b) => { b.onclick = () => openAbw(M.get("abwesenheiten", b.dataset.aid)); });
 
   // Trupps (Maler haben je eine eigene Zeile und stehen unten bei "Maler")

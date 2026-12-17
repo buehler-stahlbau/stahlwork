@@ -957,7 +957,7 @@ export function renderKonPersonal(app) {
     }
     if (runs.length) regular.push({ pid: k.id, typ, label: K.ABW_TYPES[typ], first: runs[0][0], text: runs.map(([a, b]) => a === b ? `${wdName(a)} ${shortDate(a)}` : `${wdName(a)} ${shortDate(a)} – ${wdName(b)} ${shortDate(b)}`).join(", ") });
   }
-  const aCard = U.el(`<div class="card list-card"><div class="card-head"><h3 class="section-title">Abwesenheit</h3>${ro ? "" : `<div class="row"><button type="button" class="secondary small" id="konBU">Betriebsurlaub</button><button type="button" class="secondary small" id="konAbwNew">+ Abwesenheit</button></div>`}</div>
+  const aCard = U.el(`<div class="card list-card"><div class="card-head"><h3 class="section-title">Abwesenheit</h3>${ro ? "" : `<div class="row"><button type="button" class="secondary small" id="konAbwNew">+ Abwesenheit</button></div>`}</div>
     ${abwListHtml({ items, regular, t, all: konAbwAll, nameOf: (id) => (K.get("konstrukteure", id) || {}).name || "?", label: (typ) => K.ABW_TYPES[typ] || typ })}</div>`);
   app.appendChild(aCard);
   wireAbwList(aCard, { onRange: (all) => { konAbwAll = all; U.render(); } });
@@ -970,7 +970,6 @@ export function renderKonPersonal(app) {
     };
   });
   const an = aCard.querySelector("#konAbwNew"); if (an) an.onclick = () => openAbw(null);
-  const bu = aCard.querySelector("#konBU"); if (bu) bu.onclick = () => openBetriebsurlaub();
   U.$$("[data-aid]", aCard).forEach((b) => { b.onclick = () => openAbw(K.get("abwesenheiten", b.dataset.aid)); });
   // Konstrukteure
   const ps = K.sortedKonstrukteure();
