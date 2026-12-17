@@ -113,7 +113,8 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
   }
 
   /* ---------- Seitenaufteilung: Zeilenhöhe so, dass die Zeilen die Seite füllen ---------- */
-  const HEAD_H = 66, SUM_H = 24, LEG_H = 30, SUB_MIN = 12, SUB_MAX = 44;
+  // Höhe je BV (RH): wie in der App 3 Rand · Fertigung 15 · 2 · Montage 15 · 3 Rand (Fertigung und Montage dicht beieinander, seit 3.45)
+  const HEAD_H = 66, SUM_H = 24, LEG_H = 30, RH_MIN = 21, RH_MAX = 76;
   const availFirst = FOOT_Y - 16 - LEG_H - 2 * SUM_H - (172 + HEAD_H);
   const availNext = FOOT_Y - 16 - LEG_H - 2 * SUM_H - (92 + HEAD_H);
   const pages = [];
@@ -121,12 +122,13 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
     let i = 0, first = true;
     do {
       const avail = first ? availFirst : availNext;
-      const per = Math.max(1, Math.floor(avail / (2 * SUB_MIN)));
+      const per = Math.max(1, Math.floor(avail / RH_MIN));
       pages.push(recs.slice(i, i + per));
       i += per; first = false;
     } while (i < recs.length);
   }
-  const sub = Math.max(SUB_MIN, Math.min(SUB_MAX, Math.floor(availFirst / (2 * Math.max(1, pages[0].length)))));
+  const RH = Math.max(RH_MIN, Math.min(RH_MAX, Math.floor(availFirst / Math.max(1, pages[0].length))));
+  const pad = RH * 3 / 38, bh = RH * 15 / 38, gapFM = RH * 2 / 38, rad = Math.min(3, bh / 2);
 
   const WT = K.weekTotals([...new Set(K.list("fertigung").map((f) => f.bvNumber).filter(Boolean))]);
   const MT = K.monthTotals();
@@ -167,7 +169,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
     line(ML, y, tableR, y, DARK, 0.8);
 
     /* Hintergrund der Tage über alle Zeilen */
-    const bodyTop = y, bodyH = Math.max(1, page.length) * 2 * sub;
+    const bodyTop = y, bodyH = Math.max(1, page.length) * RH;
     days.forEach((d, i) => {
       const x = colX(i);
       if (hols[i]) { fill(HOL_COL); pdf.rect(x, bodyTop, cw, bodyH, "F"); }
@@ -179,7 +181,8 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
     /* Zeilen */
     const onTop = []; // Stunden auf roten Balken: erst nach den Wochenlinien zeichnen
     page.forEach((r, k) => {
-      const ry = bodyTop + k * 2 * sub, rh = 2 * sub;
+      const ry = bodyTop + k * RH, rh = RH;
+      const yF = ry + pad, yM = ry + pad + bh + gapFM; // Fertigung / Montage
       // Tabelle
       draw(GRAY); pdf.setLineWidth(0.8);
       for (const c of cols) pdf.rect(c.x, ry, c.w, rh, "S");
@@ -208,7 +211,6 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
       // Plan: Trennlinie zwischen den BV
       if (k) line(gx, ry, W - ML, ry, SEP, 1.2);
       if (r.leer) { font("italic", 11, MUTED); pdf.text(r.neu ? "noch ohne neue Termine" : "noch ohne Termine", gx + 6, ry + rh / 2 + 4); }
-      const pad = Math.max(1.5, sub * 0.16), bh = sub - 2 * pad, rad = Math.min(3, bh / 2);
       const fs = K.sectionsOf(r.bv), ms = K.montagenOf(r.bv);
       // Fertigung (gleichzeitige Abschnitte: zwei schmale Spuren an den gemeinsamen Tagen)
       fs.forEach((f, fi) => {
@@ -219,7 +221,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
         let labeled = false;
         for (const pm of [false, true]) for (const [a, b] of segs(f.von, f.bis, (d) => K.isWorkday(d) && parOn(d) === pm, days)) {
           const x0 = colX(a) + 0.8, x1 = colX(b + 1) - 0.8;
-          const hh = pm ? (bh - 1.5) / 2 : bh, yy = ry + pad + (pm && lane ? hh + 1.5 : 0);
+          const hh = pm ? (bh - 1.5) / 2 : bh, yy = yF + (pm && lane ? hh + 1.5 : 0);
           if (f.fremd) { fill(FREMD); pdf.rect(x0, yy, x1 - x0, hh, "F"); hatch(x0, yy, x1 - x0, hh, FERT, 4, 0.9); draw(FERT); pdf.setLineWidth(1); pdf.setLineDashPattern([3, 2], 0); pdf.rect(x0, yy, x1 - x0, hh, "S"); pdf.setLineDashPattern([], 0); }
           else { fill(FERT); pdf.roundedRect(x0, yy, x1 - x0, hh, Math.min(rad, hh / 2), Math.min(rad, hh / 2), "F"); }
           if (f.txt && !pm && !labeled && b - a >= 2) {
@@ -235,7 +237,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
       for (const m of ms) {
         if (m.bis < days[0] || m.von > end) continue;
         segs(m.von, m.bis, (d) => K.isMontageDay(m, d), days).forEach(([a, b], i) => {
-          const x0 = colX(a) + 0.8, x1 = colX(b + 1) - 0.8, yy = ry + sub + pad;
+          const x0 = colX(a) + 0.8, x1 = colX(b + 1) - 0.8, yy = yM;
           if (m.lief) {
             fill(LIEF); pdf.rect(x0, yy, x1 - x0, bh, "F");
             hatch(x0, yy, x1 - x0, bh, MONT, 4, 0.9);
@@ -260,8 +262,8 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
         const sa = red(days[w * 7 + 5]), so = red(days[w * 7 + 6]);
         // nur Sa: rechtsbündig am Balkenende, nur So: linksbündig am Balkenanfang (Text bleibt auf dem Balken)
         const [xh, al] = sa === so ? [xm, "center"] : sa ? [xm - 3, "right"] : [xm + 3, "left"];
-        font("bold", 12.5, NUM); pdf.text(nf(v.t), xm, ry + sub / 2 + 4.4, { align: "center" });
-        const yh = ry + sub + sub / 2 + 4;
+        font("bold", 12.5, NUM); pdf.text(nf(v.t), xm, yF + bh / 2 + 4.4, { align: "center" });
+        const yh = yM + bh / 2 + 4;
         if (sa || so) onTop.push(() => { font("normal", 11.5, [255, 255, 255]); pdf.text(nf(v.h), xh, yh, { align: al }); });
         else { font("normal", 11.5, GRAY); pdf.text(nf(v.h), xh, yh, { align: al }); }
       }
