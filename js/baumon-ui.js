@@ -5,7 +5,7 @@
 ========================================================= */
 import * as M from "./baumon.js";
 import { S, saveSoon } from "./store.js";
-import { escapeHtml as h, toast } from "./util.js";
+import { escapeHtml as h, toast, FOLD_ICO, foldToggle } from "./util.js";
 import { buildPlanPdf } from "./baumon-pdf.js";
 import { HOL_SHORT, schoolHoliday } from "./plan-core.js";
 import { abwListHtml, wireAbwList } from "./abw-list.js";
@@ -991,6 +991,7 @@ function linkBuehnen() {
     if (hit) M.put("buehnen", { ...b, bvNumber: m[1], baustelle: hit.p.title });
   }
 }
+const buehOpen = {}; // Bühnen: aufgeklappte Abschnitte (nur diese Sitzung)
 export function renderMonBuehnen(app) {
   linkBuehnen();
   const t = M.today();
@@ -1000,7 +1001,9 @@ export function renderMonBuehnen(app) {
   const all = M.list("buehnen");
   const due = M.dueBuehnen(t);
   const odue = M.orderDueBuehnen(t);
-  const aktiv = all.filter((b) => !b.abgemeldetAm && !due.includes(b) && !odue.includes(b)).sort((a, b) => (a.bis || "9").localeCompare(b.bis || "9"));
+  const rest = all.filter((b) => !b.abgemeldetAm && !due.includes(b) && !odue.includes(b));
+  const aktiv = rest.filter((b) => !b.von || b.von <= t).sort((a, b) => (a.bis || "9").localeCompare(b.bis || "9")); // Mietbeginn erreicht
+  const geplant = rest.filter((b) => b.von && b.von > t).sort((a, b) => a.von.localeCompare(b.von) || (a.bis || "9").localeCompare(b.bis || "9"));
   const ab = all.filter((b) => b.abgemeldetAm && b.abgemeldetAm >= M.addDays(t, -14)).sort((a, b) => (a.bis || "9").localeCompare(b.bis || "9"));
 
   // fällig: links bestellen, rechts abmelden – je Vermieter eine E-Mail
@@ -1059,12 +1062,17 @@ export function renderMonBuehnen(app) {
       if (tb) tb.onclick = () => { markAbgemeldet(list, "telefon"); changed(); };
     }
   }
-  const sec = (title, list, info) => {
-    const card = U.el(`<div class="card"><h3 class="section-title">${title}</h3>${list.length ? list.map((b) => buehneRow(b)).join("") : `<p class="muted">${info}</p>`}</div>`);
+  // Abschnitte zugeklappt (aufklappen per Klick, bleibt in dieser Sitzung offen)
+  const sec = (key, title, list, info) => {
+    const open = !!buehOpen[key];
+    const card = U.el(`<div class="card fold${open ? " open" : ""}"><button type="button" class="fold-head" aria-expanded="${open}">${FOLD_ICO}<h3>${title}</h3><span class="muted">${list.length}</span></button>
+      <div class="fold-body">${list.length ? list.map((b) => buehneRow(b)).join("") : `<p class="muted">${info}</p>`}</div></div>`);
+    foldToggle(card, (o) => { buehOpen[key] = o; });
     app.appendChild(card);
   };
-  sec("Im Einsatz", aktiv, "Keine Bühnen im Einsatz.");
-  if (ab.length) sec("Abgemeldet (letzte 14 Tage)", ab, "");
+  sec("einsatz", "Im Einsatz", aktiv, "Keine Bühnen im Einsatz.");
+  sec("geplant", "Geplant", geplant, "Keine Bühnen geplant.");
+  sec("ab", "Abgemeldet (letzte 14 Tage)", ab, "In den letzten 14 Tagen nichts abgemeldet.");
   U.$$("[data-bid]", app).forEach((r) => { r.onclick = () => openBuehne(M.get("buehnen", r.dataset.bid)); });
   app.appendChild(vermieterCard());
 }
@@ -1075,9 +1083,10 @@ function buehneRow(b, due = false) {
     <span class="mon-brow-main"><b>${h(M.baustelleLabel(b))}</b> · ${h(M.buehneText(b))}</span>
     <span class="muted">${h(vermieterName(b.vermieterId))}${b.auftragsNr ? " · Nummer " + h(b.auftragsNr) : ""} · Mietbeginn ${h(M.wdName(b.von))} ${h(M.shortDate(b.von))} · <b class="${ol ? "late" : "soon"}">noch nicht bestellt</b></span></button>`;
   const status = b.abgemeldetAm ? M.abmeldeText(b) : b.bis ? `Mietende ${M.wdName(b.bis)} ${M.shortDate(b.bis)}` : "ohne Enddatum";
+  const start = !b.abgemeldetAm && b.von && b.von > M.today() ? `Mietbeginn ${M.wdName(b.von)} ${M.shortDate(b.von)} · ` : "";
   return `<button type="button" class="mon-brow ${due ? "due" : ""}" data-bid="${h(b.id)}">
     <span class="mon-brow-main"><b>${h(M.baustelleLabel(b))}</b> · ${h(M.buehneText(b))}</span>
-    <span class="muted">${h(vermieterName(b.vermieterId))}${b.auftragsNr ? " · Nummer " + h(b.auftragsNr) : ""} · ${h(status)}${M.needsOrder(b) ? " · nicht bestellt" : ""}${(b.mietfrei || []).map((p) => ` · mietfrei ${h(M.shortDate(p.von))}–${h(M.shortDate(p.bis))}`).join("")}</span></button>`;
+    <span class="muted">${h(vermieterName(b.vermieterId))}${b.auftragsNr ? " · Nummer " + h(b.auftragsNr) : ""} · ${h(start + status)}${M.needsOrder(b) ? " · nicht bestellt" : ""}${(b.mietfrei || []).map((p) => ` · mietfrei ${h(M.shortDate(p.von))}–${h(M.shortDate(p.bis))}`).join("")}</span></button>`;
 }
 
 /* =========================================================

@@ -113,3 +113,10 @@ export async function saveOrShareFile(blob, filename) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
+
+// Klapp-Karte (einheitlich in der ganzen App): <div class="card fold [open]"><button class="fold-head">FOLD_ICO<h3>…</h3><span class="muted">…</span></button><div class="fold-body">…</div></div>
+export const FOLD_ICO = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
+export function foldToggle(card, onChange) {
+  const head = card.querySelector(".fold-head");
+  head.onclick = () => { const o = !card.classList.contains("open"); card.classList.toggle("open", o); head.setAttribute("aria-expanded", String(o)); if (onChange) onChange(o); };
+}

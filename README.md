@@ -125,6 +125,9 @@ BauTer/
   (BauMon-Daten, Art `ignoriert`, seit 3.42), Fenster „Ausgeblendete der letzten 4 Wochen“ mit „wieder zeigen“.
   Bühnen gehören immer zu einem vorhandenen BV (seit 3.43.1): ohne BV aus der Liste kein Speichern; eine eingetippte
   BV-Nummer wird verknüpft, alte Freitext-Einträge (nur Nummer) beim Öffnen der Bühnen-Ansicht. Einsätze dürfen Freitext haben.
+  Bühnen-Reiter (seit 3.45.7): „Im Einsatz“ (Mietbeginn erreicht), „Geplant“ (späterer Mietbeginn, mit Mietbeginn in der Zeile)
+  und „Abgemeldet (letzte 14 Tage)“ als Klapp-Karten, standardmäßig zu. Klapp-Karten sind app-weit einheitlich
+  (`.fold`/`.fold-head`/`.fold-body`, `FOLD_ICO`/`foldToggle` in util.js; z. B. auch BauTer-Auswertung „Je Woche“).
 - **Projektleiter** (seit 3.37): Grunddatum des BV in `_BV/bauvorhaben.json` (`pl`, `plMail`, `plAt` mit eigenem
   Zeitpunkt), änderbar im BV-Fenster und in BauTer. Wer als PL eingetragen wird, bekommt das BV als Favorit und einen Hinweis.
   Seit 3.44: nur Nutzer der App (keine freien Namen; alte freie Einträge bleiben, bis sie geändert werden); bei jedem Anlegen

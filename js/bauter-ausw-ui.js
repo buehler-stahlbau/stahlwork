@@ -6,7 +6,7 @@
 import * as K from "./bauter.js";
 import * as A from "./bauter-ausw.js";
 import { addDays, mondayOf, isoWeek, shortDate } from "./plan-core.js";
-import { escapeHtml as h, toast } from "./util.js";
+import { escapeHtml as h, toast, FOLD_ICO, foldToggle } from "./util.js";
 import { modal } from "./baumon-ui.js";
 import { bvInfo } from "./bauter-ui.js";
 import { buildAuswPdf } from "./bauter-ausw-pdf.js";
@@ -119,8 +119,8 @@ export function renderTerAusw(app) {
   const u = unit === "t" ? "t" : "h";
   const nHand = ser.filter((w) => w.soll.hand).length;
   const open = weekOpen();
-  const tab = U.el(`<div class="card aw-tab${open ? " open" : ""}"><button type="button" class="aw-fold" aria-expanded="${open}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><h3>Je Woche</h3><span class="muted">Soll, Ist und Differenz${nHand ? ` · ${nHand} von Hand` : ""}</span></button>
-    <div class="aw-body"><div class="aw-lh"><label class="aw-std">Soll Standard <input type="text" inputmode="numeric" class="aw-in" id="awStd" value="${nf(A.sollStd())}" /> h</label></div>
+  const tab = U.el(`<div class="card fold aw-tab${open ? " open" : ""}"><button type="button" class="fold-head aw-fold" aria-expanded="${open}">${FOLD_ICO}<h3>Je Woche</h3><span class="muted">Soll, Ist und Differenz${nHand ? ` · ${nHand} von Hand` : ""}</span></button>
+    <div class="fold-body aw-body"><div class="aw-lh"><label class="aw-std">Soll Standard <input type="text" inputmode="numeric" class="aw-in" id="awStd" value="${nf(A.sollStd())}" /> h</label></div>
     <div class="aw-tw"><table><thead><tr><th class="aw-cw">Woche</th><th class="aw-cs">Soll (${u})</th><th class="aw-why">Grund</th><th class="aw-cn">Ist</th><th class="aw-x aw-cn">Anfragen</th><th class="aw-x aw-cn">Verschieb.</th><th class="aw-cn">Diff.</th></tr></thead><tbody>
     ${ser.map((w) => {
       const s = sollVal(w.soll), tot = val(w.ist) + val(w.anf) + val(w.ver), d = tot - s;
@@ -129,7 +129,7 @@ export function renderTerAusw(app) {
         <td>${nf(val(w.ist))}</td><td class="aw-x anf">${sg(val(w.anf))}</td><td class="aw-x ver">${sg(val(w.ver))}</td><td class="${d > 0 ? "aw-over" : "aw-ok"}">${d > 0 ? "+" : ""}${nf(d)}</td></tr>`;
     }).join("")}</tbody></table></div>
     <p class="muted aw-note">Soll überschreiben: Wert eintragen · „Hand ↺“ setzt auf den automatischen Wert zurück (Feiertag/Betriebsurlaub −20 % je Tag, Brückentag −10 %, Ferientag −3 %).</p></div></div>`);
-  tab.querySelector(".aw-fold").onclick = () => { const o = !tab.classList.contains("open"); tab.classList.toggle("open", o); tab.querySelector(".aw-fold").setAttribute("aria-expanded", o); weekOpen(o); };
+  foldToggle(tab, weekOpen);
   const parse = (s) => { const x = Number(String(s).replace(/\./g, "").replace(",", ".")); return Number.isFinite(x) && x >= 0 ? Math.round(x) : null; };
   tab.querySelector("#awStd").onchange = (e) => { const x = parse(e.target.value); if (x != null && x > 0) { A.setSollStd(x); changed(); } else e.target.value = nf(A.sollStd()); };
   U.$$("input[data-mo]", tab).forEach((inp) => {
