@@ -804,11 +804,30 @@ const buToast = (what, n, reset) => {
   if (!n) return;
   toast(`${what} · ${n} ${n === 1 ? "Termin" : "Termine"} angepasst.${reset ? ` Festgehaltene Wochen bei ${reset} ${reset === 1 ? "Fertigung" : "Fertigungen"} neu verteilt.` : ""}`, "info", 4500);
 };
+const barWhat = (kind, r) => kind === "fertigung" ? `Fertigung${K.sectionsOf(r.bvNumber).length > 1 ? " Abschnitt " + (K.sectionsOf(r.bvNumber).findIndex((x) => x.id === r.id) + 1) : ""}` : r.lief ? "Lieferung" : "Montage";
+// je Balken über den wegfallenden Urlaub hinweg: zusammenrücken (vorausgewählt) oder bleiben
+// sh: [[kind, zusammengerückt]]; ok(gewählt: [[kind, rec]]) ; Abbrechen/X: no()
+function chooseBuShrink(old, title, sh, okLabel, okCls, ok, no) {
+  const pick = new Map(sh.map(([k, r]) => [barKey(k, r), true]));
+  const row = ([k, r]) => {
+    const o = K.get(k, r.id) || r;
+    return `<div class="bu-aff" data-k="${h(barKey(k, r))}"><div class="bu-aff-t"><b>${h(bvText(r.bvNumber))}</b><span class="muted">${h(barWhat(k, o))} · ${h(range(o.von, o.bis))} · geht über den Urlaub hinweg</span></div>
+      <div class="seg bu-seg" role="group"><button type="button" data-t="1">zusammenrücken → ${h(range(r.von, r.bis))}</button><button type="button" data-t="0">bleiben</button></div></div>`;
+  };
+  const body = U.el(`<div class="mon-form ter-form"><p class="ter-hint">Betriebsurlaub ${h(range(old.von, old.bis))} ${title === "löschen" ? "wird gelöscht" : "wird geändert"}. Diese Termine beginnen vorher und gehen danach weiter. Je Balken wählen – <b>zusammenrücken</b> (gleich viele Arbeitstage, endet früher) oder <b>bleiben</b> (Zeitraum bleibt, die Urlaubstage werden wieder Arbeitstage).</p>${sh.map(row).join("")}</div>`);
+  const draw = () => U.$$(".bu-aff", body).forEach((x) => U.$$(".bu-seg [data-t]", x).forEach((b) => b.classList.toggle("on", (b.dataset.t === "1") === pick.get(x.dataset.k))));
+  U.$$(".bu-seg [data-t]", body).forEach((b) => { b.onclick = () => { pick.set(b.closest(".bu-aff").dataset.k, b.dataset.t === "1"); draw(); }; });
+  draw();
+  modal(`Betriebsurlaub ${title} · betroffene Termine`, body, [
+    { label: "Abbrechen", fn: no },
+    { label: okLabel, cls: okCls, fn: () => { ok(sh.filter(([k, r]) => pick.get(barKey(k, r)))); } },
+  ], { onDismiss: no });
+}
 // je betroffenem Balken: verschieben (gleich viele Arbeitstage) oder vom Urlaub überschreiben
 function chooseBuShift(bu, aff, apply) {
   const key = (a) => barKey(a.kind, a.r);
   const pick = new Map(aff.map((a) => [key(a), true]));
-  const what = (a) => a.kind === "fertigung" ? `Fertigung${K.sectionsOf(a.r.bvNumber).length > 1 ? " Abschnitt " + (K.sectionsOf(a.r.bvNumber).findIndex((x) => x.id === a.r.id) + 1) : ""}` : a.r.lief ? "Lieferung" : "Montage";
+  const what = (a) => barWhat(a.kind, a.r);
   const row = (a) => {
     const before = a.r.von < bu.von, lost = a.n0 - a.n1, k = key(a), o = K.get(a.kind, a.r.id) || a.r;
     return `<div class="bu-aff" data-k="${h(k)}"><div class="bu-aff-t"><b>${h(bvText(a.r.bvNumber))}</b><span class="muted">${h(what(a))} · ${h(range(o.von, o.bis))} · ${lost} ${lost === 1 ? "Tag" : "Tage"} im Urlaub</span></div>
@@ -855,31 +874,41 @@ export function openBU(rec) {
     // nur Notiz geändert: Termine bleiben unberührt
     if (prev && prev.von === von && prev.bis === bis) { K.put("betriebsurlaub", nu); changed(); return true; }
     const busNow = K.list("betriebsurlaub"), busMid = busNow.filter((b) => !prev || b.id !== prev.id);
-    // geänderter Urlaub: erst wie gelöscht (Balken darüber rücken zusammen), dann wie neu angelegt
-    const work = new Map(prev ? K.buShrink(prev, busNow, busMid, barRecs()).map(([k, r]) => [barKey(k, r), [k, r]]) : []);
-    const recs = barRecs().map(([k, r]) => work.get(barKey(k, r)) || [k, r]);
-    const aff = K.buAffected(nu, busMid, [...busMid, nu], recs);
-    const apply = (picked) => {
-      K.put("betriebsurlaub", nu);
-      const out = new Map(work);
-      for (const a of aff) out.set(barKey(a.kind, a.r), [a.kind, picked.has(barKey(a.kind, a.r)) ? a.shifted : a.r]);
-      const [n, reset] = putBars(out.values());
-      changed();
-      buToast("Betriebsurlaub gespeichert", n, reset);
+    const no = () => toast("Betriebsurlaub nicht gespeichert.", "info", 2500);
+    // geänderter Urlaub: erst wie gelöscht (je Balken zusammenrücken oder bleiben), dann wie neu angelegt
+    const step2 = (chosen) => {
+      const work = new Map(chosen.map(([k, r]) => [barKey(k, r), [k, r]]));
+      const recs = barRecs().map(([k, r]) => work.get(barKey(k, r)) || [k, r]);
+      const aff = K.buAffected(nu, busMid, [...busMid, nu], recs);
+      const apply = (picked) => {
+        K.put("betriebsurlaub", nu);
+        const out = new Map(work);
+        for (const a of aff) out.set(barKey(a.kind, a.r), [a.kind, picked.has(barKey(a.kind, a.r)) ? a.shifted : a.r]);
+        const [n, reset] = putBars(out.values());
+        changed();
+        buToast("Betriebsurlaub gespeichert", n, reset);
+      };
+      if (!aff.length) { apply(new Set()); return; }
+      setTimeout(() => chooseBuShift(nu, aff, apply), 0);
     };
-    if (!aff.length) { apply(new Set()); return true; }
-    setTimeout(() => chooseBuShift(nu, aff, apply), 0);
+    const sh = prev ? K.buShrink(prev, busNow, busMid, barRecs()) : [];
+    if (sh.length) setTimeout(() => chooseBuShrink(prev, "ändern", sh, "Weiter", "primary", step2, no), 0);
+    else step2([]);
     return true;
   };
   const actions = ro ? [{ label: "Schließen", fn: () => {} }] : [
     ...(rec ? [{ label: "Löschen", cls: "danger-outline", fn: () => {
-      if (!confirm(`Betriebsurlaub ${range(rec.von, rec.bis)} löschen?\n\nFertigung und Montage, die vorher beginnen und danach weitergehen, rücken zusammen. Alles, was erst danach beginnt, bleibt, wo es ist.`)) return false;
+      if (!confirm(`Betriebsurlaub ${range(rec.von, rec.bis)} löschen?\n\nAlles, was erst danach beginnt, bleibt, wo es ist. Bei Terminen, die vorher beginnen und danach weitergehen, wird je Termin gefragt.`)) return false;
       const busNow = K.list("betriebsurlaub");
       const sh = K.buShrink(rec, busNow, busNow.filter((b) => b.id !== rec.id), barRecs());
-      K.remove("betriebsurlaub", rec.id);
-      const [n, reset] = putBars(sh);
-      changed();
-      buToast("Betriebsurlaub gelöscht", n, reset);
+      const del = (chosen) => {
+        K.remove("betriebsurlaub", rec.id);
+        const [n, reset] = putBars(chosen);
+        changed();
+        buToast("Betriebsurlaub gelöscht", n, reset);
+      };
+      if (!sh.length) { del([]); return; }
+      setTimeout(() => chooseBuShrink(rec, "löschen", sh, "Löschen", "danger-outline", del, () => toast("Betriebsurlaub nicht gelöscht.", "info", 2500)), 0);
     } }] : []),
     { label: "Abbrechen", fn: () => {} },
     { label: "Speichern", cls: "primary", fn: () => save() },
