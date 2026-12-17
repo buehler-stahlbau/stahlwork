@@ -16,7 +16,8 @@ import { S, saveSoon } from "./store.js";
 import { newId } from "./util.js";
 import { makeArchive } from "./plan-archive.js";
 
-export const KINDS = ["vermieter", "monteure", "trupps", "einsaetze", "buehnen", "abwesenheiten", "farben"];
+// ignoriert: Hinweis „Demnächst laut Terminplanung“ für eine Montage ausgeblendet (gilt für alle, seit 3.42)
+export const KINDS = ["vermieter", "monteure", "trupps", "einsaetze", "buehnen", "abwesenheiten", "farben", "ignoriert"];
 const FILE = "baumon.json";
 const DUE_FILE = "abmelden.json";
 const TOMB_MAX_AGE = 180 * 24 * 3600 * 1000;
@@ -888,6 +889,7 @@ function cleanRecord0(kind, r) {
       baustelle: s(r.baustelle), von: day(r.von), bis: day(r.bis), monteure: ids(r.monteure), off: offMap(r.off), leih: s(r.leih, 500), kran: s(r.kran), abschnitt: s(r.abschnitt, 120), leiharbeiter: leihList(r.leiharbeiter), notiz: s(r.notiz, 2000) };
     case "abwesenheiten": return { ...base, monteurId: ID_RE.test(String(r.monteurId || "")) ? r.monteurId : null,
       typ: ["krank", "ausgleich", "schulung"].includes(r.typ) ? r.typ : "urlaub", von: day(r.von), bis: day(r.bis), notiz: s(r.notiz, 500) };
+    case "ignoriert": return { ...base, mid: ID_RE.test(String(r.mid || "")) ? r.mid : null, bvNumber: /^\d{5}$/.test(r.bvNumber || "") ? r.bvNumber : "", von: day(r.von), bis: day(r.bis), by: s(r.by, 120) };
     case "farben": return { ...base, key: s(r.key, 160), farbe: Number.isInteger(r.farbe) && r.farbe >= 0 && r.farbe < 64 ? r.farbe : 0 };
     case "buehnen": return { ...base, bvNumber: /^\d{5}$/.test(r.bvNumber || "") ? r.bvNumber : "", baustelle: s(r.baustelle), standort: s(r.standort),
       vermieterId: ID_RE.test(String(r.vermieterId || "")) ? r.vermieterId : null, typ: s(r.typ), anzahl: Math.max(1, Math.min(99, Number(r.anzahl) || 1)),
