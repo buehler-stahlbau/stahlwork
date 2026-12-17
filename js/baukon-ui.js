@@ -58,8 +58,9 @@ export function renderKonStart(app) {
   const abw = people.map((k) => ({ k, info: K.dayInfo(k, day) })).filter((x) => x.info && x.info.typ !== "feiertag");
   if (abw.length) {
     const until = (x) => (x.info.rec ? ` bis ${wdName(x.info.rec.bis)} ${shortDate(x.info.rec.bis)}` : x.info.pattern ? " (regelmäßig)" : "");
-    const ac = U.el(`<div class="card"><h3 class="section-title">${day === t ? "Heute" : "Am " + shortDate(day)} abwesend</h3><div class="mon-abw-list">${abw.map((x) => `<button type="button" class="mon-abw-chip kon-abw ${x.info.typ}" data-kid="${h(x.k.id)}" ${x.info.rec ? `data-aid="${h(x.info.rec.id)}"` : ""}><b>${h(x.k.name)}</b> · ${h(ABW_LABEL[x.info.typ])}${h(until(x))}</button>`).join("")}</div></div>`);
-    U.$$("[data-kid]", ac).forEach((b) => { b.onclick = () => { if (b.dataset.aid) openAbw(K.get("abwesenheiten", b.dataset.aid)); else U.go({ view: "konplan" }); }; });
+    const ac = U.el(`<div class="card"><h3 class="section-title">${day === t ? "Heute" : "Am " + shortDate(day)} abwesend</h3><div class="mon-abw-list">${abw.map((x) => `<button type="button" class="mon-abw-chip kon-abw ${x.info.typ}${editable() ? "" : " no-click"}" data-kid="${h(x.k.id)}" ${x.info.rec ? `data-aid="${h(x.info.rec.id)}"` : ""}${editable() ? "" : ' tabindex="-1"'}><b>${h(x.k.name)}</b> · ${h(ABW_LABEL[x.info.typ])}${h(until(x))}</button>`).join("")}</div></div>`);
+    // einzelne Abwesenheit: ihr Fenster; regelmäßige Schul-/Teilzeit-Tage: Fenster des Konstrukteurs (dort festgelegt); nur lesen: nicht anklickbar
+    if (editable()) U.$$("[data-kid]", ac).forEach((b) => { b.onclick = () => { if (b.dataset.aid) openAbw(K.get("abwesenheiten", b.dataset.aid)); else { const k = K.get("konstrukteure", b.dataset.kid); if (k) editPerson(k); } }; });
     app.appendChild(ac);
   }
   const card = U.el(`<div class="card"><h3 class="section-title">${h(title)}${hol ? ` <span class="badge hol-badge">${h(hol)}</span>` : ""}</h3><div class="mon-today kon-today"></div></div>`);

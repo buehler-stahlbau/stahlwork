@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.44.0-beta" />
+  <meta name="app-version" content="3.44.1-beta" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -641,6 +641,7 @@
     .g-abw.schulung { color: #4a3a6b; border-color: #c4aae8; background: #ece4f8; } /* Schulung: hell lila */
     .mon-abw-list { display: flex; flex-wrap: wrap; gap: 6px; }
     .mon-abw-chip { min-height: 34px; font-weight: 500; font-size: .85rem; background: #f3f2ef; border: 1px solid var(--brand-gray-200); }
+    .mon-abw-chip.no-click { cursor: default; pointer-events: none; }
 
     /* Art der Abwesenheit: passt in die Fensterbreite; bei vielen Arten (Azubi, Teilzeit) zweite Zeile statt überstehen */
     .abw-seg { margin-bottom: 6px; display: flex; flex-wrap: wrap; width: 100%; max-width: 100%; box-sizing: border-box; border-radius: 20px; gap: 2px; }
