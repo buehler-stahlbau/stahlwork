@@ -973,7 +973,19 @@ function enableDrag(card, g, days) {
 /* =========================================================
    Bühnen
 ========================================================= */
+// Bühnen, bei denen die BV-Nummer nur als Text eingetippt wurde (vor 3.43.1): mit dem BV verknüpfen
+let buehnenLinked = false;
+function linkBuehnen() {
+  if (buehnenLinked || !editable() || !U.findBV) return;
+  buehnenLinked = true;
+  for (const b of M.list("buehnen")) {
+    const m = !b.bvNumber && String(b.baustelle || "").trim().match(/^(\d{5})(?:\s|$)/);
+    const hit = m && U.findBV(m[1]);
+    if (hit) M.put("buehnen", { ...b, bvNumber: m[1], baustelle: hit.p.title });
+  }
+}
 export function renderMonBuehnen(app) {
+  linkBuehnen();
   const t = M.today();
   app.appendChild(U.el(`<div class="page-head"><h1>Bühnen</h1>${editable() ? `<button class="primary" id="newB" type="button">+ Bühne/Kran</button>` : ""}</div>`));
   const nb = U.$("#newB");
@@ -1117,9 +1129,10 @@ export function modal(title, body, actions, opts = {}) {
 }
 
 // Baustelle wählen: BV aus BauDoc (Nummer, Bauherr, Ort) oder freier Text
-export function siteField(init, canCreate = editable()) {
+// strict: nur ein vorhandenes BV (z. B. Bühnen – gehören immer eindeutig zu einem BV)
+export function siteField(init, canCreate = editable(), { strict = false } = {}) {
   const box = U.el(`<div class="mon-site-field">
-    <label class="field-label">Baustelle (BV)</label>
+    <label class="field-label">${strict ? "BV" : "Baustelle (BV)"}</label>
     <input type="text" class="site-in" placeholder="BV-Nr. oder Name suchen" autocomplete="off" />
     <div class="place-list site-list"></div></div>`);
   const input = box.querySelector(".site-in");
@@ -1154,9 +1167,16 @@ export function siteField(init, canCreate = editable()) {
   input.addEventListener("input", () => { val = { bvNumber: "", baustelle: input.value.trim() }; show(); });
   input.addEventListener("blur", () => setTimeout(() => { if (!listBusy()) listEl.innerHTML = ""; }, 150));
   return { box, value: () => {
-    const m = input.value.trim().match(/^(\d{5})\s+(.*)$/);
-    if (!val.bvNumber && m) return { bvNumber: m[1], baustelle: m[2] };
-    return val.bvNumber ? val : { bvNumber: "", baustelle: input.value.trim() };
+    if (val.bvNumber) return val;
+    const txt = input.value.trim();
+    // BV-Nummer eingetippt (mit oder ohne Name): mit dem vorhandenen BV verknüpfen
+    const m = txt.match(/^(\d{5})(?:\s+(.*))?$/);
+    if (m) {
+      const hit = U.findBV ? U.findBV(m[1]) : null;
+      if (hit) return { bvNumber: m[1], baustelle: hit.p.title };
+      if (m[2] && !strict) return { bvNumber: m[1], baustelle: m[2] };
+    }
+    return { bvNumber: "", baustelle: txt };
   } };
 }
 
@@ -1825,7 +1845,7 @@ export function openBuehne(b, preset = {}, after) {
     typ: preset.typ || "", anzahl: 1, von: preset.von || M.today(), bis: preset.bis || "", abgemeldetAm: "", auftragsNr: "", standort: "", notiz: "" };
   const ro = !editable();
   const body = U.el(`<div class="mon-form"></div>`);
-  const site = siteField(cur);
+  const site = siteField(cur, editable(), { strict: true });
   body.appendChild(site.box);
   // Vermieter alphabetisch, „Bühler (eigene)“ an seiner alphabetischen Stelle
   const vs = [...M.list("vermieter"), { id: "", firma: "Bühler (eigene)" }].sort((a, c) => a.firma.localeCompare(c.firma, "de", { sensitivity: "base" }));
@@ -1904,7 +1924,7 @@ export function openBuehne(b, preset = {}, after) {
   };
   const save = () => {
     const s = site.value();
-    if (!s.bvNumber && !s.baustelle) { toast("Bitte die Baustelle angeben.", "warn"); return false; }
+    if (!s.bvNumber || !(U.findBV && U.findBV(s.bvNumber))) { toast("Bitte das BV aus der Liste wählen – eine Bühne gehört immer zu einem BV.", "warn", 5000); body.querySelector(".site-in").focus(); return false; }
     const bis = body.querySelector(".f-bis").value;
     const von = body.querySelector(".f-von").value;
     if (!von) { toast("Bitte den Mietbeginn angeben.", "warn"); body.querySelector(".f-von").focus(); return false; }

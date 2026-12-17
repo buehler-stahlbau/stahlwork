@@ -118,6 +118,8 @@ BauTer/
   Liegen alle Termine in der Vergangenheit, holt „+ BV einplanen“ das BV wieder in die Planung (`wieder` im Plan).
   BauMon-Übersicht: „Demnächst laut Terminplanung“ (laufende Woche + 2 Wochen, nur BV ohne Einsatz); „ausblenden“ gilt für alle
   (BauMon-Daten, Art `ignoriert`, seit 3.42), Fenster „Ausgeblendete der letzten 4 Wochen“ mit „wieder zeigen“.
+  Bühnen gehören immer zu einem vorhandenen BV (seit 3.43.1): ohne BV aus der Liste kein Speichern; eine eingetippte
+  BV-Nummer wird verknüpft, alte Freitext-Einträge („25076“) beim Öffnen der Bühnen-Ansicht. Einsätze dürfen Freitext haben.
 - **Projektleiter** (seit 3.37): Grunddatum des BV in `_BV/bauvorhaben.json` (`pl`, `plMail`, `plAt` mit eigenem
   Zeitpunkt), änderbar im BV-Fenster und in BauTer. Wer als PL eingetragen wird, bekommt das BV als Favorit und einen Hinweis.
 - **Benutzer und Rechte** (nur Besitzer und Admins): Tabelle mit BauDoc, BauTer (lesen/bearbeiten), BauKon (lesen/bearbeiten, seit 3.42: `kon` = bearbeiten wie bisher, `konRead` = nur lesen), BauMon
