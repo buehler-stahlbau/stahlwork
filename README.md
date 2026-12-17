@@ -128,6 +128,11 @@ BauTer/
   freigegeben (nur einzelne Ordner), findet die App die Ordner darüber und die Rechte-Datei über ihre Kennung
   (Einladungslink `…?ablage=<driveId>~<itemId>~<Name>~<Kennung rechte.json>`, ältere Links ohne 4. Teil gehen weiter).
   Ohne BauDoc-Recht werden dann nur die persönlichen Einstellungen (Ordner `nutzer`) abgeglichen.
+- **Umzug der Ablage** (seit 3.43): `umzug` in `rechte.json` der alten Ablage. `{ state: "sperre" }` – niemand
+  schreibt, Eingaben bleiben auf dem Gerät. `{ state: "fertig", ziel: { driveId, itemId, rightsId, mapId, owner } }` –
+  jedes Gerät wechselt selbst zur neuen Ablage, stellt die gespeicherten OneDrive-Kennungen anhand der Zuordnungsdatei
+  (`mapId`, `{ format: "stahlwork-umzug", map: { alt: neu } }`) um und führt lokale Eingaben mit dem neuen Stand
+  zusammen; ohne Freigabe der neuen Ablage erscheint „Zugang wird noch eingerichtet“. Die alte Ablage bleibt als Sicherung.
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
   komplett auf dem Gerät gehalten, inkl. Fotos.
 - **Andere Bauvorhaben** erscheinen nur in der Liste. Der Inhalt wird beim Öffnen

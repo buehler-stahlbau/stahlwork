@@ -281,6 +281,52 @@ async function dirMapOp(app, data) {
   if (od.DIR_KEYS.every((k) => cur[k] === want[k])) { dirChecked = true; return null; }
   return { ordner: want };
 }
+/* Umzug zu einer neuen Ablage (seit 3.43). In rechte.json der alten Ablage steht
+     umzug: { state: "sperre" }                         – Umzug läuft: niemand schreibt (Eingaben bleiben auf dem Gerät)
+     umzug: { state: "fertig", ziel: { driveId, itemId, rightsId, mapId, owner } } – neue Ablage
+   Die Zuordnung alte -> neue OneDrive-Kennung (Datei mapId in der neuen Ablage, { format: "stahlwork-umzug", map })
+   wird auf den Stand im Gerät angewendet; Änderungskennzeichen werden verworfen, damit alles frisch gelesen und
+   lokale, noch nicht übertragene Eingaben mit dem neuen Stand zusammengeführt werden. Nichts Lokales wird gelöscht.
+   Die alte Ablage bleibt unverändert (Sicherung).
+   Das Umzugswerkzeug kopiert dazu den App-Ordner, ersetzt in allen .json-Dateien alte durch neue Kennungen,
+   benennt BauDoc/_daten/bv-<alte Ordnerkennung>.json entsprechend um und legt die Zuordnung in der neuen Ablage ab. */
+function umzugError(msg) { const e = new Error(msg); e.umzug = true; return e; }
+const zielOk = (z) => !!(z && typeof z === "object" && [z.driveId, z.itemId, z.rightsId, z.mapId].every((x) => ID_OK.test(String(x || ""))));
+const ETAG_KEY = /^(etag|eTag|.*ETag)$/;
+export function remapIds(v, map) {
+  const has = (k) => Object.prototype.hasOwnProperty.call(map, k);
+  const walk = (x) => {
+    if (typeof x === "string") return has(x) ? map[x] : x;
+    if (Array.isArray(x)) return x.map(walk);
+    if (!x || typeof x !== "object") return x;
+    const pr = Object.getPrototypeOf(x);
+    if (pr !== Object.prototype && pr !== null) return x; // z. B. Blob, Date
+    const o = {};
+    for (const [k, y] of Object.entries(x)) o[has(k) ? map[k] : k] = ETAG_KEY.test(k) ? null : walk(y);
+    return o;
+  };
+  return walk(v);
+}
+async function switchAblage(z) {
+  od.needAllScope(); // fremdes OneDrive (auch für den bisherigen Besitzer)
+  let f;
+  try { f = await od.getJsonById(z.mapId, z.driveId); }
+  catch (e) { if (e && e.authRequired) throw e; if (e && (e.status === 403 || e.status === 404)) f = null; else throw e; }
+  const map = f && f.data && f.data.format === "stahlwork-umzug" && f.data.map && typeof f.data.map === "object" ? f.data.map : null;
+  if (!map) throw umzugError("Die Daten sind umgezogen – der Zugang wird noch eingerichtet. Eingaben bleiben auf dem Gerät.");
+  const clean = Object.fromEntries(Object.entries(map).filter(([a, b]) => ID_OK.test(a) && ID_OK.test(String(b))));
+  const st = S.state;
+  const keep = new Set(["view", "accountId", "deviceId", "deviceReport"]);
+  for (const k of Object.keys(st)) if (!keep.has(k)) st[k] = remapIds(st[k], clean);
+  st.rightsOwnETag = null;
+  st.rightsFileId = z.rightsId;
+  st.rightsTampered = null;
+  st.deviceReport = null; // in der neuen Ablage neu melden
+  od.setAblage({ driveId: z.driveId, itemId: z.itemId, owner: z.owner || "", rightsId: z.rightsId });
+  dirChecked = false;
+  await saveNow();
+  try { await od.writeAblagePointer(od.getAblage()); } catch (e) { console.warn("Merkzettel", e); }
+}
 // Kennung der Rechte-Datei merken (Einladungslink, gemeinsame Ablage ohne Freigabe des Hauptordners)
 function rememberRightsId(id) {
   const st = S.state;
@@ -324,7 +370,7 @@ async function trustedRights(app, f, data, me, owner) {
   console.warn("Rechte-Datei außerhalb der App geändert von", by, "– letzte gültige Fassung gilt");
   return good;
 }
-async function syncRights() {
+async function syncRights(depth = 0) {
   const st = S.state;
   const me = String((od.getAccount() || {}).username || "").toLowerCase();
   const owner = !od.getAblage();
@@ -355,6 +401,13 @@ async function syncRights() {
       const e = new Error(`Diese App-Version (${APP_VERSION.replace(/-.*/, "")}) ist veraltet – bitte aktualisieren (mindestens ${minV.replace(/-.*/, "")}). Eingaben bleiben auf dem Gerät.`);
       e.outdated = minV;
       throw e;
+    }
+    // Umzug der Ablage (vom Besitzer eingeleitet): während des Umzugs nichts schreiben, danach zur neuen Ablage wechseln
+    const uz = data.umzug && typeof data.umzug === "object" ? data.umzug : null;
+    if (uz && uz.state === "sperre") throw umzugError("Die Daten werden gerade umgezogen – Eingaben bleiben auf dem Gerät und werden danach übertragen.");
+    if (uz && uz.state === "fertig" && zielOk(uz.ziel) && uz.ziel.itemId !== (app ? app.id : ab && ab.itemId) && depth < 2) {
+      await switchAblage(uz.ziel);
+      return syncRights(depth + 1);
     }
     const r0 = rightsFor(data, me, owner);
     // Ordner-Verzeichnis pflegen (Besitzer/Admins mit Zugriff auf den Hauptordner, einmal je Sitzung)

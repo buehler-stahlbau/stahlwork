@@ -26,7 +26,10 @@ export function setAblage(a) {
   try { ablage ? localStorage.setItem("stahlwork-ablage", JSON.stringify(ablage)) : localStorage.removeItem("stahlwork-ablage"); } catch {}
 }
 // Fremdes OneDrive braucht zusätzlich Files.ReadWrite.All (nur dann anfragen – das eigene OneDrive geht ohne)
-const scopes = () => (ablage ? [...CONFIG.scopes, "Files.ReadWrite.All"] : CONFIG.scopes);
+let allScope = (() => { try { return localStorage.getItem("stahlwork-scope-all") === "1"; } catch { return false; } })();
+const scopes = () => (ablage || allScope ? [...CONFIG.scopes, "Files.ReadWrite.All"] : CONFIG.scopes);
+// Umzug: das neue Ziel liegt in einem fremden OneDrive -> ab jetzt auch dafür anmelden
+export function needAllScope() { allScope = true; try { localStorage.setItem("stahlwork-scope-all", "1"); } catch {} }
 let authError = null; // z. B. Administratorzustimmung nötig
 export function getAuthError() { return authError; }
 
@@ -288,8 +291,8 @@ export async function dirById(key) {
   return f;
 }
 // Datei über ihre Kennung (z. B. die Rechte-Datei, wenn der Hauptordner nicht freigegeben ist)
-export async function getJsonById(itemId) {
-  const res = await gfetch(`${D()}/items/${iid(itemId)}`);
+export async function getJsonById(itemId, driveId) {
+  const res = await gfetch(`${driveId ? `/drives/${iid(driveId)}` : D()}/items/${iid(itemId)}`);
   if (res.status === 404) return null;
   if (!res.ok) throw await toError(res);
   const item = await res.json();
