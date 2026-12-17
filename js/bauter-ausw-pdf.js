@@ -81,7 +81,6 @@ export async function buildAuswPdf({ start: from, weeks = 25, unit = "h", anf: w
   if (withAnf) leg((x, y, w, hh) => hatchPoly([[x, y], [x + w, y], [x + w, y + hh], [x, y + hh]], ANF, 3.5, 0.9), "Anfragen");
   if (withVer) leg((x, y, w, hh) => { alpha(0.33); fill(VER); pdf.rect(x, y, w, hh, "F"); alpha(1); }, "Verschiebung");
   if (withAnf || withVer) leg((x, y, w, hh) => { draw(DARK); pdf.setLineWidth(1.3); pdf.setLineDashPattern([3.5, 2.5], 0); pdf.line(x, y + hh / 2, x + w, y + hh / 2); pdf.setLineDashPattern([], 0); }, "Simulation");
-  if (unit === "t") { font("normal", 9, MUTED); pdf.text(`Soll in Tonnage: ${nf(A.sollStd() / K.FK_DEFAULT)} t je Woche (${nf(A.sollStd())} h ÷ ${fk1(K.FK_DEFAULT)}), Kürzung wie bei den Stunden`, W - ML, ly, { align: "right" }); }
 
   /* ---------- Diagramm ---------- */
   const LABW = 92; // Beschriftungsspalte (Tabelle) = linker Rand des Diagramms
@@ -143,7 +142,7 @@ export async function buildAuswPdf({ start: from, weeks = 25, unit = "h", anf: w
   ty += rows.length * RH;
   font("normal", 8, MUTED);
   const nHand = all.filter((w) => w.soll.hand).length;
-  pdf.text(`Soll automatisch: ${nf(A.sollStd())} h je Woche, Feiertag/Betriebsurlaub −20 % je Tag, Brückentag −10 %, Ferientag −3 %${nHand ? " · * von Hand festgelegt" : ""}`, ML, ty + 2);
+  pdf.text(`Soll automatisch: ${nf(A.sollStd())} h je Woche${unit === "t" ? ` = ${nf(A.sollStd() / K.FK_DEFAULT)} t (÷ ${fk1(K.FK_DEFAULT)})` : ""}, Feiertag/Betriebsurlaub −20 % je Tag, Brückentag −10 %, Ferientag −3 %${nHand ? " · * von Hand festgelegt" : ""}`, ML, ty + 2);
   ty += 22;
 
   /* ---------- Einbezogene Anfragen / Verschiebungen ---------- */
