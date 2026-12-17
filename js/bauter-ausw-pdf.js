@@ -173,7 +173,7 @@ export async function buildAuswPdf({ start: from, weeks = 25, unit = "h", anf: w
   const by = creatorName(getAccount());
   line(ML, FOOT_Y - 11, W - ML, FOOT_Y - 11, LINE, 0.6);
   font("normal", 8, MUTED);
-  pdf.text(`Stand ${formatDateTimeDE(new Date())}${by ? " · erstellt von " + pdfSafe(by) : ""} · DIN A3 quer`, ML, FOOT_Y);
+  pdf.text(`Stand ${formatDateTimeDE(new Date())}${by ? " · erstellt von " + pdfSafe(by) : ""}`, ML, FOOT_Y);
   pdf.text("Seite 1 von 1", W - ML, FOOT_Y, { align: "right" });
   const blob = pdf.output("blob");
   return { blob, filename: `${today()} Auslastung Fertigung KW${isoWeek(startMo)}-${isoWeek(last)} ${startMo.slice(0, 4)}${end.slice(0, 4) !== startMo.slice(0, 4) ? "-" + end.slice(0, 4) : ""}.pdf` };

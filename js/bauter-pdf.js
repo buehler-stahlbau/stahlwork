@@ -314,7 +314,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
     pdf.setPage(n);
     line(ML, FOOT_Y - 12, W - ML, FOOT_Y - 12, LINE, 0.6);
     font("normal", 11, MUTED);
-    pdf.text(`Stand ${created}${by ? " · erstellt von " + pdfSafe(by) : ""} · DIN A0 quer`, ML, FOOT_Y);
+    pdf.text(`Stand ${created}${by ? " · erstellt von " + pdfSafe(by) : ""}`, ML, FOOT_Y);
     pdf.text(`Seite ${n} von ${total}`, W - ML, FOOT_Y, { align: "right" });
   }
   const blob = pdf.output("blob");
