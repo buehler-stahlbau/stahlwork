@@ -780,8 +780,9 @@ export function openMont(m, preset = {}) {
 ========================================================= */
 export function openBU(rec) {
   const ro = !editable();
-  const from = addDays(K.today(), -400);
-  const all = K.list("betriebsurlaub").filter((b) => b.bis >= from).sort((a, b) => a.von.localeCompare(b.von));
+  // nur laufende und kommende (vergangene bleiben gespeichert, z. B. für die Auswertung) – plus der geöffnete
+  const t = K.today();
+  const all = K.list("betriebsurlaub").filter((b) => b.bis >= t || (rec && b.id === rec.id)).sort((a, b) => a.von.localeCompare(b.von));
   const cur = rec ? { ...rec } : { id: null, von: "", bis: "", notiz: "" };
   const line = (b) => `${range(b.von, b.bis)}${b.von.slice(0, 4) !== b.bis.slice(0, 4) || b.von === b.bis ? "" : b.bis.slice(0, 4)}${b.notiz ? " · " + h(b.notiz) : ""}`;
   const body = U.el(`<div class="mon-form ter-form">
