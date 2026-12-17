@@ -116,18 +116,11 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
   // Höhe je BV (RH): wie in der App 3 Rand · Fertigung 15 · 2 · Montage 15 · 3 Rand (Fertigung und Montage dicht beieinander, seit 3.45)
   const HEAD_H = 66, SUM_H = 24, LEG_H = 30, RH_MIN = 21, RH_MAX = 76;
   const availFirst = FOOT_Y - 16 - LEG_H - 2 * SUM_H - (172 + HEAD_H);
-  const availNext = FOOT_Y - 16 - LEG_H - 2 * SUM_H - (92 + HEAD_H);
-  const pages = [];
-  {
-    let i = 0, first = true;
-    do {
-      const avail = first ? availFirst : availNext;
-      const per = Math.max(1, Math.floor(avail / RH_MIN));
-      pages.push(recs.slice(i, i + per));
-      i += per; first = false;
-    } while (i < recs.length);
-  }
-  const RH = Math.max(RH_MIN, Math.min(RH_MAX, Math.floor(availFirst / Math.max(1, pages[0].length))));
+  // immer genau eine Seite (seit 3.45): Zeilen füllen die Seite; bei sehr vielen BV (mehr als ~95 auf A0) werden
+  // Zeilen und Schrift der Zeilen kleiner statt einer zweiten Seite
+  const pages = [recs];
+  const RH = Math.min(RH_MAX, availFirst / Math.max(1, recs.length));
+  const fz = Math.min(1, RH / RH_MIN); // Schriftfaktor in den BV-Zeilen
   const pad = RH * 3 / 38, bh = RH * 15 / 38, gapFM = RH * 2 / 38, rad = Math.min(3, bh / 2);
 
   const WT = K.weekTotals([...new Set(K.list("fertigung").map((f) => f.bvNumber).filter(Boolean))]);
@@ -186,31 +179,31 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
       // Tabelle
       draw(GRAY); pdf.setLineWidth(0.8);
       for (const c of cols) pdf.rect(c.x, ry, c.w, rh, "S");
-      const mid = ry + rh / 2 + FS * 0.35;
-      font("bold", FS, DARK); pdf.text(r.bv, cols[0].x + 6, mid);
+      const mid = ry + rh / 2 + FS * fz * 0.35;
+      font("bold", FS * fz, DARK); pdf.text(r.bv, cols[0].x + 6, mid);
       const cE = cols.find((c) => c.key === "exc");
       if (cE && r.exc.length) { // „EXC 2+3“: Zusatzklassen rot
-        font("normal", FS, DARK);
+        font("normal", FS * fz, DARK);
         const parts = [{ t: "EXC " + r.exc[0], c: DARK }, ...r.exc.slice(1).map((n) => ({ t: "+" + n, c: RED }))];
         let x = cE.x + (cE.w - parts.reduce((a, p) => a + tw(p.t), 0)) / 2;
         for (const p of parts) { color(p.c); pdf.text(p.t, x, mid); x += tw(p.t); }
       }
       const cD = cols.find((c) => c.key === "dv");
-      font("normal", FS, DARK); if (cD && r.dv) pdf.text(r.dv, cD.x + cD.w / 2, mid, { align: "center" });
+      font("normal", FS * fz, DARK); if (cD && r.dv) pdf.text(r.dv, cD.x + cD.w / 2, mid, { align: "center" });
       const cK = cols.find((c) => c.key === "kz");
-      font("bold", FS, DARK); if (r.kz) pdf.text(r.kz, cK.x + cK.w / 2, mid, { align: "center" });
+      font("bold", FS * fz, DARK); if (r.kz) pdf.text(r.kz, cK.x + cK.w / 2, mid, { align: "center" });
       const cA = cols.find((c) => c.key === "au");
-      font("normal", FS, DARK); pdf.text(fit(r.auftrag, cA.w - 12), cA.x + 6, mid);
+      font("normal", FS * fz, DARK); pdf.text(fit(r.auftrag, cA.w - 12), cA.x + 6, mid);
       const cP = cols.find((c) => c.key === "pl");
       if (cP) pdf.text(fit(r.pl, cP.w - 12), cP.x + 6, mid);
       const cT = cols.find((c) => c.key === "t");
       if (r.parts.length > 1 && rh >= 30) {
-        font("bold", FS, DARK); pdf.text(nf(r.t), cT.x + cT.w - 6, ry + rh / 2 - 2, { align: "right" });
-        font("normal", 11, MUTED); pdf.text(fit(r.parts.map(nf).join(" + "), cT.w - 10), cT.x + cT.w - 6, ry + rh / 2 + 12, { align: "right" });
-      } else if (r.t || r.parts.length) { font("bold", FS, DARK); pdf.text(nf(r.t), cT.x + cT.w - 6, mid, { align: "right" }); }
+        font("bold", FS * fz, DARK); pdf.text(nf(r.t), cT.x + cT.w - 6, ry + rh / 2 - 2, { align: "right" });
+        font("normal", 11 * fz, MUTED); pdf.text(fit(r.parts.map(nf).join(" + "), cT.w - 10), cT.x + cT.w - 6, ry + rh / 2 + 12, { align: "right" });
+      } else if (r.t || r.parts.length) { font("bold", FS * fz, DARK); pdf.text(nf(r.t), cT.x + cT.w - 6, mid, { align: "right" }); }
       // Plan: Trennlinie zwischen den BV
       if (k) line(gx, ry, W - ML, ry, SEP, 1.2);
-      if (r.leer) { font("italic", 11, MUTED); pdf.text(r.neu ? "noch ohne neue Termine" : "noch ohne Termine", gx + 6, ry + rh / 2 + 4); }
+      if (r.leer) { font("italic", 11 * fz, MUTED); pdf.text(r.neu ? "noch ohne neue Termine" : "noch ohne Termine", gx + 6, ry + rh / 2 + 4); }
       const fs = K.sectionsOf(r.bv), ms = K.montagenOf(r.bv);
       // Fertigung (gleichzeitige Abschnitte: zwei schmale Spuren an den gemeinsamen Tagen)
       fs.forEach((f, fi) => {
@@ -226,7 +219,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
           else { fill(FERT); pdf.roundedRect(x0, yy, x1 - x0, hh, Math.min(rad, hh / 2), Math.min(rad, hh / 2), "F"); }
           if (f.txt && !pm && !labeled && b - a >= 2) {
             labeled = true;
-            font("bold", 10.5, f.fremd ? NUM : [255, 255, 255]); pdf.text(fit(f.txt, x1 - x0 - 6), x0 + 3, yy + hh / 2 + 3.6);
+            font("bold", 10.5 * fz, f.fremd ? NUM : [255, 255, 255]); pdf.text(fit(f.txt, x1 - x0 - 6), x0 + 3, yy + hh / 2 + 3.6);
           }
         }
       });
@@ -246,8 +239,8 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
           }
           fill(MONT); pdf.roundedRect(x0, yy, x1 - x0, bh, rad, rad, "F");
           if (m.txt && i === 0) {
-            if (b - a >= 2) { font("bold", 10.5, [255, 255, 255]); pdf.text(fit(m.txt, x1 - x0 - 6), x0 + 3, yy + bh / 2 + 3.6); }
-            else { let e = b; while (e < Math.min(last, b + 4) && !occ.has(e + 1)) e++; if (e > b) { font("bold", 10.5, MONT); pdf.text(fit(m.txt, colX(e + 1) - x1 - 4), x1 + 3, yy + bh / 2 + 3.6); } }
+            if (b - a >= 2) { font("bold", 10.5 * fz, [255, 255, 255]); pdf.text(fit(m.txt, x1 - x0 - 6), x0 + 3, yy + bh / 2 + 3.6); }
+            else { let e = b; while (e < Math.min(last, b + 4) && !occ.has(e + 1)) e++; if (e > b) { font("bold", 10.5 * fz, MONT); pdf.text(fit(m.txt, colX(e + 1) - x1 - 4), x1 + 3, yy + bh / 2 + 3.6); } }
           }
         });
       }
@@ -262,10 +255,10 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
         const sa = red(days[w * 7 + 5]), so = red(days[w * 7 + 6]);
         // nur Sa: rechtsbündig am Balkenende, nur So: linksbündig am Balkenanfang (Text bleibt auf dem Balken)
         const [xh, al] = sa === so ? [xm, "center"] : sa ? [xm - 3, "right"] : [xm + 3, "left"];
-        font("bold", 12.5, NUM); pdf.text(nf(v.t), xm, yF + bh / 2 + 4.4, { align: "center" });
+        font("bold", 12.5 * fz, NUM); pdf.text(nf(v.t), xm, yF + bh / 2 + 4.4, { align: "center" });
         const yh = yM + bh / 2 + 4;
-        if (sa || so) onTop.push(() => { font("normal", 11.5, [255, 255, 255]); pdf.text(nf(v.h), xh, yh, { align: al }); });
-        else { font("normal", 11.5, GRAY); pdf.text(nf(v.h), xh, yh, { align: al }); }
+        if (sa || so) onTop.push(() => { font("normal", 11.5 * fz, [255, 255, 255]); pdf.text(nf(v.h), xh, yh, { align: al }); });
+        else { font("normal", 11.5 * fz, GRAY); pdf.text(nf(v.h), xh, yh, { align: al }); }
       }
     });
     y = bodyTop + bodyH;
