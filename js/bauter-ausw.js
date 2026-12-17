@@ -4,7 +4,7 @@
    Ablage in OneDrive:  Stahlwork/BauTer/_daten/auswertung.json  (eigene Datei: ältere App-Versionen
    kennen sie nicht und können sie daher nicht überschreiben). Nur mit dem Recht „BauTer bearbeiten“.
      anfragen:      { name, t, fk, von, bis, on }            – noch nicht beauftragt, nur in der Auswertung
-     verschiebung:  { bvNumber, fid ("" = alle Abschnitte), wo (Wochen, ±), on }  – Planung bleibt unverändert
+     verschiebung:  { bvNumber, fids ([] = alle Abschnitte; seit 3.41, vorher nur fid), fid (nur für ältere Versionen), wo (Wochen, ±), on }  – Planung bleibt unverändert
      soll:          id "std": { h } Standard je Woche; id = Montag "JJJJ-MM-TT": { h } von Hand
    Beim Abgleich gewinnt je Datensatz der neuere Stand; Gelöschtes über Grabsteine (wie bauter.json).
 
@@ -69,7 +69,8 @@ export function cleanRecord(kind, r) {
     case "anfragen": return { ...base, name: s(r.name, 60), t: num(r.t), fk: K.fkRound(r.fk) || K.FK_DEFAULT, von: day(r.von), bis: day(r.bis), on: r.on === true };
     case "verschiebung": {
       const wo = Math.round(Number(r.wo) || 0);
-      return { ...base, bvNumber: /^\d{5}$/.test(String(r.bvNumber || "")) ? String(r.bvNumber) : "", fid: ID_RE.test(String(r.fid || "")) ? r.fid : "", wo: Math.max(-52, Math.min(52, wo)), on: r.on === true };
+      const fids = Array.isArray(r.fids) ? [...new Set(r.fids.filter((x) => ID_RE.test(String(x || ""))))].slice(0, 50) : [];
+      return { ...base, bvNumber: /^\d{5}$/.test(String(r.bvNumber || "")) ? String(r.bvNumber) : "", fid: ID_RE.test(String(r.fid || "")) ? r.fid : "", ...(fids.length ? { fids } : {}), wo: Math.max(-52, Math.min(52, wo)), on: r.on === true };
     }
     case "soll": return r.id === "std" || DAY_RE.test(r.id) ? { ...base, h: num(r.h) } : null;
   }
@@ -164,7 +165,16 @@ export function shifted(f, wo) {
   for (const [mo, v] of Object.entries(f.lock || {})) lock[addDays(mo, n)] = v;
   return { ...f, von: addDays(f.von, n), bis: addDays(f.bis, n), lock };
 }
-export const sectionsFor = (v) => K.sectionsOf(v.bvNumber).filter((f) => !v.fid || f.id === v.fid);
+// gewählte Abschnitte einer Verschiebung ([] = alle); ältere Einträge haben nur fid
+export const fidsOf = (v) => (Array.isArray(v.fids) && v.fids.length ? v.fids : v.fid ? [v.fid] : []);
+export const sectionsFor = (v) => { const ids = fidsOf(v); return K.sectionsOf(v.bvNumber).filter((f) => !ids.length || ids.includes(f.id)); };
+// „alle Abschnitte“ / „Abschnitt 1 + 3“ / „Fertigung“
+export function secLabel(v) {
+  const all = K.sectionsOf(v.bvNumber), ids = fidsOf(v);
+  if (!ids.length) return all.length > 1 ? "alle Abschnitte" : "Fertigung";
+  const nums = all.map((f, i) => (ids.includes(f.id) ? i + 1 : 0)).filter(Boolean);
+  return `Abschnitt${nums.length > 1 ? "e" : ""} ${nums.join(" + ")}`;
+}
 const addWeeks = (out, f, sign) => { for (const w of K.weeksOf(f)) if (w.at) { const o = out[w.mo] || (out[w.mo] = { t: 0, h: 0 }); o.t += sign * w.t; o.h += sign * w.h; } };
 export function anfrageSection(a) { return { von: a.von, bis: a.bis, t: a.t, h: Math.round(a.t * a.fk), lock: {} }; }
 // je Woche (Montag) ab start: { mo, soll, ist, anf, ver } – jeweils { t, h }

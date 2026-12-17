@@ -166,8 +166,7 @@ export async function buildAuswPdf({ start: from, weeks = 25, unit = "h", anf: w
     const fs = A.sectionsFor(x);
     if (!fs.length) return [bvText(x.bvNumber), "nicht mehr in der Planung"];
     const a = fs.reduce((m, f) => (f.von < m ? f.von : m), fs[0].von), b = fs.reduce((m, f) => (f.bis > m ? f.bis : m), fs[0].bis);
-    const secs = K.sectionsOf(x.bvNumber);
-    const what = x.fid ? `Abschnitt ${secs.findIndex((f) => f.id === x.fid) + 1}` : secs.length > 1 ? "alle Abschnitte" : "Fertigung";
+    const what = A.secLabel(x);
     return [bvText(x.bvNumber), `${what} · ${nf(fs.reduce((s, f) => s + f.t, 0))} t · ${kw(a, b)} → ${kw(addDays(a, x.wo * 7), addDays(b, x.wo * 7))} (${x.wo > 0 ? "+" : "−"}${Math.abs(x.wo)} Wo.)`];
   }), "nur Simulation");
 

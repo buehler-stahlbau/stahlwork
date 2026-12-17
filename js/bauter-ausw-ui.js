@@ -92,9 +92,8 @@ export function renderTerAusw(app) {
   const verSub = (v) => {
     const fs = A.sectionsFor(v);
     if (!fs.length) return "nicht mehr in der Planung";
-    const all = K.sectionsOf(v.bvNumber);
     const a = fs.reduce((m, f) => (f.von < m ? f.von : m), fs[0].von), b = fs.reduce((m, f) => (f.bis > m ? f.bis : m), fs[0].bis);
-    const what = v.fid ? `Abschnitt ${all.findIndex((f) => f.id === v.fid) + 1}${fs[0].txt ? " · " + fs[0].txt : ""}` : all.length > 1 ? "alle Abschnitte" : "Fertigung";
+    const what = A.secLabel(v) + (fs.length === 1 && A.fidsOf(v).length && fs[0].txt ? " · " + fs[0].txt : "");
     return `${h(what)} · ${nf(fs.reduce((s, f) => s + f.t, 0))} t · ${kwRange(a, b)} → ${kwRange(addDays(a, v.wo * 7), addDays(b, v.wo * 7))}`;
   };
   const two = U.el(`<div class="aw-two">
@@ -245,29 +244,36 @@ function openVer(v) {
   const bvs = [...new Set(K.list("fertigung").filter((f) => f.bis >= addDays(t, -7)).map((f) => f.bvNumber).filter(Boolean))].sort();
   if (v && v.bvNumber && !bvs.includes(v.bvNumber)) bvs.unshift(v.bvNumber);
   if (!bvs.length) { toast("Keine laufende oder kommende Fertigung in der Planung.", "info"); return; }
-  const d = v ? { ...v } : { id: null, bvNumber: bvs[0], fid: "", wo: 2, on: true };
+  const d = v ? { ...v, fids: [...A.fidsOf(v)], fid: "" } : { id: null, bvNumber: bvs[0], fids: [], fid: "", wo: 2, on: true }; // fid erst beim Speichern
   const body = U.el(`<div class="mon-form ter-form">
     <label class="field-label">Bauvorhaben</label><select class="f-bv">${bvs.map((b) => `<option value="${h(b)}" ${b === d.bvNumber ? "selected" : ""}>${h(bvText(b))}</option>`).join("")}</select>
-    <label class="field-label">Abschnitt</label><div class="chips aw-secs"></div>
+    <label class="field-label">Abschnitte <span class="muted">(einer, mehrere oder alle)</span></label><div class="chips aw-secs"></div>
     <label class="field-label">Verschieben um</label><div class="aw-step"><button type="button" class="aw-sb" data-d="-1" aria-label="früher">−</button><b class="aw-sv"></b><button type="button" class="aw-sb" data-d="1" aria-label="später">+</button></div>
     <p class="ter-hint aw-prev"></p></div>`);
   const $ = (s) => body.querySelector(s);
   const draw = () => {
     const fs = K.sectionsOf(d.bvNumber);
-    if (d.fid && !fs.some((f) => f.id === d.fid)) d.fid = "";
-    $(".aw-secs").innerHTML = [`<button type="button" class="chip ${!d.fid ? "on" : ""}" data-f="">alle</button>`,
-      ...fs.map((f, i) => `<button type="button" class="chip ${d.fid === f.id ? "on" : ""}" data-f="${h(f.id)}">Abschnitt ${i + 1}${f.txt ? " · " + h(f.txt) : ""} · ${nf(f.t)} t · ${kwRange(f.von, f.bis)}</button>`)].join("");
-    U.$$(".aw-secs .chip", body).forEach((c) => { c.onclick = () => { d.fid = c.dataset.f; draw(); }; });
+    // Mehrfachauswahl: „alle“ oder ein bzw. mehrere einzelne Abschnitte
+    d.fids = d.fids.filter((id) => fs.some((f) => f.id === id));
+    if (d.fids.length === fs.length) d.fids = [];
+    $(".aw-secs").innerHTML = [`<button type="button" class="chip ${!d.fids.length ? "on" : ""}" data-f="">alle</button>`,
+      ...fs.map((f, i) => `<button type="button" class="chip ${d.fids.includes(f.id) ? "on" : ""}" data-f="${h(f.id)}">Abschnitt ${i + 1}${f.txt ? " · " + h(f.txt) : ""} · ${nf(f.t)} t · ${kwRange(f.von, f.bis)}</button>`)].join("");
+    U.$$(".aw-secs .chip", body).forEach((c) => { c.onclick = () => {
+      const id = c.dataset.f;
+      d.fids = !id ? [] : d.fids.includes(id) ? d.fids.filter((x) => x !== id) : [...d.fids, id];
+      draw();
+    }; });
     $(".aw-sv").textContent = `${d.wo > 0 ? "+" : d.wo < 0 ? "−" : "±"}${Math.abs(d.wo)} Woche${Math.abs(d.wo) === 1 ? "" : "n"}`;
     const sel = A.sectionsFor(d);
     $(".aw-prev").innerHTML = sel.length ? sel.map((f) => `Abschnitt ${fs.indexOf(f) + 1}: ${kwRange(f.von, f.bis)} → <b>${kwRange(addDays(f.von, d.wo * 7), addDays(f.bis, d.wo * 7))}</b>`).join("<br>") : "";
   };
-  $(".f-bv").onchange = (e) => { d.bvNumber = e.target.value; d.fid = ""; draw(); };
+  $(".f-bv").onchange = (e) => { d.bvNumber = e.target.value; d.fids = []; draw(); };
   U.$$(".aw-sb", body).forEach((b) => { b.onclick = () => { d.wo = Math.max(-52, Math.min(52, d.wo + Number(b.dataset.d))); draw(); }; });
   draw();
   const save = () => {
     if (!d.wo) { toast("Bitte um mindestens eine Woche verschieben.", "warn"); return false; }
-    A.put("verschiebung", d);
+    // fid nur noch für ältere Versionen (kennen nur einen Abschnitt oder „alle“)
+    A.put("verschiebung", { ...d, fid: d.fids.length === 1 ? d.fids[0] : "" });
     changed();
     return true;
   };

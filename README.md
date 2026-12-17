@@ -104,7 +104,7 @@ BauTer/
   Reiter „Auswertung“ (seit 3.39, nur mit „BauTer bearbeiten“): Säulen = Soll-Stunden je Woche (Standard 2.100 h;
   automatisch −20 % je Feiertag/Betriebsurlaubstag, −10 % Brückentag, −3 % je Ferientag BW; je Woche von Hand
   überschreibbar), Linie = Ist laut Planung, darauf die Simulation: Anfragen (schraffiert, Tonnage × Faktor über einen
-  Zeitraum) und Verschiebungen einzelner oder aller Abschnitte eines BV um ± Wochen (türkis) – jeweils anhakbar,
+  Zeitraum) und Verschiebungen eines, mehrerer (seit 3.41) oder aller Abschnitte eines BV um ± Wochen (türkis) – jeweils anhakbar,
   die Planung selbst bleibt unverändert. Umschalter Stunden/Tonnage (Soll in t = Standard ÷ 7,0 = 300 t, gleiche Kürzung, auf 10 t gerundet).
   PDF der Auswertung (DIN A3 quer, 4–32 Wochen, Anfragen/Verschiebung abwählbar; wird nur angezeigt, nicht in der Ablage gespeichert).
   Fremdfertigung (ab 3.40): Schalter am Fertigungs-Abschnitt (Firma in der Beschriftung) – blau schraffiert, zählt beim BV mit,
