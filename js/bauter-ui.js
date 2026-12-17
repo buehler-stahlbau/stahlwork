@@ -183,13 +183,17 @@ function gridHtml(days, bvs, ed) {
       }
     });
     // Montage: Wochenende, Feiertag, Betriebsurlaub ausgespart (einzelne Tage ergänzbar); kurze Balken: Beschriftung daneben
+    // belegte Tage der Montage-Zeile: Beschriftung daneben nur bis zum nächsten Balken (nie verdeckt)
+    const occ = new Set();
+    for (const m of ms) if (!(m.bis < days[0] || m.von > days[last])) for (const [a, b] of segs(m.von, m.bis, (d) => K.isMontageDay(m, d), days)) for (let i = a; i <= b; i++) occ.add(i);
     for (const m of ms) {
       if (m.bis < days[0] || m.von > days[last]) continue;
       segs(m.von, m.bis, (d) => K.isMontageDay(m, d), days).forEach(([a, b], i) => {
         const txt = !m.lief && m.txt && i === 0 ? m.txt : "";
         const inside = txt && b - a >= 2;
         html += `<button type="button" class="b ${m.lief ? "l" : "m"}" data-mid="${h(m.id)}" style="grid-column:${C(a)} / ${C(b) + 1};grid-row:${r + 1}" title="${h(montTitle(m))}">${inside ? `<span>${h(txt)}</span>` : ""}</button>`;
-        if (txt && !inside && b < last) html += `<div class="bl" style="grid-column:${C(b + 1)} / ${C(Math.min(last, b + 4)) + 1};grid-row:${r + 1}">${h(txt)}</div>`;
+        let e = b; while (e < Math.min(last, b + 4) && !occ.has(e + 1)) e++;
+        if (txt && !inside && e > b) html += `<div class="bl" style="grid-column:${C(b + 1)} / ${C(e) + 1};grid-row:${r + 1}">${h(txt)}</div>`;
       });
     }
     // Wochenzahlen je BV (Summe der Abschnitte) in den Sa/So-Zellen

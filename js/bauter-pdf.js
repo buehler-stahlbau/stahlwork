@@ -229,6 +229,9 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
         }
       });
       // Montage / Lieferung
+      // belegte Tage: Beschriftung neben kurzen Balken nur bis zum nächsten Balken
+      const occ = new Set();
+      for (const m of ms) if (!(m.bis < days[0] || m.von > end)) for (const [a, b] of segs(m.von, m.bis, (d) => K.isMontageDay(m, d), days)) for (let k = a; k <= b; k++) occ.add(k);
       for (const m of ms) {
         if (m.bis < days[0] || m.von > end) continue;
         segs(m.von, m.bis, (d) => K.isMontageDay(m, d), days).forEach(([a, b], i) => {
@@ -242,7 +245,7 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
           fill(MONT); pdf.roundedRect(x0, yy, x1 - x0, bh, rad, rad, "F");
           if (m.txt && i === 0) {
             if (b - a >= 2) { font("bold", 10.5, [255, 255, 255]); pdf.text(fit(m.txt, x1 - x0 - 6), x0 + 3, yy + bh / 2 + 3.6); }
-            else if (b < last) { font("bold", 10.5, MONT); pdf.text(fit(m.txt, colX(Math.min(days.length, b + 5)) - x1 - 4), x1 + 3, yy + bh / 2 + 3.6); }
+            else { let e = b; while (e < Math.min(last, b + 4) && !occ.has(e + 1)) e++; if (e > b) { font("bold", 10.5, MONT); pdf.text(fit(m.txt, colX(e + 1) - x1 - 4), x1 + 3, yy + bh / 2 + 3.6); } }
           }
         });
       }
