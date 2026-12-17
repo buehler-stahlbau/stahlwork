@@ -3,13 +3,14 @@
 
    Gespeichert am BV (p.pl, p.plMail, p.plAt) und über _BV/bauvorhaben.json auf alle Geräte
    verteilt (siehe sync.js syncBvIndex: die neuere Änderung gilt).
-   Auswahl: Nutzer der App (Name aus der Geräteliste bzw. aus dem Anmeldenamen) oder ein freier Name.
+   Auswahl: nur Nutzer der App (Name aus der Geräteliste bzw. aus dem Anmeldenamen); freie Namen seit 3.44 nicht mehr
+   (ältere freie Einträge bleiben stehen, bis sie geändert werden).
    Wird ein Nutzer der App als PL eingetragen, bekommt er das BV einmal als Favorit (siehe plFavorites);
    Hinweis in BauDoc nur, wenn ihn jemand anderes eingetragen hat.
 ========================================================= */
 import * as od from "./onedrive.js";
 import { S, saveSoon, allProjects, favoritesChanged } from "./store.js";
-import { escapeHtml as h } from "./util.js";
+import { escapeHtml as h, toast } from "./util.js";
 
 const mailRe = /^[^@\s]{1,80}@[^@\s]{1,120}$/;
 // „max.mustermann@firma.de“ -> „Max Mustermann“ (nur wenn kein Name bekannt ist)
@@ -66,7 +67,7 @@ export function shortName(n) {
   return s.slice(0, i).trim() + (first ? ", " + first.charAt(0).toUpperCase() + "." : "");
 }
 
-// Auswahlliste: Nutzer der App (aus der Rechte-Datei + eigenes Konto) und bisher eingetragene PL-Namen
+// Auswahlliste: Nutzer der App (aus der Rechte-Datei, Geräteliste, eigenes Konto und bisher eingetragene PL mit Anmeldenamen)
 export function plCandidates() {
   const st = S.state;
   const known = (st.plNames && st.plNames.names) || {};
@@ -84,11 +85,11 @@ export function plCandidates() {
     if (!mailRe.test(m)) continue;
     add(userName(m), m);
   }
-  for (const p of allProjects()) if (p.pl) add(plName(p), p.plMail);
+  for (const p of allProjects()) if (p.pl && p.plMail) add(plName(p), p.plMail);
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name, "de", { sensitivity: "base" }));
 }
 
-// PL eines BV setzen (Name frei; mail nur, wenn ein Nutzer der App gewählt wurde)
+// PL eines BV setzen (Nutzer der App: Name + Anmeldename; leer = kein PL)
 export function setPl(p, name, mail) {
   const n = String(name || "").trim().replace(/\s+/g, " ").slice(0, 80);
   const m = n && mailRe.test(String(mail || "")) ? String(mail).toLowerCase() : "";
@@ -101,7 +102,7 @@ export function setPl(p, name, mail) {
 }
 
 // Eingabefeld mit Vorschlägen (wie die Ortsvorschläge): onPick(name, mail) bei Auswahl bzw. beim Verlassen
-export function plField({ id = "", value = "", mail = "", placeholder = "Name" } = {}, onPick) {
+export function plField({ id = "", value = "", mail = "", placeholder = "Nutzer der App" } = {}, onPick) {
   const box = document.createElement("div");
   box.className = "place-field pl-field";
   box.innerHTML = `<input type="text" ${id ? `id="${h(id)}"` : ""} class="pl-in" value="${h(value)}" placeholder="${h(placeholder)}" autocomplete="off" enterkeyhint="done" /><div class="place-list pl-list"></div>`;
@@ -127,11 +128,16 @@ export function plField({ id = "", value = "", mail = "", placeholder = "Name" }
     setTimeout(() => { list.innerHTML = ""; }, 120);
     const v = input.value.trim().replace(/\s+/g, " ");
     if (v === cur.name) return;
-    // frei getippt: passt der Name genau zu einem Nutzer der App, dessen Anmeldename übernehmen
-    const hit = plCandidates().find((c) => c.mail && c.name.toLowerCase() === v.toLowerCase());
-    pick(v, hit ? hit.mail : "");
+    if (!v) { pick("", ""); return; }
+    // getippt: passt der Name genau (oder eindeutig als Teil) zu einem Nutzer der App, diesen übernehmen – freie Namen nicht
+    const xs = plCandidates(), q = v.toLowerCase();
+    const parts = xs.filter((c) => c.name.toLowerCase().includes(q));
+    const hit = xs.find((c) => c.name.toLowerCase() === q) || (parts.length === 1 ? parts[0] : null);
+    if (hit) { pick(hit.name, hit.mail); return; }
+    input.value = cur.name;
+    toast("Projektleiter: bitte einen Nutzer der App aus der Liste wählen.", "warn", 5000);
   });
-  box.value = () => ({ ...cur, name: input.value.trim().replace(/\s+/g, " ") || "" });
+  box.value = () => ({ ...cur });
   return box;
 }
 

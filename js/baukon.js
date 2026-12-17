@@ -11,6 +11,7 @@
      zuteilungen:   { kId, bvNumber, baustelle, von, bis, text, codes: { "JJJJ-MM-TT": "U" } }
      abwesenheiten: { kId, typ: urlaub|krank|ausgleich|schule|arbeit, von, bis, notiz }
                     "arbeit" = Ausnahme: Schul-/Teilzeit-freier Tag wird zum Arbeitstag
+     ausgeblendet:  { bvNumber, by } – Hinweis „Neue Bauvorhaben“ für dieses BV ausgeblendet (gilt für alle, seit 3.44)
 ========================================================= */
 import * as od from "./onedrive.js";
 import { CONFIG } from "./config.js";
@@ -19,7 +20,7 @@ import { newId } from "./util.js";
 import { makeArchive } from "./plan-archive.js";
 import { addDays, mondayOf, parseDay, today, holiday, wdName, shortDate, longDate, krankVorUrlaub } from "./plan-core.js";
 
-export const KINDS = ["konstrukteure", "zuteilungen", "abwesenheiten"];
+export const KINDS = ["konstrukteure", "zuteilungen", "abwesenheiten", "ausgeblendet"];
 const FILE = "baukon.json";
 const TOMB_MAX_AGE = 180 * 24 * 3600 * 1000;
 // Gerät länger nicht abgeglichen als Löschvermerke halten (mit Puffer): Einträge, die nur noch hier liegen
@@ -533,6 +534,7 @@ function cleanRecord0(kind, r) {
       }
       return { ...base, kId: kid(r.kId), bvNumber: /^\d{5}$/.test(r.bvNumber || "") ? r.bvNumber : "", baustelle: s(r.baustelle), von: day(r.von), bis: day(r.bis), text: s(r.text, 120), codes };
     }
+    case "ausgeblendet": return { ...base, bvNumber: /^\d{5}$/.test(r.bvNumber || "") ? r.bvNumber : "", by: s(r.by, 120) };
     case "abwesenheiten": return { ...base, kId: kid(r.kId), typ: r.typ === "arbeit" && r.tzFrei === true ? "frei" : ["krank", "ausgleich", "schule", "schulung", "arbeit", "frei"].includes(r.typ) ? r.typ : "urlaub", von: day(r.von), bis: day(r.bis), notiz: s(r.notiz, 500) };
   }
   return null;

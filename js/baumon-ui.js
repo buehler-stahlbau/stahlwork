@@ -10,7 +10,7 @@ import { buildPlanPdf } from "./baumon-pdf.js";
 import { HOL_SHORT, schoolHoliday } from "./plan-core.js";
 import { abwListHtml, wireAbwList } from "./abw-list.js";
 import * as T from "./bauter.js";
-import { plName, userName } from "./pl.js";
+import { plName, userName, plField } from "./pl.js";
 import * as od from "./onedrive.js";
 let monAbwAll = false; // Personal → Abwesenheit: alle statt der nächsten 14 Tage
 
@@ -191,14 +191,21 @@ function openIgnored() {
   U.$$("[data-show]", body).forEach((b) => { b.onclick = () => { M.remove("ignoriert", b.dataset.show); b.closest(".ter-up-row").remove(); U.render(); }; });
   modal("Ausgeblendet · letzte 4 Wochen", body, [{ label: "Schließen", fn: () => {} }]);
 }
-function upcomingCard(app, t) {
+// anstehende Montagen ohne Einsatz: { ms: angezeigt, nIgn: davon ausgeblendet } – auch für die Zahl am Reiter „Übersicht“
+function upcomingList(t) {
   let ms = [];
-  try { ms = T.upcomingMontagen(t); } catch (e) { console.warn("BauTer", e); return; }
+  try { ms = T.upcomingMontagen(t); } catch (e) { console.warn("BauTer", e); return null; }
   const es = M.list("einsaetze");
   ms = ms.filter((m) => m.lief || !es.some((e) => e.bvNumber === m.bvNumber && e.bis >= t && e.von <= m.bis));
+  const nIgn = ms.filter((m) => ignOf(m)).length;
+  return { ms: ms.filter((m) => !ignOf(m)), nIgn };
+}
+export function monNoticeCount() { const x = upcomingList(M.today()); return x ? x.ms.length : 0; }
+function upcomingCard(app, t) {
   ignCleanup(t);
-  const nIgn = ms.filter((m) => ignOf(m)).length, nRecent = ignRecent().length;
-  ms = ms.filter((m) => !ignOf(m));
+  const x = upcomingList(t);
+  if (!x) return;
+  const { ms, nIgn } = x, nRecent = ignRecent().length;
   if (!ms.length && !nRecent) return;
   const mo = M.mondayOf(t), so = M.addDays(mo, 20);
   const kwA = M.isoWeek(mo), kwB = M.isoWeek(so);
@@ -1207,6 +1214,7 @@ function openNewBV(text, done) {
     <div class="num-exists" hidden></div>
     <label class="field-label">Bauherr / Auftraggeber</label><input type="text" class="f-client" value="${h(client)}" autocomplete="off" />
     <label class="field-label">Bauort</label><div class="place-field"><input type="text" class="f-place" autocomplete="off" placeholder="Ort eingeben" /><div class="place-list f-plist"></div></div>
+    <label class="field-label">Projektleiter <span class="ter-opt">(keine Pflicht)</span></label><div class="f-plbox"></div>
     <p class="muted small-note">Das BV wird wie in BauDoc angelegt und steht dort sofort zur Verfügung.</p></div>`);
   const numEl = body.querySelector(".f-num"), cEl = body.querySelector(".f-client"), pEl = body.querySelector(".f-place");
   // Nummer schon vergeben? -> sofort anzeigen, vorhandenes BV kann direkt übernommen werden
@@ -1223,6 +1231,8 @@ function openNewBV(text, done) {
     if (use) use.onclick = () => { dlg.close(); done(ex.p); };
   };
   numEl.addEventListener("input", checkNum);
+  const plBox = plField({ placeholder: "Nutzer der App" }, null);
+  body.querySelector(".f-plbox").appendChild(plBox);
   let geo = null, busy = false;
   const sug = U.placeSuggest(pEl, body.querySelector(".f-plist"), (g) => { geo = g; });
   const dlg = modal("Neues Bauvorhaben", body, [
@@ -1230,7 +1240,7 @@ function openNewBV(text, done) {
     { label: "Anlegen", cls: "primary", fn: () => {
       if (busy) return false;
       busy = true;
-      U.createBV({ num: numEl.value, client: cEl.value, place: pEl.value, geo }).then((r) => {
+      U.createBV({ num: numEl.value, client: cEl.value, place: pEl.value, geo, pl: plBox.value() }).then((r) => {
         busy = false;
         if (r.pick) { toast("Mehrere Orte passen – bitte den Ort aus der Liste wählen.", "warn", 5000); pEl.focus(); sug.show(r.pick); return; }
         if (r.error) { toast(r.error, "warn", 6000); ({ num: numEl, client: cEl, place: pEl })[r.field]?.focus(); return; }

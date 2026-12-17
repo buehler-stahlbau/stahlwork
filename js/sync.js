@@ -802,6 +802,7 @@ function bvRecord(p) {
     status: isActive(p) ? "active" : "archive", statusAt: Number(p.statusAt) || 0,
     pl: p.pl || "", plMail: p.plMail || "", plAt: Number(p.plAt) || 0,
     folder: (p.remote && p.remote.folderId) || "", folderAt: Number(p.remote && p.remote.folderAt) || 0,
+    createdAt: Number(p.createdAt) || 0, createdBy: p.createdBy || "",
   };
 }
 function cleanBvRecord(r, key) {
@@ -813,6 +814,8 @@ function cleanBvRecord(r, key) {
     pl: String(r.pl || "").slice(0, 80), plMail: /^[^@\s]{1,80}@[^@\s]{1,120}$/.test(String(r.plMail || "")) ? String(r.plMail).toLowerCase() : "", plAt: Number(r.plAt) || 0,
     // bis 3.37 war der Schlüssel die Ordner-ID
     folder: typeof r.folder === "string" ? r.folder : (key && !key.startsWith(KEY_PREFIX) ? key : ""), folderAt: Number(r.folderAt) || 0,
+    // angelegt am/von (seit 3.44, für den Hinweis „Neue Bauvorhaben“ in BauKon) – ändert sich nicht mehr
+    createdAt: Number(r.createdAt) || 0, createdBy: /^[^@\s]{1,80}@[^@\s]{1,120}$/.test(String(r.createdBy || "")) ? String(r.createdBy).toLowerCase() : "",
   };
 }
 const sameJ = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -833,7 +836,7 @@ function projectFromRecord(key, R) {
     docs: R.folder ? null : [], deletedDocs: [], pendingDeletes: [], moveTo: null,
     remote: R.folder ? { folderId: R.folder, baseName: null, etag: null, folderAt: R.folderAt } : { folderAt: R.folderAt },
     updatedAt: 0, rev: 0, dirty: false, bvKey: key, statusAt: R.statusAt,
-    pl: R.pl, plMail: R.plMail, plAt: R.plAt, geo: R.geo,
+    pl: R.pl, plMail: R.plMail, plAt: R.plAt, geo: R.geo, createdAt: R.createdAt, createdBy: R.createdBy,
   };
   setTitleParts(p, R.client, R.place);
   normalizeProject(p);
@@ -916,6 +919,9 @@ async function syncBvIndex(full) {
       // 3) Projektleiter: die neuere Änderung gilt
       if (L.plAt > R.plAt) { next.pl = L.pl; next.plMail = L.plMail; next.plAt = L.plAt; }
       else if (R.plAt > L.plAt) { p.pl = R.pl; p.plMail = R.plMail; p.plAt = R.plAt; }
+      // angelegt am/von: einmal gesetzt, bleibt
+      if (!R.createdAt && L.createdAt) { next.createdAt = L.createdAt; next.createdBy = L.createdBy; }
+      else if (R.createdAt && L.createdAt !== R.createdAt) { p.createdAt = R.createdAt; p.createdBy = R.createdBy; }
       // 4) BauDoc-Ordner: die neuere Angabe gilt (angelegt, ersetzt, entfernt)
       if (L.folder !== R.folder) {
         if (L.folderAt > R.folderAt || (L.folderAt === R.folderAt && L.folder && !R.folder)) { next.folder = L.folder; next.folderAt = L.folderAt; }
@@ -973,7 +979,8 @@ async function syncBvIndex(full) {
 // nur die abgeglichenen Felder (ohne updatedAt und unbekannte Felder)
 function pick(r) {
   return r ? { number: r.number, client: r.client, place: r.place, geo: r.geo || null, status: r.status, statusAt: Number(r.statusAt) || 0,
-    pl: r.pl || "", plMail: r.plMail || "", plAt: Number(r.plAt) || 0, folder: r.folder || "", folderAt: Number(r.folderAt) || 0 } : null;
+    pl: r.pl || "", plMail: r.plMail || "", plAt: Number(r.plAt) || 0, folder: r.folder || "", folderAt: Number(r.folderAt) || 0,
+    createdAt: Number(r.createdAt) || 0, createdBy: r.createdBy || "" } : null;
 }
 // geänderte Felder inkl. Zeitpunkt (für den Vergleich, ob geschrieben werden muss)
 const pickAt = (r) => ({ ...pick(r), changedAt: r.changedAt || 0 });

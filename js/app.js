@@ -26,10 +26,10 @@ import { buildPdf, PDF_MAX_BYTES, sourceBlob, anlageBlob } from "./pdf.js";
 import { makeZip } from "./zip.js";
 import { editPhotoMarks, editPdfMarks, flattenPhoto, markPdf, hasMarks } from "./draw.js";
 import { escapeHtml as h, formatDateDE, formatDateTimeDE, newId, idDate, toast, sanitizeName } from "./util.js";
-import { initMonUI, checkImportLink, renderMonStart, renderMonPlan, renderMonBuehnen, renderMonPersonal, searchMon, openSearchHit, monInfo, montageLaeuft, openBVinMon, modal as monModal } from "./baumon-ui.js";
+import { initMonUI, monNoticeCount, checkImportLink, renderMonStart, renderMonPlan, renderMonBuehnen, renderMonPersonal, searchMon, openSearchHit, monInfo, montageLaeuft, openBVinMon, modal as monModal } from "./baumon-ui.js";
 import { dueBuehnen, orderDueBuehnen, autoSignature, canEdit as monCanEdit, archive as monArchive } from "./baumon.js";
 import { archive as konArchive } from "./baukon.js";
-import { initKonUI, renderKonStart, renderKonPlan, renderKonPersonal, searchKon, openKonHit, openBVinKon, konInfo, checkKonImportLink } from "./baukon-ui.js";
+import { initKonUI, konNoticeCount, renderKonStart, renderKonPlan, renderKonPersonal, searchKon, openKonHit, openBVinKon, konInfo, checkKonImportLink } from "./baukon-ui.js";
 import { canEdit as konCanEdit } from "./baukon.js";
 import { archive as terArchive, canEdit as terCanEdit } from "./bauter.js";
 import { initTerUI, renderTerPlan, openBVinTer, terInfo } from "./bauter-ui.js";
@@ -777,6 +777,9 @@ function updateHeader() {
   setCnt("cntProjects", st.projects.length);
   setCnt("cntArchive", st.archivedProjects.length);
   setCnt("cntMonB", new Set([...dueBuehnen(), ...orderDueBuehnen()].map((b) => b.id)).size); // Bühnen zum Abmelden oder Bestellen
+  // Übersicht: Meldungen (BauMon: anstehende Montagen ohne Einsatz, BauKon: neue BV ohne Zuteilung) – ohne ausgeblendete
+  setCnt("cntMon", st.sparte === "mon" ? monNoticeCount() : 0);
+  setCnt("cntKon", st.sparte === "kon" ? konNoticeCount() : 0);
 
   updateSyncChip();
 }
@@ -1127,6 +1130,7 @@ function renderBvList(app) {
             <input id="newPlace" type="text" placeholder="Bauort" autocomplete="off" enterkeyhint="done" />
             <div class="place-list" id="newPlaceList"></div>
           </div>
+          <div id="newPlBox"></div>
         </div>
         <div class="num-exists" id="numExists" hidden></div>
         <button class="primary block" id="addP" type="button">Bauvorhaben anlegen</button>
@@ -1145,6 +1149,10 @@ function renderBvList(app) {
     // Kein automatisches Weiterspringen (Tab-Gewohnheit); Enter = nächstes Feld
     numEl.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#newClient").focus(); } });
     $("#addP").onclick = () => addProject();
+    // Projektleiter (keine Pflicht): nur Nutzer der App
+    newPl = plField({ id: "newPl", placeholder: "Projektleiter (keine Pflicht)" }, null);
+    $("#newPlBox").appendChild(newPl);
+    loadPlNames(sync.listDevices);
     newGeo = null;
     newPlaceSuggest = attachPlaceSuggest($("#newPlace"), $("#newPlaceList"), (g) => {
       newGeo = g;
@@ -1324,6 +1332,7 @@ function projectRow(p, opt = {}) {
 }
 
 let newPlaceSuggest = null;
+let newPl = null; // PL-Feld im Formular „Neues Bauvorhaben“
 let pickToAdd = false;
 let adding = false;
 
@@ -1382,11 +1391,7 @@ async function addProject() {
       }
     }
   }
-  const p = newProject(num, client, geo ? geo.place : place);
-  if (geo) { p.geo = geo; S.state.mapDirty = true; }
-  S.state.projects.push(p);
-  touchProject(p);
-  favoritesChanged();
+  const p = pushNewProject(num, client, place, geo, newPl && newPl.value());
   addOpen = false;
   justAdded = p.id;
   render();
@@ -1406,7 +1411,19 @@ function openMail(url) {
 
 // BV schnell anlegen (z. B. aus BauMon): gleiche Regeln wie in BauDoc.
 // Ergebnis: { p } | { error, field } | { pick: [Orte] } (mehrere Orte passen -> auswählen lassen)
-async function quickCreateBV({ num, client, place, geo }) {
+// neues BV in die Liste: mit „angelegt am/von“ (Hinweis „Neue Bauvorhaben“ in BauKon) und optional dem PL
+function pushNewProject(num, client, place, geo, pl) {
+  const p = newProject(num, client, geo ? geo.place : place);
+  if (geo) { p.geo = geo; S.state.mapDirty = true; }
+  p.createdAt = Date.now();
+  p.createdBy = String((od.getAccount() || {}).username || "").toLowerCase();
+  if (pl && pl.name && pl.mail) setPl(p, pl.name, pl.mail);
+  S.state.projects.push(p);
+  touchProject(p);
+  favoritesChanged();
+  return p;
+}
+async function quickCreateBV({ num, client, place, geo, pl }) {
   num = String(num || "").trim(); client = String(client || "").trim(); place = String(place || "").trim();
   if (!/^\d{5}$/.test(num)) return { error: "Bitte eine 5-stellige Bauvorhaben-Nummer eingeben (nur Ziffern).", field: "num" };
   if (!client) return { error: "Bitte Bauherr / Auftraggeber eingeben.", field: "client" };
@@ -1424,11 +1441,7 @@ async function quickCreateBV({ num, client, place, geo }) {
       else toast("Ortssuche nicht erreichbar – BV wird ohne Kartenposition angelegt.", "warn", 6000);
     } else toast("Offline: BV wird ohne Kartenposition angelegt.", "warn", 6000);
   }
-  const p = newProject(num, client, geo ? geo.place : place);
-  if (geo) { p.geo = geo; S.state.mapDirty = true; }
-  S.state.projects.push(p);
-  touchProject(p);
-  favoritesChanged();
+  const p = pushNewProject(num, client, place, geo, pl);
   sync.schedule(1500);
   return { p };
 }
@@ -1899,8 +1912,8 @@ function renderBvDetail(app, p) {
     showPlaceGeo(cur);
   });
   showPlaceGeo(p);
-  // Projektleiter: Nutzer der App oder freier Name (für alle änderbar, wie Bauherr und Ort)
-  $("#projPlBox", head).appendChild(plField({ id: "projPl", value: plName(p), mail: p.plMail || "", placeholder: "Nutzer der App oder freier Name" }, (name, mail) => {
+  // Projektleiter: Nutzer der App (für alle änderbar, wie Bauherr und Ort)
+  $("#projPlBox", head).appendChild(plField({ id: "projPl", value: plName(p), mail: p.plMail || "", placeholder: "Nutzer der App" }, (name, mail) => {
     const cur = findProject(p.id);
     if (cur && setPl(cur, name, mail)) sync.schedule(1500);
   }));

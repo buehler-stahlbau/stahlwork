@@ -11,6 +11,7 @@ import { escapeHtml as h, toast } from "./util.js";
 import { modal, siteField } from "./baumon-ui.js";
 import { buildKonPdf } from "./baukon-pdf.js";
 import { abwListHtml, wireAbwList, ABW_DAYS } from "./abw-list.js";
+import { plName, userName } from "./pl.js";
 
 let U = null; // Hilfsfunktionen aus app.js
 export function initKonUI(helpers) { U = helpers; }
@@ -42,6 +43,7 @@ export function renderKonStart(app) {
   const nb = U.$("#konNew");
   if (nb) nb.onclick = () => openZut(null, { von: day });
   const people = K.sortedKonstrukteure();
+  newBvCard(app, day);
   if (!people.length) {
     const empty = U.el(`<div class="card mon-empty-card"><h3>Los geht's</h3>
       <p class="muted">Zuerst die Konstrukteure anlegen – danach in der Planung die Bauvorhaben zuteilen.</p>
@@ -79,6 +81,65 @@ export function renderKonStart(app) {
     box.appendChild(row);
   }
   U.$$("[data-zid]", card).forEach((b) => { b.onclick = () => openZut(K.get("zuteilungen", b.dataset.zid)); });
+  app.appendChild(card);
+}
+
+/* ---------- Neue Bauvorhaben (wie „Demnächst laut Terminplanung“ in BauMon) ----------
+   BV, die in den letzten 4 Wochen angelegt wurden (Bauvorhaben, BauDoc, BauTer, BauMon, BauKon) und in BauKon
+   noch keine Zuteilung haben. „Ausblenden“ gilt für alle (BauKon-Daten, Art „ausgeblendet“); nach 4 Wochen vergessen. */
+const NEW_DAYS = 28, DAY_MS = 86400000;
+const hidOf = (bv) => K.list("ausgeblendet").find((x) => x.bvNumber === bv);
+const hidRecent = () => K.list("ausgeblendet").filter((x) => Date.now() - (x.updatedAt || 0) < NEW_DAYS * DAY_MS).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+function hidCleanup() {
+  if (!editable()) return;
+  for (const x of K.list("ausgeblendet")) if (Date.now() - (x.updatedAt || 0) >= NEW_DAYS * DAY_MS) K.remove("ausgeblendet", x.id);
+}
+function newBvList() {
+  if (!U || !U.projects) return null;
+  const old = Date.now() - NEW_DAYS * DAY_MS;
+  const zs = new Set(K.list("zuteilungen").map((z) => z.bvNumber));
+  const ps = U.projects().filter((p) => (Number(p.createdAt) || 0) > old && p.number && !zs.has(p.number)).sort((a, b) => b.createdAt - a.createdAt);
+  const nIgn = ps.filter((p) => hidOf(p.number)).length;
+  return { ps: ps.filter((p) => !hidOf(p.number)), nIgn };
+}
+export function konNoticeCount() { const x = newBvList(); return x ? x.ps.length : 0; }
+const dayOf = (ms) => { const d = new Date(ms || 0); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+function openHidden() {
+  const list = hidRecent();
+  const row = (x) => {
+    const hit = U.findBV ? U.findBV(x.bvNumber) : null, p = hit ? hit.p : null;
+    return `<div class="ter-up-row"><span class="ter-up-bar k"></span><div class="grow"><b><span class="bv-num">${h(x.bvNumber)}</span> ${h(p ? p.client || p.title : "")}</b>
+      <div class="muted">${p && p.createdAt ? `angelegt am ${h(shortDate(dayOf(p.createdAt)))} · ` : ""}ausgeblendet${x.by ? " von " + h(userName(x.by)) : ""} am ${h(shortDate(dayOf(x.updatedAt)))}</div></div>
+      ${editable() ? `<button type="button" class="link-btn ter-up-ign" data-show="${h(x.id)}">wieder zeigen</button>` : ""}</div>`;
+  };
+  const body = U.el(`<div class="mon-form ter-up">${list.length ? list.map(row).join("") : `<p class="muted">In den letzten 4 Wochen wurde nichts ausgeblendet.</p>`}</div>`);
+  U.$$("[data-show]", body).forEach((b) => { b.onclick = () => { K.remove("ausgeblendet", b.dataset.show); b.closest(".ter-up-row").remove(); U.schedule(); U.render(); }; });
+  modal("Ausgeblendet · letzte 4 Wochen", body, [{ label: "Schließen", fn: () => {} }]);
+}
+function newBvCard(app, day) {
+  hidCleanup();
+  const x = newBvList();
+  if (!x) return;
+  const { ps, nIgn } = x, nRecent = hidRecent().length;
+  if (!ps.length && !nRecent) return;
+  const row = (p) => `<div class="ter-up-row"><span class="ter-up-bar k"></span><div class="grow"><b><span class="bv-num">${h(p.number)}</span> ${h(p.client || p.title)}</b>${p.place ? ` <span class="muted">· ${h(p.place)}</span>` : ""}${p.pl ? ` <span class="muted">· PL ${h(plName(p))}</span>` : ""}
+      <div class="muted">angelegt am ${h(wdName(dayOf(p.createdAt)))} ${h(shortDate(dayOf(p.createdAt)))}${p.createdBy ? " von " + h(userName(p.createdBy)) : ""}</div></div>
+      ${editable() ? `<button type="button" class="secondary small" data-bv="${h(p.number)}">Zuteilung anlegen</button>` : ""}
+      ${editable() ? `<button type="button" class="link-btn ter-up-ign" data-ign="${h(p.number)}" title="BV ausblenden">ausblenden</button>` : ""}</div>`;
+  const card = U.el(`<div class="card ter-up"><h3 class="section-title">Neue Bauvorhaben</h3>
+    <div class="muted ter-up-sub">angelegt in den letzten 4 Wochen · nur BV ohne Zuteilung</div>${ps.map(row).join("")}
+    ${ps.length ? "" : `<p class="muted ter-up-none">Alle neuen Bauvorhaben sind zugeteilt.</p>`}
+    <div class="muted ter-up-foot">${nIgn} ausgeblendet · <button type="button" class="link-btn" data-ign-list>Ausgeblendete der letzten 4 Wochen</button></div></div>`);
+  U.$$("[data-ign]", card).forEach((b) => {
+    b.onclick = () => {
+      K.put("ausgeblendet", { bvNumber: b.dataset.ign, by: String(((U.account && U.account()) || {}).username || "").toLowerCase() });
+      U.schedule(); U.render();
+    };
+  });
+  card.querySelector("[data-ign-list]").onclick = openHidden;
+  U.$$("[data-bv]", card).forEach((b) => {
+    b.onclick = () => { const hit = U.findBV(b.dataset.bv); openZut(null, { bvNumber: b.dataset.bv, baustelle: hit ? hit.p.title : "", von: day }); };
+  });
   app.appendChild(card);
 }
 
