@@ -122,11 +122,11 @@ export function renderTerAusw(app) {
   const open = weekOpen();
   const tab = U.el(`<div class="card aw-tab${open ? " open" : ""}"><button type="button" class="aw-fold" aria-expanded="${open}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><h3>Je Woche</h3><span class="muted">Soll, Ist und Differenz${nHand ? ` · ${nHand} von Hand` : ""}</span></button>
     <div class="aw-body"><div class="aw-lh"><label class="aw-std">Soll Standard <input type="text" inputmode="numeric" class="aw-in" id="awStd" value="${nf(A.sollStd())}" /> h</label></div>
-    <div class="aw-tw"><table><thead><tr><th>Woche</th><th>Soll (${u})</th><th class="aw-why">Grund</th><th>Ist</th><th class="aw-x">Anfragen</th><th class="aw-x">Verschieb.</th><th>Diff.</th></tr></thead><tbody>
+    <div class="aw-tw"><table><thead><tr><th class="aw-cw">Woche</th><th class="aw-cs">Soll (${u})</th><th class="aw-why">Grund</th><th class="aw-cn">Ist</th><th class="aw-x aw-cn">Anfragen</th><th class="aw-x aw-cn">Verschieb.</th><th class="aw-cn">Diff.</th></tr></thead><tbody>
     ${ser.map((w) => {
       const s = sollVal(w.soll), tot = val(w.ist) + val(w.anf) + val(w.ver), d = tot - s;
-      const sc = unit === "h" ? `<input type="text" inputmode="numeric" class="aw-in ${w.soll.hand ? "hand" : ""}" data-mo="${w.mo}" value="${nf(s)}" aria-label="Soll KW ${isoWeek(w.mo)}" />${w.soll.hand ? `<button type="button" class="aw-reset" data-mo="${w.mo}" title="zurück auf automatisch (${nf(w.soll.auto)} h)">Hand ↺</button>` : ""}` : nf(s);
-      return `<tr><td><b>KW ${isoWeek(w.mo)}</b> <span class="muted">${shortDate(w.mo)}</span></td><td class="aw-sc">${sc}</td><td class="aw-why muted">${h(w.soll.hand ? `automatisch: ${nf(unit === "t" ? w.soll.autoT : w.soll.auto)}` : w.soll.why)}</td>
+      const sc = unit === "h" ? `<input type="text" inputmode="numeric" class="aw-in ${w.soll.hand ? "hand" : ""}" data-mo="${w.mo}" value="${nf(s)}" aria-label="Soll KW ${isoWeek(w.mo)}" /><button type="button" class="aw-reset" data-mo="${w.mo}" title="zurück auf automatisch (${nf(w.soll.auto)} h)" ${w.soll.hand ? "" : "hidden"}>Hand ↺</button>` : nf(s);
+      return `<tr><td><b>KW ${isoWeek(w.mo)}</b> <span class="muted">${shortDate(w.mo)}</span></td><td><div class="aw-sc">${sc}</div></td><td class="aw-why muted" title="${h(w.soll.why || "")}">${h(w.soll.hand ? `automatisch: ${nf(unit === "t" ? w.soll.autoT : w.soll.auto)}` : w.soll.why)}</td>
         <td>${nf(val(w.ist))}</td><td class="aw-x anf">${sg(val(w.anf))}</td><td class="aw-x ver">${sg(val(w.ver))}</td><td class="${d > 0 ? "aw-over" : "aw-ok"}">${d > 0 ? "+" : ""}${nf(d)}</td></tr>`;
     }).join("")}</tbody></table></div>
     <p class="muted aw-note">Soll überschreiben: Wert eintragen · „Hand ↺“ setzt auf den automatischen Wert zurück (Feiertag/Betriebsurlaub −20 % je Tag, Brückentag −10 %, Ferientag −3 %).</p></div></div>`);

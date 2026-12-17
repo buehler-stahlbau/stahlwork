@@ -363,12 +363,16 @@
     .aw-tw { overflow-x: auto; } .aw-tab table { border-collapse: collapse; width: 100%; font-size: .84rem; }
     .aw-tab th { text-align: left; font-size: .74rem; color: var(--brand-gray-500); font-weight: 600; padding: 4px 6px; white-space: nowrap; }
     .aw-tab td { padding: 3px 6px; border-top: 1px solid var(--brand-gray-100); font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .aw-sc { display: flex; align-items: center; gap: 6px; } .aw-reset { border: 0; background: none; color: var(--brand-primary); font-size: .74rem; padding: 0 2px; cursor: pointer; }
-    .aw-tab td.aw-why { white-space: normal; font-size: .78rem; } .aw-x.anf { color: #8a6a0e; } .aw-x.ver { color: #1f6b63; }
+    .aw-sc { display: flex; align-items: center; gap: 6px; } .aw-reset { border: 0; background: none; color: var(--brand-primary); font-size: .74rem; padding: 0 2px; cursor: pointer; white-space: nowrap; }
+    .aw-reset[hidden] { display: inline; visibility: hidden; } /* Platz bleibt frei: nichts ruckelt bei Hand-Werten */
+    /* feste Spalten und Zeilenhöhe – Werte ändern verschiebt nichts */
+    .aw-tab table { table-layout: fixed; min-width: 640px; } .aw-tab td { height: 37px; }
+    .aw-tab .aw-cw { width: 110px; } .aw-tab .aw-cs { width: 150px; } .aw-tab .aw-cn { width: 76px; }
+    .aw-tab td.aw-why { font-size: .78rem; overflow: hidden; text-overflow: ellipsis; } .aw-x.anf { color: #8a6a0e; } .aw-x.ver { color: #1f6b63; }
     .aw-over { color: var(--brand-red-dark); font-weight: 700; } .aw-ok { color: var(--ok); }
     .aw-step { display: flex; align-items: center; gap: 12px; } .aw-sb { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--brand-gray-200); background: #fff; font-size: 1.25rem; font-weight: 700; cursor: pointer; } .aw-sv { min-width: 110px; text-align: center; font-size: 1.05rem; }
     .aw-prev { margin-top: 10px; }
-    @media (max-width: 600px){ .aw-svg { min-width: 1100px; } .aw-tab .aw-why, .aw-tab .aw-x { display: none; } .aw-legend { font-size: .74rem; } .aw-tab input.aw-in { width: 62px; } }
+    @media (max-width: 600px){ .aw-svg { min-width: 1100px; } .aw-tab .aw-why, .aw-tab .aw-x { display: none; } .aw-legend { font-size: .74rem; } .aw-tab input.aw-in { width: 62px; } .aw-tab table { min-width: 0; } .aw-tab .aw-cw { width: 96px; } .aw-tab .aw-cs { width: 132px; } .aw-tab .aw-cn { width: 60px; } }
     .ter-unit { display: flex; align-items: center; gap: 6px; } .ter-unit input { flex: 1; min-width: 0; text-align: right; } .ter-unit > span { color: var(--brand-gray-500); font-size: .85rem; }
     .ter-wk-head { display: flex; justify-content: space-between; align-items: baseline; margin: 14px 0 2px; font-size: .88rem; }
     .ter-wk { width: 100%; border-collapse: collapse; font-size: .88rem; }
