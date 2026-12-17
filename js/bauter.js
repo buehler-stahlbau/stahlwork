@@ -248,7 +248,7 @@ export function buAffected(bu, busBefore, busAfter, recs) {
 export function buShrink(old, busBefore, busAfter, recs) {
   const out = [];
   for (const [kind, r] of recs) {
-    if (!(r.von < old.von && r.bis > old.bis) || (r.buOver || []).includes(old.id)) continue; // überschrieben: gewinnt die Tage einfach zurück
+    if (!(r.von < old.von && r.bis > old.bis)) continue;
     const n0 = barDays(kind, r, busBefore);
     const bis = nthDay(kind, r, r.von, n0, busAfter);
     if (n0 && bis < r.bis) { const next = { ...r, bis }; out.push([kind, kind === "montage" ? { ...next, ...extraIn(next) } : next]); }

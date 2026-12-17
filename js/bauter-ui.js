@@ -783,7 +783,7 @@ export function openMont(m, preset = {}) {
 // nur laufende Termine (archivierte bleiben unberührt)
 const barRecs = () => [...K.listMain("fertigung").map((r) => ["fertigung", r]), ...K.listMain("montage").map((r) => ["montage", r])];
 const barKey = (kind, r) => kind + ":" + r.id;
-const sameBar = (a, b) => !!a && a.von === b.von && a.bis === b.bis && JSON.stringify(a.extra || []) === JSON.stringify(b.extra || []) && JSON.stringify(a.buOver || []) === JSON.stringify(b.buOver || []);
+const sameBar = (a, b) => !!a && a.von === b.von && a.bis === b.bis && JSON.stringify(a.extra || []) === JSON.stringify(b.extra || []);
 // speichern; Fertigung: festgehaltene Wochen nur, solange sie noch passen (true = zurückgesetzt)
 function putBar(kind, r) {
   if (kind !== "fertigung") { K.put("montage", r); return false; }
@@ -807,7 +807,7 @@ const buToast = (what, n, reset) => {
 // je betroffenem Balken: verschieben (gleich viele Arbeitstage) oder vom Urlaub überschreiben
 function chooseBuShift(bu, aff, apply) {
   const key = (a) => barKey(a.kind, a.r);
-  const pick = new Map(aff.map((a) => [key(a), a.pre !== false || !a.n1]));
+  const pick = new Map(aff.map((a) => [key(a), true]));
   const what = (a) => a.kind === "fertigung" ? `Fertigung${K.sectionsOf(a.r.bvNumber).length > 1 ? " Abschnitt " + (K.sectionsOf(a.r.bvNumber).findIndex((x) => x.id === a.r.id) + 1) : ""}` : a.r.lief ? "Lieferung" : "Montage";
   const row = (a) => {
     const before = a.r.von < bu.von, lost = a.n0 - a.n1, k = key(a), o = K.get(a.kind, a.r.id) || a.r;
@@ -858,16 +858,11 @@ export function openBU(rec) {
     // geänderter Urlaub: erst wie gelöscht (Balken darüber rücken zusammen), dann wie neu angelegt
     const work = new Map(prev ? K.buShrink(prev, busNow, busMid, barRecs()).map(([k, r]) => [barKey(k, r), [k, r]]) : []);
     const recs = barRecs().map(([k, r]) => work.get(barKey(k, r)) || [k, r]);
-    const marked = (r) => !!prev && (r.buOver || []).includes(prev.id);
-    // vom bisherigen Urlaub überschrieben: bleibt voreingestellt auf „überschreiben“
-    const aff = K.buAffected(nu, busMid, [...busMid, nu], recs).map((a) => ({ ...a, pre: !marked(a.r) }));
+    const aff = K.buAffected(nu, busMid, [...busMid, nu], recs);
     const apply = (picked) => {
-      K.put("betriebsurlaub", nu); // vergibt bei neuem Urlaub die id
+      K.put("betriebsurlaub", nu);
       const out = new Map(work);
-      // Kennzeichen „vom Urlaub überschrieben“: bleibt beim Löschen/Verkürzen fix, statt zusammenzurücken
-      const mark = (r, on) => { const m = (r.buOver || []).filter((id) => id !== nu.id); const x = { ...r, buOver: on ? [...m, nu.id] : m }; if (!x.buOver.length) delete x.buOver; return x; };
-      for (const [k, r] of recs) if (marked(r)) out.set(barKey(k, r), [k, mark(r, false)]);
-      for (const a of aff) { const sh = picked.has(barKey(a.kind, a.r)); out.set(barKey(a.kind, a.r), [a.kind, mark(sh ? a.shifted : a.r, !sh)]); }
+      for (const a of aff) out.set(barKey(a.kind, a.r), [a.kind, picked.has(barKey(a.kind, a.r)) ? a.shifted : a.r]);
       const [n, reset] = putBars(out.values());
       changed();
       buToast("Betriebsurlaub gespeichert", n, reset);
