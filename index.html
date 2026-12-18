@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.45.11" />
+  <meta name="app-version" content="3.45.12" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -335,6 +335,7 @@
     .ter-form .ter-hint b { font-weight: 600; color: var(--brand-gray-700); }
     .ter-exc-t { line-height: 1.4; min-height: 1.4em; } /* Platz immer frei halten: nichts verrutscht beim Wählen */
     .ter-err-s { font-size: .74rem; margin-top: 3px; color: var(--brand-red); font-weight: 600; }
+    .kon-pl { min-height: 1.3em; } /* PL im Fenster Zuteilung: nur Hinweis unter dem BV (ohne BV: Platz bleibt leer) */
     .ter-opt { font-weight: 400; color: var(--brand-gray-500); font-size: .74rem; }
     .ter-form .f-kz { width: 90px; text-transform: uppercase; font-weight: 700; }
     .ter-form .f-kz.err { border-color: var(--brand-red); }

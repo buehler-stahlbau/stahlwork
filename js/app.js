@@ -1197,7 +1197,8 @@ function bvRowSide(p, rr) {
   const mon = rr.mon && p.number ? monInfo(p.number) : null;
   const kon = rr.kon && p.number ? konInfo(p.number) : null;
   const ter = rr.ter && p.number ? terInfo(p.number) : null;
-  // Reihenfolge wie im Menü: Terminplan, Konstruktion, Montage
+  // Projektleiter (Grunddaten, für alle), dann wie im Menü: Terminplan, Konstruktion, Montage
+  if (p.pl) parts.push(`<span class="muted">Projektleiter: ${h(plName(p))}</span>`);
   if (ter) parts.push(`<span class="muted">${h(ter.text)}</span>`);
   if (kon) parts.push(`<span class="muted">${h(kon.text)}</span>`);
   if (mon) parts.push(`<span class="muted">${h(mon.text)}</span>`);

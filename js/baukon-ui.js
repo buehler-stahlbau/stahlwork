@@ -787,6 +787,16 @@ export function openZut(z, preset = {}) {
     <label class="field-label">Konstrukteur</label>${personSelect(cur.kId)}</div>`);
   const site = siteField({ bvNumber: cur.bvNumber, baustelle: cur.baustelle }, editable());
   body.appendChild(site.box);
+  // Projektleiter des BV: nur Info (geändert wird er an den Grunddaten des BV)
+  const plInfo = U.el(`<div class="ter-hint kon-pl"></div>`);
+  const showPl = () => {
+    const s = site.value(), hit = s.bvNumber && U.findBV ? U.findBV(s.bvNumber) : null;
+    plInfo.textContent = hit ? `Projektleiter: ${plName(hit.p) || "nicht hinterlegt"}` : "";
+  };
+  showPl();
+  site.box.addEventListener("sitechange", showPl);
+  site.box.querySelector(".site-in").addEventListener("blur", () => setTimeout(showPl, 200));
+  site.box.appendChild(plInfo);
   body.appendChild(U.el(`<div><div class="grid2 tight"><div><label class="field-label">von</label><input type="date" class="f-von" value="${h(cur.von)}" /></div>
     <div><label class="field-label">bis</label><input type="date" class="f-bis" value="${h(cur.bis)}" /></div></div>
     <label class="field-label">Abschnitt (optional)</label><input type="text" class="f-text" maxlength="120" value="${h(cur.text || "")}" placeholder="z. B. Halle, Bühne, Carport" />

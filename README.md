@@ -136,6 +136,8 @@ BauTer/
   Zeitpunkt), änderbar im BV-Fenster und in BauTer. Wer als PL eingetragen wird, bekommt das BV als Favorit und einen Hinweis.
   Seit 3.44: nur Nutzer der App (keine freien Namen; alte freie Einträge bleiben, bis sie geändert werden); bei jedem Anlegen
   eines BV (Bauvorhaben-Liste, Fenster „Neues Bauvorhaben“ in BauMon/BauKon/BauTer) wählbar, keine Pflicht.
+  PL als Info (seit 3.45.12): in der Bauvorhaben-Liste (rechte Spalte, für alle) und im BauKon-Fenster „Zuteilung“ als Hinweis
+  unter dem BV (nicht änderbar; ohne gewähltes BV leer).
 - **Neue Bauvorhaben in BauKon** (seit 3.44): BV mit `createdAt`/`createdBy` (in `_BV/bauvorhaben.json`, ändert sich nicht)
   aus den letzten 4 Wochen ohne Zuteilung stehen in der BauKon-Übersicht; „ausblenden“ gilt für alle (BauKon-Daten, Art
   `ausgeblendet`), Fenster „Ausgeblendete der letzten 4 Wochen“ wie in BauMon. Zahl am Reiter „Übersicht“ (BauMon und BauKon)
