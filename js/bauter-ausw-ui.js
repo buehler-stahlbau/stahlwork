@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* =========================================================
    BauTer – Reiter „Auswertung“ (nur mit „BauTer bearbeiten“)
    Säulen = Soll je Woche, Linie = Ist (Fertigung laut Planung), darauf die Simulation:

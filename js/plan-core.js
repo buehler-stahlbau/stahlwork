@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* =========================================================
    Planung – gemeinsame Grundlage für BauMon und BauKon
    Datum (Tage als "JJJJ-MM-TT"), Kalenderwochen, Feiertage Baden-Württemberg

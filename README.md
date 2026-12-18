@@ -1,5 +1,9 @@
 # Stahlwork
 
+> © 2026 Friedrich Bühler GmbH & Co. KG – **alle Rechte vorbehalten.** Der Quellcode ist öffentlich einsehbar,
+> darf aber ohne schriftliche Zustimmung weder genutzt, kopiert, verändert noch weitergegeben werden (siehe [LICENSE](LICENSE)).
+> Ausgenommen sind die Bibliotheken Dritter im Ordner `vendor`.
+
 Baustellendokumentation als App (Home-Bildschirm auf iPhone/Android) und als
 Browser-Anwendung am PC – auch offline. Mit Microsoft-Anmeldung werden die Daten
 über OneDrive abgeglichen, je Nutzer auf allen seinen Geräten.

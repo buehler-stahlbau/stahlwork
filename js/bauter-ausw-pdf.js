@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* =========================================================
    BauTer – Auswertung „Auslastung Fertigung“ als PDF (DIN A3 quer)
    Oben das Diagramm wie in der App (Soll-Säulen, Ist-Linie, Anfragen schraffiert, Verschiebung türkis,

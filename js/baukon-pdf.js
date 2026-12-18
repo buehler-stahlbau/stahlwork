@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* =========================================================
    BauKon – Einteilung der Konstrukteure als PDF (A3 quer, 3 bis 7 Wochen, Mo–Fr)
    Gleiche Darstellung wie in der App: Balken grau (Stahlbau) / braunrot (Rohbau), Ton im Wechsel

@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 // Personal → Abwesenheit (BauMon und BauKon): kurze Liste
 //  - Standard: nur die nächsten 14 Tage, optional „Alle“ (laufende und kommende)
 //  - gleicher Zeitraum + gleiche Art bei mehreren Personen (z. B. Betriebsurlaub) = eine Zeile, aufklappbar

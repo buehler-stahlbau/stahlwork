@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* Startwächter (klassisches Skript, läuft vor der App):
    Startet die App nicht (z. B. halb aktualisierter Offline-Speicher nach einem Update),
    erscheint nach kurzer Zeit ein Hinweis mit "Neu laden". Dabei wird nur der

@@ -1,10 +1,11 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* =========================================================
    Service Worker – App funktioniert auch ohne Netz.
    Strategie: erst Netz (damit Updates sofort ankommen),
    bei fehlendem Netz der zwischengespeicherte Stand.
    Bei jeder neuen Version CACHE hochzählen.
 ========================================================= */
-const CACHE = "stahlwork-3.45.10-1";
+const CACHE = "stahlwork-3.45.11-1";
 const ASSETS = [
   "./",
   "./index.html",

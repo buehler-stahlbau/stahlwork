@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* =========================================================
    BauMon – Planung als PDF (A3 quer)
    Kopf wie bei BauDoc: Anschrift links, Logo rechts, Linie mit rotem Akzent.

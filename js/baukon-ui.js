@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* =========================================================
    BauKon – Einteilung der Konstrukteure (Oberfläche)
    Reiter: Planung (Kalender Mo–Fr, eine Zeile je Konstrukteur) · Personal

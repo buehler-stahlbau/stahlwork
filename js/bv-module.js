@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* =========================================================
    Was hängt in den Modulen an einem BV? (seit 3.45)
    Archivieren: künftige Termine (Beginn nach heute) in BauTer, BauMon, BauKon entfernen – Vergangenes und

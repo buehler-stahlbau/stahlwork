@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* Diagnose: was kann der Browser auf diesem Gerät? (ohne App-Code, ohne Daten zu ändern;
    legt nur eine kleine Test-Datenbank an und löscht sie wieder) */
 (function () {

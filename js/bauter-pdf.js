@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* =========================================================
    BauTer – Terminplan als PDF (DIN A0 quer, wird geplottet)
    Links die Tabelle: BV-Nr. | (EXC | DV) | Kürzel | Auftrag (Bauherr, Ort) | (Farbe) | (PL) | Tonnage,

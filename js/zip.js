@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* =========================================================
    Einfache ZIP-Datei (ohne Komprimierung – JPG sind bereits komprimiert)
    für Browser ohne Ordnerzugriff (z. B. Firefox)

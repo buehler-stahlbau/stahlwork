@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* =========================================================
    OneDrive über Microsoft Graph
    - Anmeldung mit dem Firmenkonto (MSAL, Redirect – funktioniert

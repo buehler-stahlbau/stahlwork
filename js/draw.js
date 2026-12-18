@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* =========================================================
    Markieren: Fotos und PDF-Anlagen (Vollbild-Editor)
    - Stift (4 Farben, 3 Stärken), Textfeld, Radiergummi (ganze Markierungen), Rückgängig, Alle löschen

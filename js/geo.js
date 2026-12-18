@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* =========================================================
    Orte & Karte
    - Ortssuche über OpenStreetMap (Nominatim): beim Eintippen des Bauorts

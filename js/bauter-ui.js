@@ -1,3 +1,4 @@
+/* © 2026 Friedrich Bühler GmbH & Co. KG – alle Rechte vorbehalten. Nutzung nur mit schriftlicher Zustimmung (siehe LICENSE). */
 /* =========================================================
    BauTer – Terminplanung (Oberfläche)
    Ein Reiter „Planung“: je BV eine Zeile – oben blau die Fertigung (Abschnitte), unten rot die Montage.
