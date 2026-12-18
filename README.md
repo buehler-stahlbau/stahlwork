@@ -26,6 +26,9 @@ js/backup.js          Sicherung speichern / laden
 js/bauter.js          BauTer: Daten + Abgleich (Terminplanung)
 js/bauter-ui.js       BauTer: Plan, Fenster
 js/bauter-pdf.js      BauTer: PDF DIN A0 quer
+js/bautag.js          Bautagesbericht: Daten + Abgleich + Auszug aus der Montageplanung
+js/bautag-ui.js       Bautagesbericht: Liste, Richtmeister-Ansicht, Formular, Wetter, PDF-Fenster
+js/bautag-pdf.js      Bautagesbericht: PDF A4 hoch
 js/pl.js              Projektleiter (Vorschläge, Favorit-Automatik)
 js/bv-module.js       BV archivieren/löschen: Einträge in BauTer, BauMon, BauKon
 vendor/               jsPDF 2.5.1, MSAL Browser 2.39.0, pdf.js 3.11, Leaflet 1.9.4
@@ -53,6 +56,12 @@ BauTer/
     bauter.json                      Pläne, Fertigungsabschnitte, Montagen, Betriebsurlaub
     bauter-archiv-<Jahr>.json        vorbei seit mehr als 12 Monaten (wie BauKon)
   Terminplan/                        erstellte PDFs („<Datum> Terminplanung KW…“)
+Baustelle/                           Bautagesbericht (seit 3.46), eigene Freigabe
+  _daten/
+    bautag.json                      Berichte und entfallene Tage
+    bautag-archiv-<Jahr>.json        älter als 120 Tage
+    auszug.json                      Einsätze aus BauMon (Tag, BV, Trupp, Richtmeister, Personenzahl – keine Namen)
+  PDF/                               „<BV> Bautagesbericht KW…“ bzw. „… gesamt“ (gleicher Zeitraum wird überschrieben)
 ```
 
 - **Bauvorhaben** (Menü ganz oben, für alle Nutzer): Reiter Liste, Karte, Archiv.
@@ -143,10 +152,16 @@ BauTer/
   `ausgeblendet`), Fenster „Ausgeblendete der letzten 4 Wochen“ wie in BauMon. Zahl am Reiter „Übersicht“ (BauMon und BauKon)
   = angezeigte Meldungen ohne ausgeblendete. Ältere BV (ohne `createdAt`) erscheinen nicht.
 - **Benutzer und Rechte** (nur Besitzer und Admins): Tabelle mit BauDoc, BauTer (lesen/bearbeiten), BauKon (lesen/bearbeiten, seit 3.42: `kon` = bearbeiten wie bisher, `konRead` = nur lesen), BauMon
-  und Admin; „+ Benutzer“ neben der Überschrift. Admins und Besitzer haben eigene Modul-Häkchen
+  und Admin; „+ Benutzer“ neben der Überschrift.
+  **BauTag** (Bautagesbericht, seit 3.46, Reiter in BauMon): verwalten = automatisch mit BauMon (alle BV, auch
+  Abgeschicktes ändern/löschen, PDF, Nummern festschreiben); schreiben (`tag`) = Richtmeister, nur die eigenen
+  eingeteilten Tage (Verknüpfung „Nutzer der App“ beim Richtmeister in BauMon → Personal), nach dem Abschicken nicht
+  mehr änderbar; lesen (`tagRead`) = alle BV ansehen und PDF erstellen. Berichtsnummern laufen nach Datum und werden mit
+  der ersten PDF des Montageleiters festgeschrieben; Nachträge danach: „X.k“, zwei Trupps am selben Tag „a/b“.
+  Wetter: vormittags/nachmittags vom Deutschen Wetterdienst (Bright Sky, Kartenposition des BV), antippen zum Ändern. Admins und Besitzer haben eigene Modul-Häkchen
   (Besitzer: `ownerRights` in `rechte.json`). Die E-Mail-Signatur sehen nur Nutzer mit BauMon.
 - **Ordner-Verzeichnis** (seit 3.43): `ordner` in `rechte.json` (Kennungen von `_BV`, `_Geraete`, `BauDoc`,
-  `BauDoc/_daten/nutzer`, `BauMon`, `BauKon`, `BauTer`; pflegt der Besitzer bzw. ein Admin). Ist der Hauptordner nicht
+  `BauDoc/_daten/nutzer`, `BauMon`, `BauKon`, `BauTer`, `Baustelle`; pflegt der Besitzer bzw. ein Admin). Ist der Hauptordner nicht
   freigegeben (nur einzelne Ordner), findet die App die Ordner darüber und die Rechte-Datei über ihre Kennung
   (Einladungslink `…?ablage=<driveId>~<itemId>~<Name>~<Kennung rechte.json>`, ältere Links ohne 4. Teil gehen weiter).
   Ohne BauDoc-Recht werden dann nur die persönlichen Einstellungen (Ordner `nutzer`) abgeglichen.
@@ -157,7 +172,7 @@ BauTer/
   zusammen; ohne Freigabe der neuen Ablage erscheint „Zugang wird noch eingerichtet“. Die alte Ablage bleibt als Sicherung.
 - **Zugriffe je Ordner** (seit 3.43): Passend zu den Rechten setzt die App die Freigaben je Ordner (Rechte-Datei
   lesen, Admins bearbeiten; `_BV`, `_Geraete`, `nutzer` bearbeiten; BauDoc/BauMon mit Recht bearbeiten; BauTer
-  bearbeiten bzw. lesen mit BauTer- oder BauMon-Recht; BauKon bearbeiten bzw. lesen). Setzen kann das nur der Besitzer der
+  bearbeiten bzw. lesen mit BauTer- oder BauMon-Recht; BauKon bearbeiten bzw. lesen; Baustelle bearbeiten mit BauTag). Setzen kann das nur der Besitzer der
   Ablage: auf seinem Gerät automatisch, sonst auf dem Gerät eines Admins, der unter „Benutzer und Rechte“ zusätzlich das
   **Besitzer-Konto verbunden** hat (gearbeitet wird weiter mit dem eigenen Konto). Was gesetzt ist, steht je Person in
   `rechte.json` (`freigaben`); weicht es vom Soll ab, zeigt die Liste „Freigabe ausstehend“. Freigaben anderer Personen

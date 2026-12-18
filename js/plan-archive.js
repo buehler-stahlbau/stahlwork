@@ -31,7 +31,8 @@ export const KEEP_DAYS = 365; // so lange bleiben vorbei Einträge in der Hauptd
    toFile    (data) => data für die Datei (optional)
    state     () => Zustand der Hauptdaten (mon()/kon())
    canEdit   () => darf schreiben
-   folder    async () => _daten-Ordner */
+   folder    async () => _daten-Ordner
+   keepDays  so lange bleiben vorbei Einträge in der Hauptdatei (Standard KEEP_DAYS) */
 export function makeArchive(opts) {
   const KINDS = Object.keys(opts.ends);
   const fileOf = (y) => `${opts.key}-archiv-${y}.json`;
@@ -50,7 +51,7 @@ export function makeArchive(opts) {
   const blank = () => ({ data: Object.fromEntries(KINDS.map((k) => [k, {}])), tomb: {}, etag: null, dirty: false, loaded: false, fresh: false });
   const yearObj = (y) => { if (!years.has(y)) years.set(y, blank()); return years.get(y); };
 
-  function cutoff() { return addDays(today(), -KEEP_DAYS); }
+  function cutoff() { return addDays(today(), -(opts.keepDays || KEEP_DAYS)); }
   function endOf(kind, rec) { const f = opts.ends[kind]; return (f && rec && f(rec)) || ""; }
   function isOld(kind, rec) { const e = endOf(kind, rec); return !!e && e < cutoff(); }
   function yearOf(kind, rec) { return Number(endOf(kind, rec).slice(0, 4)); }

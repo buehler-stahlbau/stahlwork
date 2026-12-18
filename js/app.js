@@ -35,6 +35,7 @@ import { canEdit as konCanEdit } from "./baukon.js";
 import { archive as terArchive, canEdit as terCanEdit } from "./bauter.js";
 import { initTerUI, renderTerPlan, openBVinTer, terInfo } from "./bauter-ui.js";
 import { initAuswUI, renderTerAusw } from "./bauter-ausw-ui.js";
+import { renderTag, initTagUI, tagNoticeCount } from "./bautag-ui.js";
 import * as bvMod from "./bv-module.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -480,7 +481,7 @@ let loginError = "";
    Eigenes OneDrive = alles. Gemeinsame Ablage = Rechte aus rechte.json (beim Abgleich geladen). */
 function currentRights() {
   // eigenes OneDrive: Besitzer – Module nach eigenen Häkchen (beim Abgleich geladen), vorher alle
-  if (!od.isConfigured() || !od.getAblage()) return (od.isConfigured() && S.state.rights && S.state.rights.owner) ? S.state.rights : { doc: true, mon: true, kon: true, konEdit: true, ter: true, terEdit: true, admin: true, owner: true };
+  if (!od.isConfigured() || !od.getAblage()) return (od.isConfigured() && S.state.rights && S.state.rights.owner) ? S.state.rights : { doc: true, mon: true, kon: true, konEdit: true, ter: true, terEdit: true, tag: true, tagWrite: true, tagAdmin: true, admin: true, owner: true };
   return S.state.rights || null;
 }
 function renderAccessPage(app, kind) {
@@ -664,7 +665,9 @@ function updateToTop() {
 }
 window.addEventListener("scroll", () => { if (!toTopRaf) toTopRaf = requestAnimationFrame(updateToTop); }, { passive: true });
 
-const MON_VIEWS_UI = ["mon", "monplan", "monbuehnen", "monpersonal"];
+const MON_VIEWS_UI = ["mon", "monplan", "monbuehnen", "monpersonal", "montag"];
+// Sparte erlaubt? BauMon auch mit BauTag allein (nur Reiter Bautagesbericht)
+const spAllowed = (r, sp) => !!(r && (r[sp] || (sp === "mon" && r.tag)));
 const KON_VIEWS_UI = ["konplan", "kon", "konpersonal"];
 const TER_VIEWS_UI = ["terplan", "terausw"]; // BauTer: Planung, Auswertung (nur mit „bearbeiten“)
 // Modul öffnet mit dem ersten Reiter (Planung)
@@ -694,13 +697,16 @@ function renderInner() {
     return;
   }
   // Sparte ohne Recht -> auf die erste erlaubte wechseln
-  if (S.state.sparte !== "bv" && !rights[S.state.sparte]) {
-    const sp = sync.RIGHT_KEYS.find((x) => rights[x]) || "bv";
+  if (S.state.sparte !== "bv" && !spAllowed(rights, S.state.sparte)) {
+    const sp = sync.RIGHT_KEYS.find((x) => spAllowed(rights, x)) || "bv";
     S.state.sparte = sp;
     if (S.state.view !== "settings") S.state.view = START_VIEW[sp];
   }
   // Ansicht passt nicht zum Modul (z. B. nach dem Wechsel) -> Startansicht des Moduls
   if (S.state.view !== "settings" && !VIEWS_OF[S.state.sparte].includes(S.state.view)) S.state.view = START_VIEW[S.state.sparte];
+  // nur Bautagesbericht (ohne BauMon): nur dieser Reiter; ohne BauTag kein Bautagesbericht
+  if (S.state.sparte === "mon" && !rights.mon && S.state.view !== "settings") S.state.view = "montag";
+  if (S.state.view === "montag" && !rights.tag) S.state.view = START_VIEW.mon;
   if (S.state.view === "terausw" && !terCanEdit()) S.state.view = "terplan"; // Auswertung nur mit „BauTer bearbeiten“
   updateHeader();
   const st = S.state;
@@ -716,6 +722,7 @@ function renderInner() {
     if (st.view === "monplan") renderMonPlan(app);
     else if (st.view === "monbuehnen") renderMonBuehnen(app);
     else if (st.view === "monpersonal") renderMonPersonal(app);
+    else if (st.view === "montag") renderTag(app);
     else renderMonStart(app);
   }
   else if (st.sparte === "kon") {
@@ -745,6 +752,7 @@ function updateHeader() {
     tabMonPlan: "monplan",
     tabMonBuehnen: "monbuehnen",
     tabMonPersonal: "monpersonal",
+    tabMonTag: "montag",
     tabKonPlan: "konplan",
     tabKon: "kon",
     tabKonPersonal: "konpersonal",
@@ -755,6 +763,9 @@ function updateHeader() {
   document.body.classList.toggle("sparte-bv", st.sparte === "bv" && !inSettings);
   document.body.classList.toggle("sparte-doc", st.sparte === "doc" && !inSettings);
   document.body.classList.toggle("sparte-mon", st.sparte === "mon");
+  const rh = currentRights() || {};
+  document.body.classList.toggle("mon-tag", !!rh.tag); // Reiter Bautagesbericht
+  document.body.classList.toggle("mon-only-tag", !rh.mon && !!rh.tag); // nur Bautagesbericht: übrige BauMon-Reiter aus
   document.body.classList.toggle("sparte-kon", st.sparte === "kon");
   document.body.classList.toggle("sparte-ter", st.sparte === "ter");
   document.body.classList.toggle("ter-edit", st.sparte === "ter" && terCanEdit());
@@ -782,6 +793,7 @@ function updateHeader() {
   // Übersicht: Meldungen (BauMon: anstehende Montagen ohne Einsatz, BauKon: neue BV ohne Zuteilung) – ohne ausgeblendete
   setCnt("cntMon", st.sparte === "mon" ? monNoticeCount() : 0);
   setCnt("cntKon", st.sparte === "kon" ? konNoticeCount() : 0);
+  setCnt("cntMonT", st.sparte === "mon" ? tagNoticeCount() : 0); // fehlende Bautagesberichte
 
   updateSyncChip();
 }
@@ -801,7 +813,7 @@ function openDrawer() {
   const rr = currentRights() || {};
   const item = (sp) => {
     const on = st.sparte === sp.id && st.view !== "settings";
-    const allowed = !!rr[sp.id];
+    const allowed = spAllowed(rr, sp.id);
     return `<button type="button" class="drawer-item ${on ? "active" : ""} ${allowed ? "" : "disabled"}" data-sparte="${sp.id}" aria-current="${on ? "true" : "false"}" ${allowed ? "" : 'aria-disabled="true"'}>
       <span class="d-ico${sp.icon ? " img" : ""}">${sp.icon ? `<img src="${h(sp.icon)}" alt="">` : SPARTE_ICONS[sp.id] || ""}</span>
       <span class="d-text"><b>${h(sp.name)}</b><small>${allowed ? h(sp.desc) : "keine Berechtigung"}</small></span>
@@ -812,13 +824,13 @@ function openDrawer() {
   const bvOn = st.sparte === "bv" && st.view !== "settings";
   $("#drawerBv").innerHTML = `<button type="button" class="drawer-item ${bvOn ? "active" : ""}" data-sparte="bv" aria-current="${bvOn ? "true" : "false"}">
       <span class="d-ico img"><img src="sparte-bauvorhaben.svg" alt=""></span><span class="d-text"><b>Bauvorhaben</b><small>Liste, Karte, Archiv</small></span>${bvOn ? CHECK_ICO : ""}</button><div class="drawer-sep"></div>`;
-  $("#drawerSparten").innerHTML = SPARTEN.filter((sp) => rr[sp.id]).map(item).join("");
-  const off = SPARTEN.filter((sp) => !rr[sp.id]);
+  $("#drawerSparten").innerHTML = SPARTEN.filter((sp) => spAllowed(rr, sp.id)).map(item).join("");
+  const off = SPARTEN.filter((sp) => !spAllowed(rr, sp.id));
   $("#drawerInactive").innerHTML = off.length ? `<div class="drawer-sep"></div><div class="drawer-title">Nicht freigeschaltet</div>${off.map(item).join("")}` : "";
   $$("#drawer [data-sparte]").forEach((b) => {
     b.onclick = () => {
       const sp = b.dataset.sparte;
-      if (sp !== "bv" && !(currentRights() || {})[sp]) { toast("Keine Berechtigung für dieses Modul.", "warn", 3500); return; }
+      if (sp !== "bv" && !spAllowed(currentRights() || {}, sp)) { toast("Keine Berechtigung für dieses Modul.", "warn", 3500); return; }
       closeDrawer();
       if (sp === st.sparte && st.view !== "settings" && !st.selectedProjectId) { window.scrollTo(0, 0); return; }
       go({ sparte: sp, view: START_VIEW[sp], selectedProjectId: null, selectedDocId: null });
@@ -3191,7 +3203,7 @@ function devLines(mail, minV) {
 }
 
 // Module mit eigenem Recht (neue Module hier ergänzen – Tabelle und Fenster passen sich an)
-const RIGHT_MODS = [["doc", "BauDoc"], ["ter", "BauTer"], ["kon", "BauKon"], ["mon", "BauMon"]];
+const RIGHT_MODS = [["doc", "BauDoc"], ["ter", "BauTer"], ["kon", "BauKon"], ["mon", "BauMon"], ["tag", "BauTag"]];
 const RIGHT_KEYS_UI = RIGHT_MODS.map(([k]) => k);
 const ICO_EYE = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
 const ICO_PEN = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4.5l3 3L8 17l-4 1 1-4z"/></svg>`;
@@ -3199,7 +3211,8 @@ const ICO_OK = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d=
 // Text der eigenen Rechte (z. B. „BauDoc, BauTer (lesen)“)
 function rightsText(r) {
   const rw = (k) => k === "ter" ? r.terEdit : r.konEdit !== undefined ? r.konEdit : r.kon;
-  return RIGHT_MODS.filter(([k]) => r[k]).map(([k, l]) => (k === "ter" || k === "kon" ? `${l} (${rw(k) ? "bearbeiten" : "lesen"})` : l)).join(", ");
+  const tagT = () => (r.tagAdmin ? "verwalten" : r.tagWrite ? "schreiben" : "lesen");
+  return RIGHT_MODS.filter(([k]) => r[k]).map(([k, l]) => (k === "ter" || k === "kon" ? `${l} (${rw(k) ? "bearbeiten" : "lesen"})` : k === "tag" ? `${l} (${tagT()})` : l)).join(", ");
 }
 
 /* ---------- Einstellungen: Benutzer und Rechte (nur Besitzer und Admins) ---------- */
@@ -3227,11 +3240,14 @@ function renderRightsCard(app) {
   const roleTags = (mail) => sync.rolesOf(data, mail).map((k) => `<span class="role-tag role-${k.toLowerCase()}" title="${h(ROLES.find((x) => x[0] === k)[1])}">${k}</span>`).join("");
   // Rechte einer Zeile – wie sie gelten (Besitzer/Admin ohne eigene Häkchen: alle Module)
   const rowRights = (mail) => sync.rightsFor(data, mail, !ab && mail === me);
+  // eingetragenes BauTag-Recht (ohne das „verwalten“ aus BauMon): "write" | "read" | ""
+  const rawTag = (mail) => { const u = !ab && mail === me ? data.ownerRights : (data.users || {})[mail]; return u && u.tag ? "write" : u && u.tagRead ? "read" : ""; };
   const tam = st.rightsTampered;
   loadDevices();
   const minV = data.minVersion || "";
   const cell = (rw, k) => {
     if (k === "ter" || k === "kon") { const ed = k === "ter" ? rw.terEdit : rw.konEdit; return ed ? `<td class="r-on" title="bearbeiten">${ICO_PEN}</td>` : rw[k] ? `<td class="r-on" title="lesen">${ICO_EYE}</td>` : `<td class="r-off">–</td>`; }
+    if (k === "tag") return rw.tagAdmin ? `<td class="r-on" title="verwalten (mit BauMon)">${ICO_OK}</td>` : rw.tagWrite ? `<td class="r-on" title="schreiben">${ICO_PEN}</td>` : rw.tag ? `<td class="r-on" title="lesen">${ICO_EYE}</td>` : `<td class="r-off">–</td>`;
     return rw[k] ? `<td class="r-on">${ICO_OK}</td>` : `<td class="r-off">–</td>`;
   };
   const row = (mail, own) => {
@@ -3247,6 +3263,7 @@ function renderRightsCard(app) {
     ${tam ? `<div class="r-tamper"><p class="error-text small-note">Die Rechte-Datei wurde außerhalb der App geändert${tam.by ? ` (von ${h(tam.by)})` : ""}${tam.at ? `, ${h(formatDateTimeDE(new Date(tam.at)))}` : ""}. Diese Änderung gilt nicht – es gilt weiter die letzte Fassung des Besitzers bzw. eines Admins${tam.restored ? "; sie wurde wiederhergestellt" : ""}.</p><button type="button" class="secondary small" id="rTamOk">OK</button></div>` : ""}
     <div class="r-scroll"><table class="r-table"><thead><tr><th>Benutzer</th>${RIGHT_MODS.map(([, l]) => `<th>${l}</th>`).join("")}<th>Admin</th></tr></thead>
       <tbody>${row(me, true)}${users.map(([mail]) => row(mail, false)).join("")}</tbody></table></div>
+    <p class="muted small-note r-legend">BauTag (Bautagesbericht): ${ICO_OK} verwalten – mit BauMon · ${ICO_PEN} schreiben – eigene eingeteilte Tage · ${ICO_EYE} lesen – alle BV, PDF</p>
     <div class="r-invite"><p class="muted">Einladen: Person mit „+ Benutzer“ eintragen, dann diesen Link schicken. Sie öffnet ihn einmal und meldet sich an.</p>
       <button type="button" class="secondary" id="rLink">Einladungslink kopieren</button></div>
     <p class="muted small-note">Admins dürfen Benutzer und Rechte verwalten; ihre Module bekommen sie wie alle anderen über die Schalter. Die Rechte-Datei können nur der Besitzer der Ablage und Admins ändern – Änderungen von anderen (z. B. außerhalb der App) werden nicht übernommen.</p>
@@ -3284,7 +3301,7 @@ function renderRightsCard(app) {
     const rw = isNew ? { doc: true } : rowRights(mail);
     const adm0 = !isNew && admins.includes(mail);
     // je Modul ein Schalter: aus / an (BauTer und BauKon: aus / lesen / bearbeiten), Admin ebenso
-    const val = { ...Object.fromEntries(RIGHT_MODS.map(([k]) => [k, rw[k] ? "on" : ""])), ter: rw.terEdit ? "edit" : rw.ter ? "read" : "", kon: rw.konEdit ? "edit" : rw.kon ? "read" : "", admin: adm0 ? "on" : "" };
+    const val = { ...Object.fromEntries(RIGHT_MODS.map(([k]) => [k, rw[k] ? "on" : ""])), ter: rw.terEdit ? "edit" : rw.ter ? "read" : "", kon: rw.konEdit ? "edit" : rw.kon ? "read" : "", tag: rawTag(mail), admin: adm0 ? "on" : "" };
     const segRow = (k, label, opts, sub = "") => `<div class="r-row"><span class="r-l">${label}${sub ? `<small>${sub}</small>` : ""}</span><div class="seg e-${k}" role="group" aria-label="${h(label)}">${opts.map(([v, t]) => `<button type="button" data-t="${v}">${t}</button>`).join("")}</div></div>`;
     const ON = [["", "aus"], ["on", "an"]];
     const ds = isNew ? [] : devsOf(mail);
@@ -3293,11 +3310,17 @@ function renderRightsCard(app) {
         <label class="field-label">Rolle <span class="muted">(nur Kennzeichnung, ändert keine Rechte)</span></label>
         <div class="chips r-roles">${ROLES.map(([k, t]) => `<button type="button" class="chip role-chip role-${k.toLowerCase()} ${!isNew && sync.rolesOf(data, mail).includes(k) ? "on" : ""}" data-r="${k}"><b>${k}</b> ${t}</button>`).join("")}</div>
         <label class="field-label">Module</label>
-        <div class="r-rows">${RIGHT_MODS.map(([k, l]) => k === "ter" || k === "kon" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["edit", "bearbeiten"]]) : segRow(k, l, ON)).join("")}</div>
+        <div class="r-rows">${RIGHT_MODS.map(([k, l]) => k === "ter" || k === "kon" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["edit", "bearbeiten"]]) : k === "tag" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["write", "schreiben"]], "Bautagesbericht") : segRow(k, l, ON)).join("")}</div>
+        <p class="muted small-note r-tag-hint">Mit BauMon: Bautagesbericht verwalten (alle BV, auch abgeschickte ändern, löschen, PDF).</p>
         ${self ? "" : `<label class="field-label">Verwaltung</label><div class="r-rows">${segRow("admin", "Admin", ON, "darf Benutzer und Rechte verwalten")}</div>`}
         ${ds.length ? `<label class="field-label">Geräte</label><div class="r-devs">${ds.map((d, i) => `<div class="r-devrow"><span class="${devOld(d, minV) ? "old" : ""}">${devText(d, minV)}</span><button type="button" class="icon-btn r-devdel" data-i="${i}" title="Gerät aus der Liste entfernen" aria-label="Gerät entfernen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("")}</div>
           <p class="muted small-note">Entfernen nur aus dieser Liste – meldet sich das Gerät wieder, erscheint es neu. Geräte ohne Meldung seit 30 Tagen werden ausgeblendet.</p>` : ""}</div>`);
-    const draw = () => $$(".seg[class*='e-']", body).forEach((sg) => { const k = [...sg.classList].find((c) => c.startsWith("e-")).slice(2); $$("[data-t]", sg).forEach((b) => b.classList.toggle("on", b.dataset.t === val[k])); });
+    // BauTag: mit BauMon immer „verwalten“ (Schalter dann gesperrt)
+    const draw = () => {
+      $$(".seg[class*='e-']", body).forEach((sg) => { const k = [...sg.classList].find((c) => c.startsWith("e-")).slice(2); $$("[data-t]", sg).forEach((b) => b.classList.toggle("on", k === "tag" && val.mon === "on" ? false : b.dataset.t === val[k])); });
+      const tg = $(".seg.e-tag", body); if (tg) { tg.classList.toggle("r-locked", val.mon === "on"); $$("[data-t]", tg).forEach((b) => { b.disabled = val.mon === "on"; }); }
+      const th = $(".r-tag-hint", body); if (th) th.hidden = val.mon !== "on";
+    };
     $$(".seg[class*='e-'] [data-t]", body).forEach((b) => { b.onclick = () => { const k = [...b.parentElement.classList].find((c) => c.startsWith("e-")).slice(2); val[k] = b.dataset.t; draw(); }; });
     draw();
     $$(".role-chip", body).forEach((b) => { b.onclick = () => b.classList.toggle("on"); });
@@ -3312,9 +3335,9 @@ function renderRightsCard(app) {
     if (!isNew && !self) acts.push({ label: "Entfernen", cls: "danger-outline", fn: () => { remove(mail); } });
     acts.push({ label: "Abbrechen", fn: () => {} });
     acts.push({ label: isNew ? "Hinzufügen" : "Speichern", cls: "primary", fn: () => {
-      const mods = { doc: val.doc === "on", mon: val.mon === "on", kon: val.kon === "edit", konRead: val.kon === "read", ter: !!val.ter, terEdit: val.ter === "edit" };
+      const mods = { doc: val.doc === "on", mon: val.mon === "on", kon: val.kon === "edit", konRead: val.kon === "read", ter: !!val.ter, terEdit: val.ter === "edit", tag: val.tag === "write", tagRead: val.tag === "read" };
       const adm = self ? true : val.admin === "on";
-      const any = RIGHT_KEYS_UI.some((k) => mods[k]) || mods.konRead;
+      const any = RIGHT_KEYS_UI.some((k) => mods[k]) || mods.konRead || mods.tagRead;
       if (!any && !adm) { toast(isNew ? "Bitte mindestens ein Modul wählen." : "Mindestens ein Modul – sonst „Entfernen“.", "warn"); return false; }
       if (self) { save(ab ? { mail, user: { ...mods, own: true } } : { ownerRights: mods }, { mail, roles: roles() }); return; }
       if (isNew) {
@@ -3751,6 +3774,12 @@ function versionMismatch() {
     await sync.updateOutboxCount(); sync.schedule(800); return true;
   }, schedule: () => sync.schedule(2000), account: () => od.getAccount(), createBV: quickCreateBV, openMail, findBV: (n) => { const p = findByNumber(n); return p ? { p, archived: S.state.archivedProjects.includes(p) } : null; }, placeSuggest: (input, list, cb) => attachPlaceSuggest(input, list, cb), projects: () => S.state.projects.slice().sort((a, b) => a.number.localeCompare(b.number)) });
   initAuswUI({ el, $, $$, go, render, busy: setBusy, openPdf: openPdfPreview, schedule: () => sync.schedule(2000) });
+  initTagUI({ el, $, $$, go, render, busy: setBusy, openPdf: openPdfPreview, storeTagPdf: async (blob, name) => {
+    // Bautagesbericht-PDF in OneDrive ablegen (Baustelle/PDF); verwalten und lesen
+    if (!od.isConfigured() || !od.getAccount() || !(currentRights() || {}).tag) return false;
+    try { await db.outboxPut({ id: "tagpdf:" + name, tag: true, name, blob }); } catch { return false; }
+    await sync.updateOutboxCount(); sync.schedule(800); return true;
+  }, schedule: () => sync.schedule(2000) });
   initTerUI({ el, $, $$, go, render, busy: setBusy, openPdf: openPdfPreview, storeTerPdf: async (blob, name) => {
     // Terminplan in OneDrive ablegen (BauTer/Terminplan); nur wer BauTer bearbeiten darf
     if (!od.isConfigured() || !od.getAccount() || !terCanEdit()) return false;

@@ -5,9 +5,9 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.45.15" />
+  <meta name="app-version" content="3.46.0" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://api.brightsky.dev https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
   <meta name="description" content="Anwendung der Friedrich Bühler GmbH & Co. KG" />
 
@@ -218,15 +218,16 @@
     .menu-btn .ico { width: 26px; height: 26px; }
     @media (hover: hover) and (pointer: fine){ .menu-btn:hover { background: var(--brand-gray-100); } }
     .menu-btn .sync-dot { top: 6px; right: 2px; }
-    #tabMon, #tabMonPlan, #tabMonBuehnen, #tabMonPersonal { display: none; }
-    body.sparte-mon #tabMon, body.sparte-mon #tabMonPlan, body.sparte-mon #tabMonBuehnen, body.sparte-mon #tabMonPersonal { display: inline-flex; }
+    #tabMon, #tabMonPlan, #tabMonBuehnen, #tabMonPersonal, #tabMonTag { display: none; }
+    body.sparte-mon #tabMon, body.sparte-mon #tabMonPlan, body.sparte-mon #tabMonBuehnen, body.sparte-mon #tabMonPersonal, body.sparte-mon.mon-tag #tabMonTag { display: inline-flex; }
+    body.sparte-mon.mon-only-tag #tabMon, body.sparte-mon.mon-only-tag #tabMonPlan, body.sparte-mon.mon-only-tag #tabMonBuehnen, body.sparte-mon.mon-only-tag #tabMonPersonal { display: none; }
     .tab .cnt.due:not(:empty) { background: var(--brand-red); color: #fff; }
     /* dreistellige Zähler: kleinere Schrift (Position wie bei ein-/zweistelligen) */
     .tab .cnt.c3 { font-size: .58rem; padding: 0 3px; letter-spacing: -.02em; }
     body.sparte-mon .search-wrap, body.sparte-mon #searchBtn { display: none !important; }
     /* Einstellungen: neutrale Kopfzeile (keine Reiter der Sparten) */
     body.view-settings .tabs, body.view-settings .search-wrap, body.view-settings #searchBtn { display: none !important; }
-    @media (min-width: 1051px){ #tabMon, #tabMonPlan, #tabMonBuehnen, #tabMonPersonal, #tabKonPlan, #tabKon, #tabKonPersonal { width: 184px; } }
+    @media (min-width: 1051px){ #tabMon, #tabMonPlan, #tabMonBuehnen, #tabMonPersonal, #tabMonTag, #tabKonPlan, #tabKon, #tabKonPersonal { width: 184px; } }
     /* BauKon: eigene Reiter */
     #tabKonPlan, #tabKon, #tabKonPersonal { display: none; }
     body.sparte-kon #tabKonPlan, body.sparte-kon #tabKon, body.sparte-kon #tabKonPersonal { display: inline-flex; }
@@ -566,7 +567,7 @@
     /* Suche (ganze App) im Menü */
     .drawer-searchrow { display: flex; align-items: center; gap: 8px; margin: 0 2px 12px; }
     .drawer-searchrow .drawer-search { flex: 1 1 auto; margin: 0; min-width: 0; }
-    .drawer-search { display: flex; align-items: center; gap: 8px; margin: 0 2px 12px; padding: 0 6px 0 12px; height: 44px; border: 1px solid var(--brand-gray-200); border-radius: 12px; background: var(--brand-gray-50, #f7f7f5); color: var(--brand-gray-500); cursor: text; }
+    .drawer-search { display: flex; align-items: center; gap: 8px; margin: 0 2px 12px; padding: 0 6px 0 12px; height: 44px; border: 1px solid var(--brand-gray-200); border-radius: 12px; background: var(--brand-gray-100); color: var(--brand-gray-500); cursor: text; }
     .drawer-search:focus-within { border-color: var(--brand-gray-500); background: #fff; }
     .drawer-search .ico { width: 20px; height: 20px; flex: 0 0 auto; }
     .drawer-search input { flex: 1; min-width: 0; border: 0 !important; box-shadow: none !important; border-radius: 0; min-height: 0; outline: 0; background: transparent; font: inherit; font-size: 1rem; padding: 0; height: 100%; color: var(--brand-gray-900); }
@@ -903,6 +904,56 @@
     }
     .page-head > .primary { white-space: nowrap; }
     @media (max-width: 600px) { .mon-mrow .lbl { display: none; } .mon-mrow button.small { min-width: 38px; justify-content: center; } }
+    .mon-mrow .m-user { display: block; font-size: .74rem; color: var(--brand-gray-500); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+    /* Bautagesbericht (BauTag) */
+    .tg-grid { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 12px; align-items: start; }
+    .tg-side > .card, .tg-main > .card { margin-top: 0; margin-bottom: 12px; }
+    @media (max-width: 900px) { .tg-grid { grid-template-columns: minmax(0, 1fr); } }
+    .tg-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
+    .tg-dot.o { background: #d68a1c; } .tg-dot.r { background: var(--brand-red); } .tg-dot.g { background: #2e8b57; }
+    .tg-bv { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-top: 1px solid var(--brand-gray-100); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: 0; }
+    .tg-list .section-title + .tg-bv, .tg-years > .tg-bv:first-child, .tg-yr + .tg-bv { border-top: 0; }
+    .tg-bv.sel { background: var(--brand-gray-100); border-radius: 8px; }
+    .tg-bv .grow { flex: 1; min-width: 0; } .tg-bv b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tg-bv small, .tg-row small { display: block; color: var(--brand-gray-500); font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tg-legend { display: grid; grid-template-columns: repeat(3, 1fr); font-size: .74rem; color: var(--brand-gray-500); margin-top: 8px; white-space: nowrap; }
+    .tg-legend > span { display: flex; align-items: center; gap: 5px; } .tg-legend .tg-dot { width: 8px; height: 8px; }
+    .tg-yr { font-size: .78rem; color: var(--brand-gray-500); font-weight: 600; margin: 10px 0 2px; }
+    .tg-done .tg-q { margin-bottom: 4px; }
+    .tg-yfold { margin: 8px 0 0; box-shadow: none; border: 1px solid var(--brand-gray-100); padding: 10px 12px; }
+    .tg-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .tg-head h3 { margin: 0; } .tg-head .grow { flex: 1; } .tg-head .row { gap: 6px; }
+    .tg-meta { font-size: .85rem; margin: 4px 0 8px; min-height: 1.2em; }
+    .tg-scroll { overflow-x: auto; }
+    .tg-tab { width: 100%; border-collapse: collapse; font-size: .86rem; table-layout: fixed; }
+    .tg-tab col.c-nr { width: 52px; } .tg-tab col.c-d { width: 96px; } .tg-tab col.c-v { width: 150px; } .tg-tab col.c-p { width: 48px; } .tg-tab col.c-s { width: 104px; }
+    .tg-tab th { text-align: left; font-size: .74rem; color: var(--brand-gray-500); font-weight: 600; padding: 5px 6px; }
+    .tg-tab td { padding: 8px 6px; border-top: 1px solid var(--brand-gray-100); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tg-tab tbody tr { cursor: pointer; } .tg-tab tbody tr:hover td { background: var(--brand-gray-100); }
+    .tg-tab tr.miss td { color: var(--brand-red); } .tg-tab tr.ent td, .tg-tab tr.open td { color: var(--brand-gray-500); } .tg-tab tr.ent td { font-style: italic; }
+    @media (max-width: 600px) { .tg-tab col.c-v, .tg-tab col.c-p { width: 0; } .tg-tab th:nth-child(3), .tg-tab td:nth-child(3), .tg-tab th:nth-child(4), .tg-tab td:nth-child(4) { padding: 0; font-size: 0; border-left: 0; } .tg-tab col.c-nr { width: 40px; } .tg-tab col.c-d { width: 82px; } .tg-tab col.c-s { width: 84px; } }
+    .tg-st { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .74rem; font-weight: 700; font-style: normal; }
+    .tg-st.ok { background: rgba(46,139,87,.12); color: #1f6b43; } .tg-st.miss { background: var(--brand-red-soft); color: var(--brand-red-dark); }
+    .tg-st.ent, .tg-st.open { background: var(--brand-gray-100); color: var(--brand-gray-700); }
+    .tg-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--brand-gray-100); }
+    .section-title + .tg-row, .tg-sitelist > .tg-row:first-child { border-top: 0; }
+    .tg-row .grow { flex: 1; min-width: 0; } .tg-row b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tg-rowbtn { width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; border-radius: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+    .tg-title { font-size: 1.02rem; } .tg-sub { color: var(--brand-gray-500); font-size: .85rem; margin: 2px 0 6px; min-height: 1.2em; }
+    .tg-wx2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tg-wb { display: grid; grid-template-columns: 26px 1fr; grid-template-rows: auto auto auto auto; column-gap: 8px; align-items: center; text-align: left; padding: 8px 10px; min-height: 92px; border: 1px solid var(--brand-gray-200); border-radius: 10px; background: #fff; font: inherit; color: inherit; cursor: pointer; }
+    .tg-wb .tg-wl { grid-column: 1 / -1; font-size: .72rem; font-weight: 700; color: var(--brand-gray-500); text-transform: uppercase; letter-spacing: .03em; }
+    .tg-wb .tg-wi { grid-row: 2 / 5; } .tg-wb svg, .tg-ci svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
+    .tg-wb b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tg-wb .tg-wt { font-size: .9rem; } .tg-wb small { font-size: .74rem; color: var(--brand-gray-500); }
+    .tg-wxsrc { min-height: 1.3em; margin-top: 4px; }
+    .tg-wxc .chip { display: inline-flex; align-items: center; gap: 6px; } .tg-ci svg { width: 18px; height: 18px; }
+    .tg-cnt { display: flex; align-items: center; gap: 10px; } .tg-cnt button { width: 44px; height: 44px; font-size: 1.3rem; padding: 0; justify-content: center; } .tg-cnt b { font-size: 1.2rem; min-width: 3.2ch; text-align: center; }
+    .tg-form textarea { width: 100%; min-height: 76px; }
+    .tg-sig { display: flex; align-items: center; justify-content: center; width: 100%; height: 96px; border: 1px dashed var(--brand-gray-200); border-radius: 10px; background: #fff; color: var(--brand-gray-500); font: inherit; font-size: .85rem; cursor: pointer; padding: 6px; }
+    .tg-sig img, .tg-sigimg { max-height: 84px; max-width: 100%; }
+    .tg-entbtn { width: 100%; margin-top: 14px; }
+    .tg-dl { margin-bottom: 10px; } .tg-dl > div { white-space: normal; overflow-wrap: anywhere; }
+    .r-legend .ico { width: 14px; height: 14px; vertical-align: -2px; }
+    .seg.r-locked { opacity: .5; }
     .mon-mrow .rm-on { color: var(--fav); }
     .mon-mrow.off { color: var(--brand-gray-500); }
     .mon-stamm-links .drawer-item { border-color: var(--brand-gray-200); }
@@ -1555,6 +1606,7 @@
         <button id="tabMon" class="tab" type="button" title="Übersicht" aria-label="Übersicht"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5h11M9.5 12h11M9.5 17.5h11"/><rect x="3.5" y="4.5" width="3.5" height="3.5" rx=".8"/><rect x="3.5" y="10.25" width="3.5" height="3.5" rx=".8"/><rect x="3.5" y="15.75" width="3.5" height="3.5" rx=".8"/></svg><span class="label">Übersicht</span><span class="cnt due" id="cntMon"></span></button>
         <button id="tabMonPersonal" class="tab" type="button" title="Personal" aria-label="Personal"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-6 6.5-6s5.9 2.4 6.5 6"/><circle cx="17" cy="9" r="2.8"/><path d="M16.5 14c2.7.2 4.6 2.3 5 5"/></svg><span class="label">Personal</span></button>
         <button id="tabMonBuehnen" class="tab" type="button" title="Bühnen" aria-label="Bühnen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v4M19 3v4M4 3h16M3 7.5h18M6 8l12 7M18 8L6 15"/><rect x="3" y="15" width="18" height="3.5" rx="1" fill="currentColor"/><circle cx="7" cy="20.5" r="1.6"/><circle cx="17" cy="20.5" r="1.6"/></svg><span class="label">Bühnen</span><span class="cnt due" id="cntMonB"></span></button>
+        <button id="tabMonTag" class="tab" type="button" title="Bautagesbericht" aria-label="Bautagesbericht"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="18" rx="2"/><path d="M9 3.5h6v3H9zM8.5 11h7M8.5 14.5h7M8.5 18h4"/></svg><span class="label">Bautagesbericht</span><span class="cnt due" id="cntMonT"></span></button>
         <button id="tabKonPlan" class="tab" type="button" title="Planung" aria-label="Planung"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h4M7 17h7"/></svg><span class="label">Planung</span></button>
         <button id="tabKon" class="tab" type="button" title="Übersicht" aria-label="Übersicht"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5h11M9.5 12h11M9.5 17.5h11"/><rect x="3.5" y="4.5" width="3.5" height="3.5" rx=".8"/><rect x="3.5" y="10.25" width="3.5" height="3.5" rx=".8"/><rect x="3.5" y="15.75" width="3.5" height="3.5" rx=".8"/></svg><span class="label">Übersicht</span><span class="cnt due" id="cntKon"></span></button>
         <button id="tabKonPersonal" class="tab" type="button" title="Personal" aria-label="Personal"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-6 6.5-6s5.9 2.4 6.5 6"/><circle cx="17" cy="9" r="2.8"/><path d="M16.5 14c2.7.2 4.6 2.3 5 5"/></svg><span class="label">Personal</span></button>

@@ -40,6 +40,7 @@ import { syncKon } from "./baukon.js";
 import { plFavorites } from "./pl.js";
 import { syncTer, canEdit as terCanEdit } from "./bauter.js";
 import { syncAusw } from "./bauter-ausw.js";
+import { syncTag, pdfDir as tagPdfDir, canWrite as tagCanWrite } from "./bautag.js";
 
 const ARCHIVE_FILE = "Stahlwork-Daten.json"; // im archivierten BV-Ordner: alle Daten des BV
 const CODE_INDEX = "pruefcodes.json";        // _daten: Prüfcodes archivierter/ausgelagerter BV
@@ -102,7 +103,7 @@ export async function pendingNow() {
   return countPending();
 }
 function countPending() {
-  let n = outboxCount + (S.state.remote.pendingFolderDeletes || []).length + (S.state.prefs.dirty ? 1 : 0) + (S.state.mon && (S.state.mon.dirty || (S.state.mon.archDirty || []).length) ? 1 : 0) + (S.state.kon && (S.state.kon.dirty || (S.state.kon.archDirty || []).length) ? 1 : 0) + (S.state.ter && (S.state.ter.dirty || (S.state.ter.archDirty || []).length) && terCanEdit() ? 1 : 0) + (S.state.rightsDirty ? 1 : 0);
+  let n = outboxCount + (S.state.remote.pendingFolderDeletes || []).length + (S.state.prefs.dirty ? 1 : 0) + (S.state.mon && (S.state.mon.dirty || (S.state.mon.archDirty || []).length) ? 1 : 0) + (S.state.kon && (S.state.kon.dirty || (S.state.kon.archDirty || []).length) ? 1 : 0) + (S.state.ter && (S.state.ter.dirty || (S.state.ter.archDirty || []).length) && terCanEdit() ? 1 : 0) + (S.state.tag && (S.state.tag.dirty || (S.state.tag.archDirty || []).length) && tagCanWrite() ? 1 : 0) + (S.state.rightsDirty ? 1 : 0);
   const own = ownProject();
   for (const p of own ? [...allProjects(), own] : allProjects()) {
     if (p.dirty || p.moveTo) n++;
@@ -156,7 +157,7 @@ export async function whenIdle() {
 
 function snapshot() {
   try {
-    return JSON.stringify([S.state.projects, S.state.archivedProjects, S.state.selectedProjectId, S.state.mon && S.state.mon.data, S.state.kon && S.state.kon.data, S.state.ter && S.state.ter.data]);
+    return JSON.stringify([S.state.projects, S.state.archivedProjects, S.state.selectedProjectId, S.state.mon && S.state.mon.data, S.state.kon && S.state.kon.data, S.state.ter && S.state.ter.data, S.state.tag && S.state.tag.data, S.state.tag && S.state.tag.auszugEtag]);
   } catch { return Math.random().toString(); }
 }
 
@@ -212,7 +213,9 @@ export async function loadProject() {
    Module je Person, auch für Admins (ab 3.37): own = eigene Häkchen gesetzt. Admin ohne own (älterer Stand) = alle Module.
    Besitzer der Ablage: eigene Häkchen in ownerRights (fehlt = alle Module). Admin = darf Benutzer und Rechte verwalten.
    BauTer: ter = lesen, terEdit = bearbeiten (schließt lesen ein). Ältere Versionen kennen ter nicht und lassen es unverändert.
-   BauKon (seit 3.42): kon = bearbeiten (wie bisher), konRead = nur lesen. Ältere Versionen zeigen konRead nicht (kein BauKon). */
+   BauKon (seit 3.42): kon = bearbeiten (wie bisher), konRead = nur lesen. Ältere Versionen zeigen konRead nicht (kein BauKon).
+   BauTag – Bautagesbericht (seit 3.46): tag = schreiben (Richtmeister: nur eigene eingeteilte Tage), tagRead = lesen (alle BV, PDF);
+   verwalten (alle BV, auch abgeschickte ändern, löschen, PDF) hat, wer BauMon hat. */
 export const RIGHT_KEYS = ["doc", "mon", "kon", "ter"];
 const RIGHTS_FILE = "rechte.json";
 // "3.36.0-beta" < "3.36.1-beta" < "3.40.0" (nur die Zahlen zählen; ab 3.45.8 ohne Zusatz)
@@ -230,10 +233,12 @@ export function rightsFor(data, me, owner) {
   const u = owner ? ownR : ((d.users || {})[me] || null);
   const all = owner ? !ownR : admin && !(u && u.own); // älterer Stand: Besitzer/Admin hat alle Module
   const has = (k) => all || !!(u && u[k]);
-  return { doc: has("doc"), mon: has("mon"), kon: has("kon") || has("konRead"), konEdit: has("kon"), ter: has("ter") || has("terEdit"), terEdit: has("terEdit"), admin, owner: !!owner };
+  const mon = has("mon");
+  return { doc: has("doc"), mon, kon: has("kon") || has("konRead"), konEdit: has("kon"), ter: has("ter") || has("terEdit"), terEdit: has("terEdit"),
+    tag: mon || has("tag") || has("tagRead"), tagWrite: mon || has("tag"), tagAdmin: mon, admin, owner: !!owner };
 }
-// irgendein Modul freigeschaltet?
-export function anyModule(r) { return !!(r && RIGHT_KEYS.some((k) => r[k])); }
+// irgendein Modul freigeschaltet? (BauTag allein reicht – Reiter Bautagesbericht in BauMon)
+export function anyModule(r) { return !!(r && (RIGHT_KEYS.some((k) => r[k]) || r.tag)); }
 /* Schutz der Rechte-Datei: Eine Fassung gilt nur, wenn sie vom Besitzer der Ablage gespeichert wurde
    oder von jemandem, der in der vorher gültigen Fassung Admin war. „Gespeichert von“ setzt Microsoft
    (lässt sich nicht fälschen). Ändert jemand anderes die Datei (z. B. direkt in OneDrive), gilt weiter die
@@ -285,6 +290,7 @@ async function dirMapOp(app, data) {
   await f("mon", app.id, CONFIG.monFolder || "BauMon");
   await f("kon", app.id, CONFIG.konFolder || "BauKon");
   await f("ter", app.id, CONFIG.terFolder || "BauTer");
+  await f("tag", app.id, CONFIG.tagFolder || "Baustelle");
   const cur = data.ordner || {};
   if (od.DIR_KEYS.every((k) => cur[k] === want[k])) { dirChecked = true; return null; }
   return { ordner: want };
@@ -339,7 +345,7 @@ async function switchAblage(z) {
    das Gerät des Besitzers oder eines Admins, der das Besitzer-Konto verbunden hat. Was gesetzt ist, steht je
    Person als Kennung in rechte.json („freigaben“); weicht sie vom Soll ab, zeigt die Benutzerliste
    „Freigabe ausstehend“. Zugriffe, die nicht von der App stammen (andere Personen), bleiben unberührt. */
-const SHARE_KEYS = ["rechte", "bv", "geraete", "nutzer", "doc", "mon", "kon", "ter"];
+const SHARE_KEYS = ["rechte", "bv", "geraete", "nutzer", "doc", "mon", "kon", "ter", "tag"];
 const SHARE_EVERY = 24 * 3600e3;
 function shareRolesOf(d, m) {
   const r = rightsFor(d, m, false);
@@ -349,6 +355,7 @@ function shareRolesOf(d, m) {
   if (r.mon) o.mon = "write";
   if (r.terEdit) o.ter = "write"; else if (r.ter || r.mon) o.ter = "read"; // BauMon zeigt anstehende Montagen aus BauTer
   if (r.konEdit) o.kon = "write"; else if (r.kon) o.kon = "read";
+  if (r.tag) o.tag = "write"; // Baustelle: Berichte (schreiben) bzw. PDFs ablegen (lesen) – was erlaubt ist, regelt die App
   return o;
 }
 function hashStr(t) { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); }
@@ -356,7 +363,9 @@ export function shareSig(d, mail, rightsId) {
   const o = shareRolesOf(d || {}, String(mail || "").toLowerCase());
   if (!o) return "";
   const ord = (d && d.ordner) || {};
-  return SHARE_KEYS.filter((k) => o[k]).map((k) => k + ":" + o[k][0]).join(",") + "#" + hashStr(SHARE_KEYS.map((k) => (k === "rechte" ? rightsId : ord[k]) || "").join("|") + (d && d.freigabeModus === "ordner" ? "|o" : ""));
+  // Ordner „Baustelle“ (seit 3.46) zählt nur bei Personen mit BauTag mit – für alle anderen bleibt die Kennung gleich
+  const keys = SHARE_KEYS.filter((k) => k !== "tag" || o.tag);
+  return keys.filter((k) => o[k]).map((k) => k + ":" + o[k][0]).join(",") + "#" + hashStr(keys.map((k) => (k === "rechte" ? rightsId : ord[k]) || "").join("|") + (d && d.freigabeModus === "ordner" ? "|o" : ""));
 }
 // Freigabe für diese Person noch nicht (passend) gesetzt?
 export function sharePending(d, mail) {
@@ -493,7 +502,7 @@ async function syncRights(depth = 0) {
   const me = String((od.getAccount() || {}).username || "").toLowerCase();
   const owner = !od.getAblage();
   const ab = od.getAblage();
-  const noShare = () => { st.rights = { doc: false, mon: false, kon: false, konEdit: false, ter: false, terEdit: false, admin: false, owner: false, noShare: true, at: Date.now() }; };
+  const noShare = () => { st.rights = { doc: false, mon: false, kon: false, konEdit: false, ter: false, terEdit: false, tag: false, tagWrite: false, tagAdmin: false, admin: false, owner: false, noShare: true, at: Date.now() }; };
   // Hauptordner freigegeben: wie bisher; sonst (nur einzelne Ordner freigegeben) die Rechte-Datei über ihre Kennung
   let app = null;
   try { app = await od.getAppFolder({ fresh: true }); }
@@ -659,6 +668,10 @@ async function syncAll(full) {
   if (rights.mon) { try { await syncMon({ full, names }); await syncMonPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauMon", e); if (!firstError) firstError = e; } }
   // BauTer (eigene Datei) – auch für BauMon (Hinweis „Demnächst laut Terminplanung“, nur lesen)
   if (rights.ter || rights.mon) { try { await syncTer({ full, names }); if (terCanEdit()) await syncAusw({ full }); await syncTerPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauTer", e); if (!firstError) firstError = e; } }
+  // Bautagesbericht (Ordner Baustelle) – nach BauMon, damit der Auszug der Planung aktuell ist
+  // BauTag: fehlt die Freigabe für „Baustelle“ noch (Übergang, bis der Besitzer sie gesetzt hat), still überspringen –
+  // Eingaben bleiben auf dem Gerät, der übrige Abgleich zeigt keinen Fehler
+  if (rights.tag) { try { await syncTag({ full }); await syncTagPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauTag", e); if (!firstError && !(e && (e.status === 403 || e.status === 404))) firstError = e; } }
   // BauKon (eigene Datei)
   if (rights.kon) { try { await syncKon({ full, names }); await syncKonPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauKon", e); if (!firstError) firstError = e; } }
   outboxCount = (await outboxSafe()).length;
@@ -673,6 +686,18 @@ async function syncKonPdfs() {
   const pdfDir = await od.ensureFolder(dir.id, "Einteilung");
   for (const o of list) {
     await od.uploadFile(pdfDir.id, o.name, o.blob, "application/pdf");
+    await db.outboxDelete(o.id);
+    outboxCount = Math.max(0, outboxCount - 1);
+  }
+}
+
+// Bautagesbericht-PDFs -> <App-Ordner>/Baustelle/PDF/
+async function syncTagPdfs() {
+  const list = (await outboxSafe()).filter((o) => o.tag);
+  if (!list.length) return;
+  const dir = await tagPdfDir();
+  for (const o of list) {
+    await od.uploadFile(dir.id, o.name, o.blob, "application/pdf");
     await db.outboxDelete(o.id);
     outboxCount = Math.max(0, outboxCount - 1);
   }

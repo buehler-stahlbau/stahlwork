@@ -883,7 +883,7 @@ function cleanRecord0(kind, r) {
   const base = { id: r.id, updatedAt: Number(r.updatedAt) || 0 };
   switch (kind) {
     case "vermieter": return { ...base, firma: s(r.firma), ansprechpartner: s(r.ansprechpartner), email: s(r.email), telefon: s(r.telefon), kundenNr: s(r.kundenNr) };
-    case "monteure": return { ...base, name: s(r.name), aktiv: r.aktiv !== false, rm: r.rm === true && r.maler !== true, maler: r.maler === true };
+    case "monteure": return { ...base, name: s(r.name), aktiv: r.aktiv !== false, rm: r.rm === true && r.maler !== true, maler: r.maler === true, ...(r.user ? { user: s(r.user, 120).toLowerCase() } : {}) }; // user: Nutzer der App (Richtmeister, Bautagesbericht)
     case "trupps": return { ...base, name: s(r.name), fuehrerId: ID_RE.test(String(r.fuehrerId || "")) ? r.fuehrerId : null, monteure: ids(r.monteure), sort: Number(r.sort) || 0 };
     case "einsaetze": return { ...base, truppId: ID_RE.test(String(r.truppId || "")) ? r.truppId : null, bvNumber: /^\d{5}$/.test(r.bvNumber || "") ? r.bvNumber : "",
       baustelle: s(r.baustelle), von: day(r.von), bis: day(r.bis), monteure: ids(r.monteure), off: offMap(r.off), leih: s(r.leih, 500), kran: s(r.kran), abschnitt: s(r.abschnitt, 120), leiharbeiter: leihList(r.leiharbeiter), notiz: s(r.notiz, 2000) };

@@ -299,7 +299,7 @@ let noApp = false; // Hauptordner in dieser Sitzung nicht erreichbar
 export function setDirIds(m) { dirIds = m && typeof m === "object" && !Array.isArray(m) ? { ...m } : {}; }
 export function appReachable() { return !noApp; }
 export function markNoApp() { if (ablage) noApp = true; }
-export const DIR_KEYS = ["bv", "geraete", "doc", "nutzer", "mon", "kon", "ter"];
+export const DIR_KEYS = ["bv", "geraete", "doc", "nutzer", "mon", "kon", "ter", "tag"];
 async function byId(key) {
   const id = dirIds[key];
   if (!id) throw new GraphError(403, "Kein Zugriff – Freigabe fehlt");

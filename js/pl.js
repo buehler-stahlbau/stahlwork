@@ -103,7 +103,7 @@ export function setPl(p, name, mail) {
 }
 
 // Eingabefeld mit Vorschlägen (wie die Ortsvorschläge): onPick(name, mail) bei Auswahl bzw. beim Verlassen
-export function plField({ id = "", value = "", mail = "", placeholder = "Name" } = {}, onPick) {
+export function plField({ id = "", value = "", mail = "", placeholder = "Name", what = "Projektleiter" } = {}, onPick) {
   const box = document.createElement("div");
   box.className = "place-field pl-field";
   box.innerHTML = `<input type="text" ${id ? `id="${h(id)}"` : ""} class="pl-in" value="${h(value)}" placeholder="${h(placeholder)}" autocomplete="off" enterkeyhint="done" /><div class="place-list pl-list"></div>`;
@@ -136,7 +136,7 @@ export function plField({ id = "", value = "", mail = "", placeholder = "Name" }
     const hit = xs.find((c) => c.name.toLowerCase() === q) || (parts.length === 1 ? parts[0] : null);
     if (hit) { pick(hit.name, hit.mail); return; }
     input.value = cur.name;
-    toast("Projektleiter: bitte einen Nutzer der App aus der Liste wählen.", "warn", 5000);
+    toast(`${what}: bitte einen Nutzer der App aus der Liste wählen.`, "warn", 5000);
   });
   box.value = () => ({ ...cur });
   return box;
