@@ -9,6 +9,13 @@ Konto, Gastzugang mit privater E-Mail und offener Link wurden verworfen. Das Mod
 ist daher insgesamt zurückgestellt.
 
 ## 1. Rollen und Rechte
+- **Tagesberichte sind ein eigenes Untermodul von BauMon mit eigener Freigabe** – in der App (eigenes Recht
+  in „Benutzer und Rechte“) **und** in OneDrive (eigene Ordner-Freigabe für `Baustelle`). Es wird Personen
+  geben, die **nur** diese Freigabe erhalten (ohne BauMon-Planung, BauDoc, BauKon, BauTer). Die App muss für
+  solche Nutzer vollständig funktionieren: nur Tagesberichte sichtbar, Abgleich nur des Ordners `Baustelle`
+  (plus persönliche Einstellungen), kein Zugriff auf andere Ordner nötig.
+  Für die Umstellung auf Ordner-Freigaben (OneDrive-Plan Schritt 3, `freigabeModus: "ordner"`) bedeutet das:
+  `Baustelle` wird als eigener Ordner mit eigenem Recht geführt und je Person getrennt freigegeben.
 - Jeder Nutzer hat eine **Rolle**: Richtmeister (orange), Montageleiter (blau), Büro (grün).
   **Besitzer** und **Admin** sind ein zusätzliches Label (grau, gleicher Ton) und dürfen Rechte vergeben.
 - Rolle setzt die Rechte vor, einzeln anpassbar. Neues eigenes Recht **Tagesberichte**
