@@ -195,9 +195,9 @@ function gridHtml(days, bvs, ed) {
       if (m.bis < days[0] || m.von > days[last]) continue;
       segs(m.von, m.bis, (d) => K.isMontageDay(m, d), days).forEach(([a, b], i) => {
         const txt = m.txt && i === 0 ? m.txt : "";
-        const inside = txt && b - a >= 2;
-        html += `<button type="button" class="b ${m.lief ? "l" : "m"}" data-mid="${h(m.id)}" style="grid-column:${C(a)} / ${C(b) + 1};grid-row:${r + 1}" title="${h(montTitle(m))}">${inside ? `<span>${h(txt)}</span>` : ""}</button>`;
         let e = b; while (e < Math.min(last, b + 4) && !occ.has(e + 1)) e++;
+        const inside = txt && (b - a >= 2 || e === b); // kein Platz daneben (nächster Balken direkt anschließend): im Balken, notfalls gekürzt
+        html += `<button type="button" class="b ${m.lief ? "l" : "m"}${inside && b - a < 2 ? " sh" : ""}" data-mid="${h(m.id)}" style="grid-column:${C(a)} / ${C(b) + 1};grid-row:${r + 1}" title="${h(montTitle(m))}">${inside ? `<span>${h(txt)}</span>` : ""}</button>`;
         if (txt && !inside && e > b) html += `<div class="bl" style="grid-column:${C(b + 1)} / ${C(e) + 1};grid-row:${r + 1}">${h(txt)}</div>`;
       });
     }

@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.45.13" />
+  <meta name="app-version" content="3.45.14" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -295,6 +295,7 @@
     .tp .sel.m { border-color: var(--ter-mont); background: rgba(203,49,48,.12); }
     .tp .b { z-index: 3; margin: 3px 0; min-height: 0; padding: 0 5px; border: 0; border-radius: 3px; color: #fff; font-size: .68rem; font-weight: 600; display: flex; align-items: center; white-space: nowrap; overflow: hidden; cursor: pointer; box-shadow: 0 1px 1px rgba(0,0,0,.15); }
     .tp .b > span { overflow: hidden; text-overflow: ellipsis; }
+    .tp .b.sh { padding: 0 2px; } /* kurzer Balken mit Beschriftung im Balken (kein Platz daneben) */
     .tp .b.l > span { color: var(--ter-mont); background: rgba(255,255,255,.9); padding: 0 3px; border-radius: 2px; font-weight: 700; } /* Lieferung: Beschriftung auf weißem Feld */
     .tp .b.f { background: var(--ter-fert); }
     .tp .b.f.par { align-self: start; margin: 0; height: calc((var(--sub) - 5px) / 2); margin-top: 3px; }
