@@ -220,7 +220,10 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
           else { fill(FERT); pdf.roundedRect(x0, yy, x1 - x0, hh, Math.min(rad, hh / 2), Math.min(rad, hh / 2), "F"); }
           if (f.txt && !pm && !labeled && b - a >= 2) {
             labeled = true;
-            font("bold", 10.5 * fz, f.fremd ? NUM : [255, 255, 255]); pdf.text(fit(f.txt, x1 - x0 - 6), x0 + 3, yy + hh / 2 + 3.6);
+            if (f.fremd) { // schraffiert: Beschriftung auf weißem Feld (wie Lieferung)
+              font("bold", 10.5 * fz, NUM); const t = fit(f.txt, x1 - x0 - 10);
+              if (t) { const tw = pdf.getTextWidth(t); fill([255, 255, 255]); pdf.rect(x0 + 2.5, yy + 2, tw + 5, hh - 4, "F"); font("bold", 10.5 * fz, NUM); pdf.text(t, x0 + 5, yy + hh / 2 + 3.6); }
+            } else { font("bold", 10.5 * fz, [255, 255, 255]); pdf.text(fit(f.txt, x1 - x0 - 6), x0 + 3, yy + hh / 2 + 3.6); }
           }
         }
       });

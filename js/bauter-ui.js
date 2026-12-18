@@ -566,7 +566,7 @@ export function openFert(f, preset = {}) {
     <label class="field-label">Beschriftung <span class="ter-opt">(optional)</span></label><input type="text" class="f-txt" maxlength="60" value="${h(d.txt || "")}" placeholder="z. B. Halle, Vordach, Treppe" ${ro ? "disabled" : ""} />
     <label class="switch-row ter-lief ter-fremd"><input type="checkbox" class="f-fremd" ${d.fremd ? "checked" : ""} ${ro ? "disabled" : ""} /><span class="switch"></span><span class="t"><b>Fremdfertigung</b><small>Firma in die Beschriftung · zählt nicht zur Auslastung der Werkstatt</small></span></label>
     <div class="ter-wk-head"><b>Je Woche</b><span class="ter-hint">nach Arbeitstagen verteilt · ab 10 Arbeitstagen erste Woche ohne Tonnage (Anlauf)</span></div>
-    <table class="ter-wk"><thead><tr><th>Woche</th><th>Tonnage</th><th>Stunden</th><th></th></tr></thead><tbody></tbody><tfoot></tfoot></table>
+    <table class="ter-wk"><colgroup><col /><col class="c-t" /><col class="c-h" /><col class="c-l" /></colgroup><thead><tr><th>Woche</th><th>Tonnage</th><th>Stunden</th><th></th></tr></thead><tbody></tbody><tfoot></tfoot></table>
     <p class="ter-err-s ter-wk-err" hidden></p></div>`);
   const $ = (s) => body.querySelector(s);
   const tbody = $("tbody"), tfoot = $("tfoot"), err = $(".ter-wk-err");
