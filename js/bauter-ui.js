@@ -433,13 +433,13 @@ export function openPlan(plan, preset = {}) {
   else site.box.appendChild(U.el(`<div class="ter-hint">vorhandenes BV wählen oder neu anlegen (Nr., Bauherr, Ort)</div>`));
   body.appendChild(site.box);
   // Projektleiter (Grunddatum des BV)
-  const plRow = U.el(`<div><label class="field-label">Projektleiter</label><div class="ter-pl"></div>${ro ? "" : `<div class="ter-hint">Nutzer der App (keine Pflicht)</div>`}</div>`);
+  const plRow = U.el(`<div><label class="field-label">Projektleiter</label><div class="ter-pl"></div>${ro ? "" : `<div class="ter-hint">nur Nutzer der App (optional)</div>`}</div>`);
   body.appendChild(plRow);
   let plBox = null;
   const setPlBox = (p) => {
     const slot = plRow.querySelector(".ter-pl");
     slot.innerHTML = "";
-    plBox = plField({ value: plName(p), mail: p ? p.plMail || "" : "", placeholder: "Nutzer der App" }, null);
+    plBox = plField({ value: plName(p), mail: p ? p.plMail || "" : "", placeholder: "Name" }, null);
     if (ro) plBox.querySelector("input").disabled = true;
     slot.appendChild(plBox);
   };

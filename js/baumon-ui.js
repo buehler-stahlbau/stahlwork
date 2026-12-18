@@ -1223,7 +1223,7 @@ function openNewBV(text, done) {
     <div class="num-exists" hidden></div>
     <label class="field-label">Bauherr / Auftraggeber</label><input type="text" class="f-client" value="${h(client)}" autocomplete="off" />
     <label class="field-label">Bauort</label><div class="place-field"><input type="text" class="f-place" autocomplete="off" placeholder="Ort eingeben" /><div class="place-list f-plist"></div></div>
-    <label class="field-label">Projektleiter <span class="ter-opt">(keine Pflicht)</span></label><div class="f-plbox"></div>
+    <label class="field-label">Projektleiter</label><div class="f-plbox"></div><div class="ter-hint">nur Nutzer der App (optional)</div>
     <p class="muted small-note">Das BV wird wie in BauDoc angelegt und steht dort sofort zur Verfügung.</p></div>`);
   const numEl = body.querySelector(".f-num"), cEl = body.querySelector(".f-client"), pEl = body.querySelector(".f-place");
   // Nummer schon vergeben? -> sofort anzeigen, vorhandenes BV kann direkt übernommen werden
@@ -1240,7 +1240,7 @@ function openNewBV(text, done) {
     if (use) use.onclick = () => { dlg.close(); done(ex.p); };
   };
   numEl.addEventListener("input", checkNum);
-  const plBox = plField({ placeholder: "Nutzer der App" }, null);
+  const plBox = plField({ placeholder: "Name" }, null);
   body.querySelector(".f-plbox").appendChild(plBox);
   let geo = null, busy = false;
   const sug = U.placeSuggest(pEl, body.querySelector(".f-plist"), (g) => { geo = g; });

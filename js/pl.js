@@ -102,7 +102,7 @@ export function setPl(p, name, mail) {
 }
 
 // Eingabefeld mit Vorschlägen (wie die Ortsvorschläge): onPick(name, mail) bei Auswahl bzw. beim Verlassen
-export function plField({ id = "", value = "", mail = "", placeholder = "Nutzer der App" } = {}, onPick) {
+export function plField({ id = "", value = "", mail = "", placeholder = "Name" } = {}, onPick) {
   const box = document.createElement("div");
   box.className = "place-field pl-field";
   box.innerHTML = `<input type="text" ${id ? `id="${h(id)}"` : ""} class="pl-in" value="${h(value)}" placeholder="${h(placeholder)}" autocomplete="off" enterkeyhint="done" /><div class="place-list pl-list"></div>`;

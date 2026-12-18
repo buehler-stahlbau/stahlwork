@@ -1150,8 +1150,8 @@ function renderBvList(app) {
     // Kein automatisches Weiterspringen (Tab-Gewohnheit); Enter = nächstes Feld
     numEl.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#newClient").focus(); } });
     $("#addP").onclick = () => addProject();
-    // Projektleiter (keine Pflicht): nur Nutzer der App
-    newPl = plField({ id: "newPl", placeholder: "Projektleiter (keine Pflicht)" }, null);
+    // Projektleiter (optional): nur Nutzer der App
+    newPl = plField({ id: "newPl", placeholder: "Projektleiter (optional)" }, null);
     $("#newPlBox").appendChild(newPl);
     loadPlNames(sync.listDevices);
     newGeo = null;
@@ -1841,6 +1841,7 @@ function renderBvDetail(app, p) {
         <div>
           <label class="field-label" for="projPl">Projektleiter</label>
           <div id="projPlBox"></div>
+          <div class="ter-hint">nur Nutzer der App (optional)</div>
         </div>
       </div>
       <div class="row wrap actions">
@@ -1922,7 +1923,7 @@ function renderBvDetail(app, p) {
   });
   showPlaceGeo(p);
   // Projektleiter: Nutzer der App (für alle änderbar, wie Bauherr und Ort)
-  $("#projPlBox", head).appendChild(plField({ id: "projPl", value: plName(p), mail: p.plMail || "", placeholder: "Nutzer der App" }, (name, mail) => {
+  $("#projPlBox", head).appendChild(plField({ id: "projPl", value: plName(p), mail: p.plMail || "", placeholder: "Name" }, (name, mail) => {
     const cur = findProject(p.id);
     if (cur && setPl(cur, name, mail)) sync.schedule(1500);
   }));
