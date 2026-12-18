@@ -111,7 +111,7 @@ export function plField({ id = "", value = "", mail = "", placeholder = "Nutzer 
   const show = () => {
     const q = input.value.trim().toLowerCase();
     const xs = plCandidates().filter((c) => !q || c.name.toLowerCase().includes(q)).slice(0, 40);
-    list.innerHTML = xs.map((c) => `<button type="button" class="place-opt" data-n="${h(c.name)}" data-m="${h(c.mail)}">${h(c.name)}${c.mail ? `<span>Nutzer der App</span>` : ""}</button>`).join("");
+    list.innerHTML = xs.map((c) => `<button type="button" class="place-opt" data-n="${h(c.name)}" data-m="${h(c.mail)}">${h(c.name)}</button>`).join("");
     // pointerdown statt click: Auswahl vor dem Verlassen des Feldes (wie die Ortsvorschläge)
     for (const b of list.querySelectorAll("[data-n]")) b.addEventListener("pointerdown", (e) => { e.preventDefault(); pick(b.dataset.n, b.dataset.m); });
   };

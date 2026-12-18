@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <title>Stahlwork</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="app-version" content="3.45.8" />
+  <meta name="app-version" content="3.45.9" />
   <!-- Sicherheit: nur eigener Code; Daten nur an Microsoft (Anmeldung, OneDrive) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.sharepoint.com https://*.svc.ms https://*.1drv.com https://*.microsoft.com; connect-src 'self' blob: data: https://nominatim.openstreetmap.org https://graph.microsoft.com https://login.microsoftonline.com https://login.windows.net https://*.sharepoint.com https://*.svc.ms https://*.1drv.com; frame-src 'self' blob: https://login.microsoftonline.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://login.microsoftonline.com" />
   <meta name="referrer" content="no-referrer" />
@@ -1232,6 +1232,7 @@
     .place-opt:first-child { border-top: 0; }
     .place-opt span { display: block; font-weight: 400; font-size: .8rem; color: var(--brand-gray-500); }
     .place-opt:hover, .place-opt:focus { background: var(--brand-gray-100); outline: none; }
+    .pl-list { max-height: min(50vh, 320px); overflow-y: auto; } .pl-list .place-opt { padding: 7px 12px; } /* PL-Auswahl: nur Name, kompakt */
     .place-msg { padding: 9px 12px; font-size: .85rem; color: var(--brand-gray-500); }
     .place-geo { font-size: .78rem; margin-top: 4px; color: var(--brand-gray-500); display: flex; gap: 4px; align-items: center; }
     .place-geo.ok { color: var(--ok); }
