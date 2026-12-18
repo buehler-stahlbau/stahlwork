@@ -236,6 +236,11 @@ export async function buildTerPdf({ start: from, weeks = 25, farbe = false, pl =
             fill(LIEF); pdf.rect(x0, yy, x1 - x0, bh, "F");
             hatch(x0, yy, x1 - x0, bh, MONT, 4, 0.9);
             draw(MONT); pdf.setLineWidth(1); pdf.setLineDashPattern([3, 2], 0); pdf.rect(x0, yy, x1 - x0, bh, "S"); pdf.setLineDashPattern([], 0);
+            // Beschriftung (seit 3.45.13): im Balken auf weißem Feld, bei kurzen Balken daneben (wie Montage)
+            if (m.txt && i === 0) {
+              if (b - a >= 2) { font("bold", 10.5 * fz, MONT); const t = fit(m.txt, x1 - x0 - 10); const tw = pdf.getTextWidth(t); fill([255, 255, 255]); pdf.rect(x0 + 2.5, yy + 2, tw + 5, bh - 4, "F"); font("bold", 10.5 * fz, MONT); pdf.text(t, x0 + 5, yy + bh / 2 + 3.6); }
+              else { let e = b; while (e < Math.min(last, b + 4) && !occ.has(e + 1)) e++; if (e > b) { font("bold", 10.5 * fz, MONT); pdf.text(fit(m.txt, colX(e + 1) - x1 - 4), x1 + 3, yy + bh / 2 + 3.6); } }
+            }
             return;
           }
           fill(MONT); pdf.roundedRect(x0, yy, x1 - x0, bh, rad, rad, "F");

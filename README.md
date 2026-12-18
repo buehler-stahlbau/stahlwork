@@ -106,7 +106,7 @@ BauTer/
   Danach Fertigung (blau, nur Arbeitstage, Abschnitte mit Tonnage und Faktor h/t – Stunden = Tonnage × Faktor,
   Vorschlag: Faktor des letzten Abschnitts, sonst 7,0; je Woche verteilt, geänderte Wochen werden festgehalten;
   ab 10 Arbeitstagen bleibt die erste Woche ohne Tonnage (Anlauf), von Hand umverteilbar; seit 3.39) und Montage (rot, ohne Wochenenden/Feiertage/Betriebsurlaub, Zusatztage wählbar;
-  „Nur Lieferung“ schraffiert) – über die Knöpfe oder durch Tippen/Ziehen im Streifen. Summen je Woche
+  „Nur Lieferung“ schraffiert, Beschriftung auch bei Lieferung möglich) – über die Knöpfe oder durch Tippen/Ziehen im Streifen. Summen je Woche
   und Monat, Feiertage BW, Ferien, Betriebsurlaub. PDF DIN A0 quer (4 bis 32 Wochen; Spalten EXC+DV, PL und leere Spalte „Farbe“ wählbar).
   Betriebsurlaub anlegen/ändern (seit 3.42): betroffene Balken je Balken verlängern/verschieben (gleich viele Arbeitstage) oder
   überschreiben; löschen/verkürzen: Balken, die vorher beginnen und danach weitergehen, je Balken zusammenrücken (vorausgewählt)

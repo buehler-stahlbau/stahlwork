@@ -959,9 +959,9 @@ function editPerson(k) {
   const cur = k ? { ...k } : { name: "", aktiv: true, azubi: false, teilzeit: false, schule: null, frei: null };
   const body = U.el(`<div class="mon-form">
     <label class="field-label">Name</label><input type="text" class="f-name" maxlength="80" value="${h(cur.name)}" autocomplete="off" />
-    <label class="opt-row"><input type="checkbox" class="f-azubi" ${cur.azubi ? "checked" : ""}> <span>Azubi (Kennzeichen A) – mit Schultagen</span></label>
+    <label class="switch-row ter-farbe"><input type="checkbox" class="f-azubi" ${cur.azubi ? "checked" : ""} /><span class="switch"></span><span class="t"><b>Azubi</b><small>Kennzeichen A – mit Schultagen</small></span></label>
     <div class="f-schule-box"><label class="field-label">Schultage</label></div>
-    <label class="opt-row"><input type="checkbox" class="f-tz" ${cur.teilzeit ? "checked" : ""}> <span>Teilzeit (Kennzeichen T) – mit freien Tagen</span></label>
+    <label class="switch-row ter-farbe"><input type="checkbox" class="f-tz" ${cur.teilzeit ? "checked" : ""} /><span class="switch"></span><span class="t"><b>Teilzeit</b><small>Kennzeichen T – mit freien Tagen</small></span></label>
     <div class="f-frei-box"><label class="field-label">Freie Tage</label></div>
     ${isNew ? "" : `<div class="f-ab-box"><label class="field-label">Änderung der Schul-/freien Tage gilt ab</label><input type="date" class="f-ab" value="${h(K.today())}" />
       <p class="muted small-note">Bis zum Vortag bleibt die Planung wie bisher (z. B. wenn sich der Rhythmus nach den Ferien verschiebt).</p></div>`}

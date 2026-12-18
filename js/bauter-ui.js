@@ -194,7 +194,7 @@ function gridHtml(days, bvs, ed) {
     for (const m of ms) {
       if (m.bis < days[0] || m.von > days[last]) continue;
       segs(m.von, m.bis, (d) => K.isMontageDay(m, d), days).forEach(([a, b], i) => {
-        const txt = !m.lief && m.txt && i === 0 ? m.txt : "";
+        const txt = m.txt && i === 0 ? m.txt : "";
         const inside = txt && b - a >= 2;
         html += `<button type="button" class="b ${m.lief ? "l" : "m"}" data-mid="${h(m.id)}" style="grid-column:${C(a)} / ${C(b) + 1};grid-row:${r + 1}" title="${h(montTitle(m))}">${inside ? `<span>${h(txt)}</span>` : ""}</button>`;
         let e = b; while (e < Math.min(last, b + 4) && !occ.has(e + 1)) e++;
@@ -732,15 +732,12 @@ export function openMont(m, preset = {}) {
   const onRange = () => { d.von = $(".f-von").value; d.bis = $(".f-bis").value; if (d.von && d.bis && d.bis < d.von) d.bis = d.von; drawExtra(); };
   $(".f-von").addEventListener("change", onRange);
   $(".f-bis").addEventListener("change", onRange);
-  const updLief = () => { $(".ter-txt-box").hidden = $(".f-lief").checked; }; // Lieferung: ohne Beschriftung (Legende genügt)
-  $(".f-lief").addEventListener("change", updLief);
-  updLief();
   drawExtra();
   const save = () => {
     d.von = $(".f-von").value; d.bis = $(".f-bis").value;
     if (!d.von || !d.bis || d.bis < d.von) { toast("Bitte Von und Bis angeben (Bis ≥ Von).", "warn"); return false; }
     d.lief = $(".f-lief").checked;
-    d.txt = d.lief ? "" : $(".f-txt").value.trim().slice(0, 60);
+    d.txt = $(".f-txt").value.trim().slice(0, 60); // auch bei Lieferung (seit 3.45.13)
     d.extra = d.extra.filter((x) => x >= d.von && x <= d.bis);
     let any = false;
     for (let x = d.von, n = 0; x <= d.bis && n < 400; x = addDays(x, 1), n++) if (K.isMontageDay(d, x)) { any = true; break; }

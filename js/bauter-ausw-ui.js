@@ -98,7 +98,7 @@ export function renderTerAusw(app) {
     return `${h(what)} · ${nf(fs.reduce((s, f) => s + f.t, 0))} t · ${kwRange(a, b)} → ${kwRange(addDays(a, v.wo * 7), addDays(b, v.wo * 7))}`;
   };
   const two = U.el(`<div class="aw-two">
-    <div class="card aw-list"><div class="aw-lh"><h3>Anfragen</h3><span class="muted">nicht beauftragt</span>${on.length ? `<span class="aw-sum">Angehakt: ${nf(sumT)} t · ${nf(sumH)} h</span>` : ""}</div>
+    <div class="card aw-list"><div class="aw-lh"><h3>Anfragen</h3><span class="muted">nicht beauftragt</span><span class="aw-sum"${on.length ? "" : ' style="visibility:hidden" aria-hidden="true"'}>Angehakt: ${nf(sumT)} t · ${nf(sumH)} h</span></div>
       ${anf.map((a) => `<div class="aw-li ${a.on ? "on" : ""}" data-id="${h(a.id)}"><button type="button" class="aw-cb anf" aria-pressed="${a.on}" title="in der Simulation">${a.on ? "✓" : ""}</button>
         <button type="button" class="aw-lt"><b>${h(a.name || "Anfrage")}</b><span class="muted">${nf(a.t)} t × ${fk1(a.fk)} = ${nf(a.t * a.fk)} h · ${a.von ? h(shortDate(a.von) + "–" + shortDate(a.bis)) : "ohne Zeitraum"}</span></button></div>`).join("")}
       <button type="button" class="secondary small aw-add" id="awAddA">+ Anfrage</button></div>
