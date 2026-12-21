@@ -349,7 +349,8 @@ const SHARE_KEYS = ["rechte", "bv", "geraete", "nutzer", "doc", "mon", "kon", "t
 const SHARE_EVERY = 24 * 3600e3;
 function shareRolesOf(d, m) {
   const r = rightsFor(d, m, false);
-  if (!anyModule(r) && !r.admin) return null;
+  // eingetragen, alle Module aus (vorübergehend gesperrt): nur die Rechte-Datei lesen – so merkt die App die Freischaltung sofort
+  if (!anyModule(r) && !r.admin) return d && d.users && d.users[m] ? { rechte: "read" } : null;
   const o = { rechte: r.admin ? "write" : "read", bv: "write", geraete: "write", nutzer: "write" };
   if (r.doc) o.doc = "write";
   if (r.mon) o.mon = "write";

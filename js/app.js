@@ -490,20 +490,25 @@ function renderAccessPage(app, kind) {
   const ae = od.getAuthError();
   const owner = ab.owner ? h(ab.owner) : "dem Verwalter";
   const consent = ae && /consent|admin|90094|65001|access_denied/i.test(ae.code + " " + ae.msg);
+  // in der Liste eingetragen, aber alle Module aus: vorübergehend gesperrt (Ablage nicht verlassen – lokale Eingaben bleiben)
+  const meM = String((od.getAccount() || {}).username || "").toLowerCase();
+  const paused = !consent && kind === "none" && !ae && !!S.state.rights && !!((S.state.rightsData || {}).users || {})[meM];
   const html = consent
     ? `<h3>Freigabe durch die IT nötig</h3><p>Für die gemeinsame Ablage braucht Stahlwork die Berechtigung „Files.ReadWrite.All“. Diese muss ein Administrator einmal für die Firma erteilen.</p><p class="muted small-note">${h(ae.code)} ${h(ae.msg.split("\n")[0].slice(0, 160))}</p>`
     : kind === "checking"
       ? `<h3>Zugriff wird geprüft …</h3><p class="muted">Stahlwork lädt die gemeinsame Ablage von ${owner}.${navigator.onLine ? "" : " Dafür wird einmal eine Internetverbindung benötigt."}</p>`
-      : `<h3>Kein Zugriff</h3><p>Für die gemeinsame Ablage von ${owner} (noch) nicht freigeschaltet.</p><p class="muted">Bitte an ${owner} wenden. Nach der Freischaltung hier „Erneut prüfen“ tippen.</p>`;
+      : paused
+        ? `<h3>Vorübergehend gesperrt</h3><p>Derzeit sind keine Module freigeschaltet.</p><p class="muted">Eingaben, die noch auf diesem Gerät liegen, bleiben erhalten und werden danach übertragen. Nach der Freischaltung hier „Erneut prüfen“ tippen.</p>`
+        : `<h3>Kein Zugriff</h3><p>Für die gemeinsame Ablage von ${owner} (noch) nicht freigeschaltet.</p><p class="muted">Bitte an ${owner} wenden. Nach der Freischaltung hier „Erneut prüfen“ tippen.</p>`;
   const card = el(`<div class="card boot-fail">${html}
     <div class="row wrap">${consent ? `<button class="primary" type="button" id="accRelogin">Erneut anmelden</button>` : `<button class="primary" type="button" id="accRetry">Erneut prüfen</button>`}
-    <button class="secondary" type="button" id="accLeave">Gemeinsame Ablage verlassen</button></div></div>`);
+    ${paused ? "" : `<button class="secondary" type="button" id="accLeave">Gemeinsame Ablage verlassen</button>`}</div></div>`);
   app.appendChild(card);
   const rr = $("#accRetry", card);
   if (rr) rr.onclick = () => recheckAccess(rr);
   if (!consent) startAccessAutoRetry();
   const rl = $("#accRelogin", card); if (rl) rl.onclick = () => od.relogin();
-  $("#accLeave", card).onclick = () => leaveAblage({ block: false }); // ohne Zugriff kann nicht abgeglichen werden: nur deutlich warnen
+  const lv = $("#accLeave", card); if (lv) lv.onclick = () => leaveAblage({ block: false }); // ohne Zugriff kann nicht abgeglichen werden: nur deutlich warnen
 }
 // Zugriff neu prüfen: laufenden Abgleich abwarten, frische Anmeldedaten holen, dann neu abgleichen.
 // (Neue Freigaben/Berechtigungen übernimmt Microsoft manchmal erst nach einigen Minuten.)
@@ -3430,7 +3435,9 @@ function renderRightsCard(app) {
       const mods = { doc: val.doc === "on", mon: val.mon === "on", kon: val.kon === "edit", konRead: val.kon === "read", ter: !!val.ter, terEdit: val.ter === "edit", tag: val.tag === "write", tagRead: val.tag === "read" };
       const adm = self ? true : val.admin === "on";
       const any = RIGHT_KEYS_UI.some((k) => mods[k]) || mods.konRead || mods.tagRead;
-      if (!any && !adm) { toast(isNew ? "Bitte mindestens ein Modul wählen." : "Mindestens ein Modul – sonst „Entfernen“.", "warn"); return false; }
+      if (!any && !adm && isNew) { toast("Bitte mindestens ein Modul wählen.", "warn"); return false; }
+      // alle Module aus (z. B. vorübergehend während einer Umstellung): Person bleibt in der Liste, kann aber nichts eingeben
+      if (!any && !adm && rowRights(mail) && sync.anyModule(rowRights(mail)) && !confirm(`Alle Rechte von ${nameOf(mail)} ausschalten?\n\nDie Person bleibt in der Liste, kann Stahlwork aber nicht mehr nutzen, bis wieder ein Modul eingeschaltet ist. Eingaben, die noch auf dem Gerät liegen, bleiben dort erhalten.`)) return false;
       if (self) { save(ab ? { mail, user: { ...mods, own: true } } : { ownerRights: mods }, { mail, roles: roles() }); return; }
       if (isNew) {
         const m = $(".e-mail", body).value.trim().toLowerCase();

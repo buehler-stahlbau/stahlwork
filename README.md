@@ -186,6 +186,10 @@ Baustelle/                           Bautagesbericht (seit 3.46), eigene Freigab
   freigegeben (nur einzelne Ordner), findet die App die Ordner darüber und die Rechte-Datei über ihre Kennung
   (Einladungslink `…?ablage=<driveId>~<itemId>~<Name>~<Kennung rechte.json>`, ältere Links ohne 4. Teil gehen weiter).
   Ohne BauDoc-Recht werden dann nur die persönlichen Einstellungen (Ordner `nutzer`) abgeglichen.
+- **Alle Rechte aus** (seit 3.46): Bei einer eingetragenen Person dürfen alle Module aus sein (Rückfrage), z. B. vorübergehend
+  während einer Umstellung. Sie bleibt in `rechte.json`, sieht „Vorübergehend gesperrt“ (ohne „Ablage verlassen“, lokale
+  Eingaben bleiben auf dem Gerät) und behält nur Lesezugriff auf die Rechte-Datei – nach dem Einschalten sofort wieder Zugriff.
+  Neue Personen brauchen weiterhin mindestens ein Modul.
 - **Umzug der Ablage** (seit 3.43): `umzug` in `rechte.json` der alten Ablage. `{ state: "sperre" }` – niemand
   schreibt, Eingaben bleiben auf dem Gerät. `{ state: "fertig", ziel: { driveId, itemId, rightsId, mapId, owner } }` –
   jedes Gerät wechselt selbst zur neuen Ablage, stellt die gespeicherten OneDrive-Kennungen anhand der Zuordnungsdatei
