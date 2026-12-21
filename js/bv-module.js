@@ -73,8 +73,12 @@ export const canArchive = (rr, p) => !!(rr && (rr.admin || allRights(rr) || isPl
 // Löschen: Admin mit allen Modulrechten, die Module müssen auf diesem Gerät auch bearbeitbar sein
 export const canDelete = (rr) => !!(rr && rr.admin && allRights(rr) && Ter.canEdit() && Mon.canEdit() && Kon.canEdit() && Tag.canAdmin());
 // Export als ZIP nur am PC (große Datenmengen)
-// PC: breites Fenster und eine Maus/ein Touchpad vorhanden (auch Laptops mit Touchscreen – dort meldet der Browser oft „Finger“ als Hauptzeiger)
-export const isPc = () => typeof matchMedia === "function" && window.innerWidth >= 900 && (matchMedia("(any-pointer: fine)").matches || matchMedia("(pointer: fine)").matches);
+// PC: Windows/Mac/Linux (auch Surface und andere Geräte mit Touchscreen), kein Handy/Tablet-Betriebssystem, Fenster breit genug
+export const isPc = () => {
+  const ua = navigator.userAgent || "";
+  const mobileOs = /iPhone|iPad|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1); // iPad meldet sich als Mac
+  return !mobileOs && window.innerWidth >= 900;
+};
 export const FIVE_YEARS = 5 * 365.25 * 24 * 3600e3;
 export const isOld = (p, now = Date.now()) => !!(p && Number(p.statusAt) > 0 && now - Number(p.statusAt) > FIVE_YEARS);
 
