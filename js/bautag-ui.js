@@ -36,12 +36,12 @@ const nameOf = (mail) => (mail ? userName(mail) : "");
 // Verfasser: Name des Kontos, sofern hier bekannt – sonst der beim Abschicken gespeicherte Name (beides „Nachname, V.“)
 const byOf = (by, byName) => (by && (nameKnown(by) || !byName) ? nameOf(by) : personName(byName || ""));
 /* ---------- Entwurf (nur auf diesem Gerät) ----------
-   Das Formular speichert beim Schreiben laufend mit: je BV, Tag und Trupp bzw. je Bericht (Ändern). So geht nichts verloren,
+   Das Formular speichert beim Schreiben laufend mit: je BV und Tag bzw. je Bericht (Ändern). So geht nichts verloren,
    wenn das Fenster versehentlich geschlossen wird, die Anmeldung abläuft oder das Handy die App neu lädt. Abschicken löscht ihn. */
 const DRAFT_AGE = 60 * 864e5, DRAFT_MAX = 30;
 function drafts() { const st = S.state; if (!st.tagDrafts || typeof st.tagDrafts !== "object") st.tagDrafts = {}; return st.tagDrafts; }
-const slotKey = (k, d, t) => `s:${k}|${d}|${t || ""}`;
-const hasDraft = (k, d, t) => !!drafts()[slotKey(k, d, t)];
+const slotKey = (k, d) => `s:${k}|${d}`;
+const hasDraft = (k, d) => !!drafts()[slotKey(k, d)];
 function dropDraft(key) { const ds = drafts(); if (ds[key]) { delete ds[key]; saveSoon(); } }
 function pruneDrafts() {
   const ds = drafts(), now = Date.now();
@@ -66,7 +66,7 @@ export function tagNoticeCount() {
     if (!T.canSee()) return 0;
     const t = today(), mine = !T.canAdmin() && T.canWrite(), m = T.me();
     let n = 0;
-    for (const x of T.overview()) for (const r of x.rows) if (!r.r && r.s && r.d < t && (!mine || r.s.rm === m)) n++;
+    for (const x of T.overview()) for (const r of x.rows) if (!r.r && r.s && r.d < t && (!mine || T.rmsOf(r.s).includes(m))) n++;
     return n;
   } catch { return 0; }
 }
@@ -129,15 +129,15 @@ function siteCard(x) {
   const t = today();
   const admin = T.canAdmin();
   const rows = x.rows;
-  const verf = (r) => (r.r ? byOf(r.r.by, r.r.byName) : r.s ? `Trupp ${r.s.tn}` : "");
+  const verf = (r) => (r.r ? byOf(r.r.by, r.r.byName) : r.s ? T.crewShort(r.s.rn, r.s.tn) : "");
   const tr = (r, i) => {
     if (r.r && r.r.entfallen) return `<tr class="ent" data-i="${i}"><td></td><td>${h(dayLabel(r.d))}</td><td>${h(verf(r))}</td><td></td><td>Tag entfallen: ${h(r.r.entfallen)}${r.r.entText ? ` (${h(r.r.entText)})` : ""}</td><td><span class="tg-st ent">entfallen</span></td></tr>`;
     if (r.r) return `<tr data-i="${i}"><td>${h(x.labels[r.r.id] || "")}</td><td>${h(dayLabel(r.d))}</td><td>${h(verf(r))}</td><td>${r.r.pers || ""}</td><td>${h(r.r.arbeiten)}</td><td><span class="tg-st ok">vorhanden</span></td></tr>`;
     const late = r.d < t;
     // Trupp ohne verknüpften Richtmeister: niemand außer dem Montageleiter kann den Bericht schreiben
-    const noRm = !!(r.s && !r.s.rm);
+    const noRm = !!(r.s && !T.rmsOf(r.s).length);
     const ra = r.s && r.s.ra ? ` · ${raText(r.s.ra)}` : "";
-    const txt = r.s && hasDraft(x.k, r.d, r.s.t) ? "– Entwurf auf diesem Gerät –" : `– ${late ? "Bericht fehlt" : "heute offen"}${noRm ? " · kein Richtmeister verknüpft" : ra} –`;
+    const txt = r.s && hasDraft(x.k, r.d) ? "– Entwurf auf diesem Gerät –" : `– ${late ? "Bericht fehlt" : "heute offen"}${noRm ? " · kein Richtmeister verknüpft" : ra} –`;
     return `<tr class="${late ? "miss" : "open"}" data-i="${i}"><td></td><td>${h(dayLabel(r.d))}</td><td>${h(verf(r))}</td><td>${r.s ? r.s.p : ""}</td><td>${h(txt)}</td><td><span class="tg-st ${late ? "miss" : "open"}">${late ? "fehlt" : "offen"}</span></td></tr>`;
   };
   const range = x.first ? `Montage ${shortDate(x.first)}–${shortDate(x.last)}${x.last.slice(0, 4)}` : "";
@@ -161,7 +161,7 @@ function renderRm(app) {
   const t = today(), m = T.me();
   const all = T.overview();
   app.appendChild(U.el(`<div class="page-head"><h1>Bautagesbericht</h1></div>`));
-  const mineAll = all.map((x) => ({ x, rows: x.rows.filter((r) => r.s && r.s.rm === m) })).filter((o) => o.rows.length);
+  const mineAll = all.map((x) => ({ x, rows: x.rows.filter((r) => r.s && T.rmsOf(r.s).includes(m)) })).filter((o) => o.rows.length);
   if (!mineAll.length) {
     app.appendChild(U.el(`<div class="card"><h3 class="section-title">Heute · ${h(dayLabel(t))}</h3><p class="muted">Kein Einsatz eingeteilt.</p>
       <p class="muted small-note">Erscheint hier nichts, obwohl ein Einsatz geplant ist: In BauMon unter Personal muss beim Richtmeister der Nutzer der App hinterlegt sein.</p></div>`));
@@ -172,13 +172,13 @@ function renderRm(app) {
   const todays = mineAll.flatMap((o) => o.rows.filter((r) => r.d === t).map((r) => ({ o, r })));
   const tc = U.el(`<div class="card"><h3 class="section-title">Heute · ${h(dayLabel(t))}</h3>${todays.map(({ o, r }, i) => line(o, r, {
     sub: [placeOf(o.x.bv), `${r.s.p} Person${r.s.p === 1 ? "" : "en"}`, ...r.s.g].filter(Boolean).join(" · "),
-    html: r.r ? `<span class="tg-st ${r.r.entfallen ? "ent" : "ok"}">${r.r.entfallen ? "entfallen" : "abgeschickt"}</span>` : `<button class="primary small" type="button" data-t="${i}">${hasDraft(o.x.k, r.d, r.s.t) ? "Weiterschreiben" : "Bericht schreiben"}</button>` })).join("") || `<p class="muted">Kein Einsatz eingeteilt.</p>`}</div>`);
+    html: r.r ? `<span class="tg-st ${r.r.entfallen ? "ent" : "ok"}">${r.r.entfallen ? "entfallen" : "abgeschickt"}</span>` : `<button class="primary small" type="button" data-t="${i}">${hasDraft(o.x.k, r.d) ? "Weiterschreiben" : "Bericht schreiben"}</button>` })).join("") || `<p class="muted">Kein Einsatz eingeteilt.</p>`}</div>`);
   app.appendChild(tc);
   for (const b of tc.querySelectorAll("[data-t]")) b.onclick = () => { const { o, r } = todays[Number(b.dataset.t)]; openForm(o.x, r.s, null); };
   // Fehlt noch
   const miss = mineAll.flatMap((o) => o.rows.filter((r) => r.d < t && !r.r).map((r) => ({ o, r }))).sort((a, b) => b.r.d.localeCompare(a.r.d));
   if (miss.length) {
-    const mc = U.el(`<div class="card"><h3 class="section-title">Fehlt noch</h3>${miss.map(({ o, r }, i) => line(o, r, { sub: `${dayLabel(r.d)} · Bericht fehlt`, html: `<button class="secondary small" type="button" data-m="${i}">${hasDraft(o.x.k, r.d, r.s.t) ? "Weiterschreiben" : "Schreiben"}</button>` })).join("")}</div>`);
+    const mc = U.el(`<div class="card"><h3 class="section-title">Fehlt noch</h3>${miss.map(({ o, r }, i) => line(o, r, { sub: `${dayLabel(r.d)} · Bericht fehlt`, html: `<button class="secondary small" type="button" data-m="${i}">${hasDraft(o.x.k, r.d) ? "Weiterschreiben" : "Schreiben"}</button>` })).join("")}</div>`);
     app.appendChild(mc);
     for (const b of mc.querySelectorAll("[data-m]")) b.onclick = () => { const { o, r } = miss[Number(b.dataset.m)]; openForm(o.x, r.s, null); };
   }
@@ -198,7 +198,7 @@ function openSiteList(x) {
   const body = U.el(`<div class="tg-sitelist">${x.rows.slice().reverse().map((r, i) => {
     const k = x.rows.length - 1 - i;
     const st = r.r ? (r.r.entfallen ? `<span class="tg-st ent">entfallen</span>` : `<span class="tg-st ok">vorhanden</span>`) : `<span class="tg-st ${r.d < t ? "miss" : "open"}">${r.d < t ? "fehlt" : "offen"}</span>`;
-    const who = r.r ? byOf(r.r.by, r.r.byName) : r.s ? `Trupp ${r.s.tn}` : "";
+    const who = r.r ? byOf(r.r.by, r.r.byName) : r.s ? T.crewShort(r.s.rn, r.s.tn) : "";
     return `<button type="button" class="tg-row tg-rowbtn" data-i="${k}"><span class="grow"><b>${r.r && x.labels[r.r.id] ? "Nr. " + h(x.labels[r.r.id]) + " · " : ""}${h(dayLabel(r.d))}</b><small>${h(who)}</small></span>${st}</button>`;
   }).join("") || `<p class="muted">Noch keine Berichte.</p>`}</div>`);
   const dlg = modal(T.siteLabel({ bvNumber: x.bv, baustelle: x.n }), body, [{ label: "Schließen", fn: () => {} }]);
@@ -290,11 +290,11 @@ function openForm(x, slot, rep) {
   if (!rep && slot && !T.canWriteSlot(slot)) return;
   if (!rep && !slot && !admin) return;
   const t = today();
-  // „+ Bericht“ (Montageleiter): Tag und Trupp wählen – vorbelegt mit dem ersten fehlenden Tag
+  // „+ Bericht“ (Montageleiter): Tag wählen – vorbelegt mit dem ersten fehlenden Tag; je Tag ein Bericht für alle Trupps
   const free = !rep && !slot;
-  const slotsOn = (d) => x.slots.filter((s) => s.d === d);
+  const slotOn = (d) => x.slots.find((s) => s.d === d) || null;
   let day = rep ? rep.day : slot ? slot.d : ((x.rows.find((r) => !r.r && r.s) || {}).d || t);
-  let sl = slot || (rep ? x.slots.find((s) => s.d === rep.day && s.t === rep.truppId) || null : free ? (slotsOn(day).find((s) => !x.rows.some((r) => r.s === s && r.r)) || slotsOn(day)[0] || null) : null);
+  let sl = slot || slotOn(day);
   const v = {
     vm: rep && rep.vm ? { ...rep.vm } : null, nm: rep && rep.nm ? { ...rep.nm } : null,
     pers: rep ? rep.pers : sl ? sl.p : 1,
@@ -303,10 +303,10 @@ function openForm(x, slot, rep) {
   };
   const gOpts = () => [...new Set([...(sl ? sl.g : []), ...v.geraete])];
   const nrPrev = () => (rep && !rep.entfallen ? x.labels[rep.id] || "" : T.previewNr(x.k, day, rep ? rep.id : ""));
-  const sub = () => [longDate(day), nrPrev() ? `Bericht Nr. ${nrPrev()}` : "", sl ? `Trupp ${sl.tn}` : rep && rep.truppName ? `Trupp ${rep.truppName}` : ""].filter(Boolean).join(" · ");
+  const sub = () => [longDate(day), nrPrev() ? `Bericht Nr. ${nrPrev()}` : "", crewOf(sl, rep)].filter(Boolean).join(" · ");
   const body = U.el(`<div class="mon-form tg-form">
     <div class="tg-title"><b>${bvHead(x)}</b></div><div class="tg-sub"></div><div class="muted small-note tg-draft" hidden></div>
-    ${free ? `<div class="grid2"><div><label class="field-label">Tag</label><input type="date" class="tg-day" value="${h(day)}" max="${h(t)}"></div><div><label class="field-label">Trupp</label><select class="tg-tr"></select></div></div>` : ""}
+    ${free ? `<div class="grid2"><div><label class="field-label">Tag</label><input type="date" class="tg-day" value="${h(day)}" max="${h(t)}"></div></div>` : ""}
     <label class="field-label">Wetter</label>
     <div class="tg-wx2"><button type="button" class="tg-wb" data-p="vm"></button><button type="button" class="tg-wb" data-p="nm"></button></div>
     <div class="muted small-note tg-wxsrc">&nbsp;</div>
@@ -351,7 +351,7 @@ function openForm(x, slot, rep) {
   };
   // Entwurf: Ausgangsstand merken – gespeichert wird nur, was tatsächlich eingetragen bzw. geändert wurde
   pruneDrafts();
-  const keyNow = () => (rep ? "r:" + rep.id : slotKey(x.k, day, sl ? sl.t : ""));
+  const keyNow = () => (rep ? "r:" + rep.id : slotKey(x.k, day));
   let dKey = keyNow(), saved = false;
   const gKey = (gs) => gs.slice().sort().join("|");
   const init = { pers: v.pers, geraete: gKey(v.geraete), sig: v.sig, gt: rep ? rep.geraeteText : "", arb: rep ? rep.arbeiten : "", vor: rep ? rep.vorkommnisse : "", wx: JSON.stringify([rep ? rep.vm : null, rep ? rep.nm : null]) };
@@ -384,22 +384,14 @@ function openForm(x, slot, rep) {
     drawSig(); saveDraft();
   };
   if (free) {
-    const di = $(".tg-day"), ts = $(".tg-tr");
-    const fillTr = () => {
-      const ss = slotsOn(day);
-      ts.innerHTML = ss.map((s, i) => `<option value="${i}">${h(s.tn)}</option>`).join("") + `<option value="-1">ohne Einteilung</option>`;
-      const i = sl ? ss.indexOf(sl) : -1;
-      ts.value = String(i);
-    };
+    const di = $(".tg-day");
     di.onchange = () => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(di.value) || di.value > t) { di.value = day; return; }
-      day = di.value; const ss = slotsOn(day); sl = ss[0] || null;
+      day = di.value; sl = slotOn(day);
       v.pers = sl ? sl.p : v.pers; v.geraete = sl ? sl.g.slice() : [];
       init.pers = v.pers; init.geraete = gKey(v.geraete); // Vorgaben des neuen Tages sind keine Eingabe
-      fillTr(); drawP(); drawG(); drawSub(); v.vm = v.vm && v.vm.hand ? v.vm : null; v.nm = v.nm && v.nm.hand ? v.nm : null; loadWx(); saveDraft();
+      drawP(); drawG(); drawSub(); v.vm = v.vm && v.vm.hand ? v.vm : null; v.nm = v.nm && v.nm.hand ? v.nm : null; loadWx(); saveDraft();
     };
-    ts.onchange = () => { const i = Number(ts.value); sl = i >= 0 ? slotsOn(day)[i] : null; if (sl) { v.pers = sl.p; v.geraete = sl.g.slice(); init.pers = v.pers; init.geraete = gKey(v.geraete); } drawP(); drawG(); drawSub(); saveDraft(); };
-    fillTr();
   }
   // vorhandenen Entwurf wiederherstellen (Bericht ändern: nur, wenn der Bericht seitdem nicht anderswo geändert wurde)
   const fmtAt = (at) => new Date(at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -415,7 +407,7 @@ function openForm(x, slot, rep) {
   drawWx(); drawP(); drawG(); drawSig(); drawSub();
   loadWx();
   const collect = () => ({
-    ...(rep || {}), bvNumber: x.bv, baustelle: x.n, day, truppId: sl ? sl.t : rep ? rep.truppId : "", truppName: sl ? sl.tn : rep ? rep.truppName : "",
+    ...(rep || {}), bvNumber: x.bv, baustelle: x.n, day, truppId: sl ? sl.t : rep ? rep.truppId : "", truppName: sl ? sl.tn : rep ? rep.truppName : "", rmNames: sl ? sl.rn || "" : rep ? rep.rmNames || "" : "",
     entfallen: "", entText: "", vm: v.vm, nm: v.nm, pers: v.pers, geraete: v.geraete.slice(), geraeteText: $(".tg-gt").value.trim(),
     arbeiten: $(".tg-arb").value.trim(), vorkommnisse: $(".tg-vor").value.trim(), sig: v.sig,
   });
@@ -423,6 +415,7 @@ function openForm(x, slot, rep) {
     const r = collect();
     if (!r.arbeiten) { toast("Bitte die ausgeführten Arbeiten eintragen.", "warn"); $(".tg-arb").focus(); return false; }
     if (!rep && !r.sig) { toast("Bitte unterschreiben.", "warn"); return false; }
+    if (!rep && taken(x, day)) return false;
     const m = T.me();
     if (!rep) { r.by = m; r.byName = nameOf(m); r.at = Date.now(); } else { r.editBy = m; r.editAt = Date.now(); if (!r.by) { r.by = m; r.byName = nameOf(m); r.at = Date.now(); } }
     saved = true; dropDraft(dKey);
@@ -452,13 +445,25 @@ function delReport(x, rep) {
   U.schedule(); U.render();
 }
 
+// je BV und Tag ein Bericht für alle auf der Baustelle – zweiten nicht anlegen (Hinweis, wer schon geschrieben hat)
+function taken(x, day) {
+  const o = T.reportOn(x.k, day);
+  if (!o) return false;
+  const who = byOf(o.by, o.byName);
+  toast(o.entfallen ? `Für diesen Tag ist schon „Tag entfallen“ eingetragen${who ? ` (${who})` : ""}.` : `Für diesen Tag gibt es schon einen Bericht${who ? ` von ${who}` : ""} – einer reicht für alle.`, "warn", 6000);
+  return true;
+}
+
+// Kopfzeile: Richtmeister des Tages (beim Bericht die beim Schreiben gespeicherten), sonst der Trupp
+const crewOf = (sl, rep) => T.crewLong((rep && rep.rmNames) || (sl && sl.rn) || "", (sl && sl.tn) || (rep && rep.truppName) || "");
+
 /* ---------- Tag entfallen ---------- */
 function openEntfallen(x, slot, rep, day0, done) {
   const admin = T.canAdmin();
   const day = rep ? rep.day : day0 || (slot ? slot.d : today());
-  const sl = slot || (rep ? x.slots.find((s) => s.d === rep.day && s.t === rep.truppId) || null : null);
+  const sl = slot || x.slots.find((s) => s.d === day) || null;
   let grund = rep ? rep.entfallen : "";
-  const body = U.el(`<div class="mon-form"><div class="tg-title"><b>${bvHead(x)}</b></div><div class="tg-sub">${h([longDate(day), sl ? `Trupp ${sl.tn}` : rep && rep.truppName ? `Trupp ${rep.truppName}` : ""].filter(Boolean).join(" · "))}</div>
+  const body = U.el(`<div class="mon-form"><div class="tg-title"><b>${bvHead(x)}</b></div><div class="tg-sub">${h([longDate(day), crewOf(sl, rep)].filter(Boolean).join(" · "))}</div>
     <label class="field-label">Grund</label><div class="chips tg-gr">${T.GRUENDE.map((g) => `<button type="button" class="chip" data-g="${h(g)}">${h(g)}</button>`).join("")}</div>
     <input type="text" class="tg-et" placeholder="Ergänzung (optional)" maxlength="300" value="${h(rep ? rep.entText : "")}" style="margin-top:8px">
     <p class="muted small-note">Kein Bericht nötig: keine Nummer, keine Unterschrift. In der PDF steht der Tag als kurze Zeile. ${admin ? "" : "Nach dem Speichern nur noch vom Montageleiter änderbar."}</p></div>`);
@@ -467,8 +472,9 @@ function openEntfallen(x, slot, rep, day0, done) {
   draw();
   const save = () => {
     if (!grund) { toast("Bitte einen Grund wählen.", "warn"); return false; }
+    if (!rep && taken(x, day)) return false;
     const m = T.me();
-    const r = { ...(rep || {}), bvNumber: x.bv, baustelle: x.n, day, truppId: sl ? sl.t : rep ? rep.truppId : "", truppName: sl ? sl.tn : rep ? rep.truppName : "",
+    const r = { ...(rep || {}), bvNumber: x.bv, baustelle: x.n, day, truppId: sl ? sl.t : rep ? rep.truppId : "", truppName: sl ? sl.tn : rep ? rep.truppName : "", rmNames: sl ? sl.rn || "" : rep ? rep.rmNames || "" : "",
       entfallen: grund, entText: body.querySelector(".tg-et").value.trim(), nr: "", sig: "", arbeiten: "", vorkommnisse: "", geraete: [], geraeteText: "", pers: 0, vm: null, nm: null };
     if (!rep) { r.by = m; r.byName = nameOf(m); r.at = Date.now(); } else { r.editBy = m; r.editAt = Date.now(); }
     T.put(r);
@@ -488,9 +494,8 @@ function openEntfallen(x, slot, rep, day0, done) {
 
 /* ---------- Bericht ansehen (nur lesen) ---------- */
 function openView(x, r) {
-  const sl = x.slots.find((s) => s.d === r.day && s.t === r.truppId);
-  const tn = sl ? sl.tn : r.truppName;
-  const sub = [longDate(r.day), x.labels[r.id] ? `Bericht Nr. ${x.labels[r.id]}` : "", tn ? `Trupp ${tn}` : ""].filter(Boolean).join(" · ");
+  const sl = x.slots.find((s) => s.d === r.day);
+  const sub = [longDate(r.day), x.labels[r.id] ? `Bericht Nr. ${x.labels[r.id]}` : "", crewOf(sl, r)].filter(Boolean).join(" · ");
   const dl = (l, v) => `<div class="tg-dl"><span class="field-label">${h(l)}</span><div>${v}</div></div>`;
   const txt = (s) => (s ? h(s).replace(/\n/g, "<br>") : `<span class="muted">–</span>`);
   const body = U.el(`<div class="mon-form tg-view"><div class="tg-title"><b>${bvHead(x)}</b></div><div class="tg-sub">${h(sub)}</div>

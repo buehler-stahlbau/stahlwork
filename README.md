@@ -62,7 +62,7 @@ BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „B
   _daten/
     bautag.json                      Berichte und entfallene Tage
     bautag-archiv-<Jahr>.json        älter als 120 Tage
-    auszug.json                      Einsätze aus BauMon (Tag, BV, Trupp, Richtmeister, Personenzahl – keine Namen)
+    auszug.json                      Einsätze aus BauMon je BV und Tag (Trupps, Richtmeister, Personenzahl – keine Monteur-Namen)
   PDF/                               „<BV> Bautagesbericht KW…“ bzw. „… gesamt“ (gleicher Zeitraum wird überschrieben)
 ```
 
@@ -199,13 +199,19 @@ BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „B
   Abgeschicktes ändern/löschen, PDF, Nummern festschreiben); schreiben (`tag`) = Richtmeister, nur die eigenen
   eingeteilten Tage (Verknüpfung „Nutzer der App“ beim Richtmeister in BauMon → Personal), nach dem Abschicken nicht
   mehr änderbar; lesen (`tagRead`) = alle BV ansehen und PDF erstellen. Berichtsnummern laufen nach Datum und werden mit
-  der ersten PDF des Montageleiters festgeschrieben; Nachträge danach: „X.k“, zwei Trupps am selben Tag „a/b“.
+  der ersten PDF des Montageleiters festgeschrieben; Nachträge danach: „X.k“; „a/b“ nur, falls an einem Tag doch zwei
+  Berichte vorliegen (z. B. beide offline abgeschickt – der Montageleiter löscht einen).
+  Ein Bericht je BV und Tag für alle auf der Baustelle (seit 3.49.3): Sind mehrere Trupps/Richtmeister an einem Tag auf
+  demselben BV eingeteilt, gibt es einen gemeinsamen Tag – Personen addiert, Geräte zusammengeführt, Namen aller
+  Richtmeister (`rn` in der Planung, `rmNames` im Bericht, auch in der PDF unter „Richtmeister“). Jeder dieser
+  Richtmeister darf schreiben; sobald einer abgeschickt hat, ist der Tag für alle erledigt. Ein zweiter Bericht für
+  denselben Tag wird nicht angelegt (Hinweis, wer schon geschrieben hat). „+ Bericht“ fragt nur noch den Tag ab.
   Wetter: vormittags/nachmittags vom Deutschen Wetterdienst (Bright Sky, Kartenposition des BV), antippen zum Ändern.
-  Entwurf (seit 3.49.3): Das Formular speichert beim Schreiben laufend auf dem Gerät mit (`tagDrafts` je BV/Tag/Trupp bzw.
+  Entwurf (seit 3.49.3): Das Formular speichert beim Schreiben laufend auf dem Gerät mit (`tagDrafts` je BV und Tag bzw.
   je Bericht beim Ändern) – übersteht versehentliches Schließen, abgelaufene Anmeldung und Neuladen; „Weiterschreiben“,
   Hinweis „Entwurf vom … wiederhergestellt · verwerfen“; Abschicken löscht ihn. Trupps ohne verknüpften Richtmeister sind
   in der Liste des Montageleiters gekennzeichnet („kein Richtmeister verknüpft“). Ist der Richtmeister laut BauMon an dem
-  Tag abwesend (Abwesenheit oder nicht eingeteilt), steht in der Zeile „Richtmeister abwesend (Grund)“; der Tag bleibt
+  Tag abwesend (Abwesenheit oder nicht eingeteilt; bei mehreren Richtmeistern erst, wenn keiner da ist), steht in der Zeile „Richtmeister abwesend (Grund)“; der Tag bleibt
   beim Richtmeister unter „Fehlt noch“, bis jemand den Bericht schreibt. Im `auszug.json` steht nur `ra: "1"` ohne Grund
   (Datenschutz). PDF: nur Unterschrift Montage. Admins und Besitzer haben eigene Modul-Häkchen
   (Besitzer: `ownerRights` in `rechte.json`). Die E-Mail-Signatur sehen nur Nutzer mit BauMon.

@@ -41,7 +41,7 @@ async function brightsky(route) {
   };
   const footBtns = (pg) => pg.$$eval(".mon-modal:last-of-type .mon-modal-foot button", (xs) => xs.map((x) => x.textContent.trim()));
 
-  console.log("[A: BV, BauMon-Planung mit Richtmeister (Nutzer der App) und zweitem Trupp ohne RM]");
+  console.log("[A: BV, BauMon-Planung: Richtmeister R, am Tm1 zweiter Richtmeister Q auf demselben BV, Trupp ohne RM auf anderem BV]");
   const pa = await device();
   await pa.goto(H.BASE); await H.waitSync(pa);
   const r0 = await pa.evaluate((a) => window.__quickCreateBV(a), { num: "26031", client: "Musterbau GmbH", place: "Talheim", geo: { place: "Talheim", lat: 48.5, lon: 8.6 } });
@@ -51,10 +51,14 @@ async function brightsky(route) {
     const rm = M.put("monteure", { name: "Probst", rm: true, aktiv: true, user: "r@firma.test" });
     const m1 = M.put("monteure", { name: "Muster", aktiv: true });
     const m2 = M.put("monteure", { name: "Beispiel", aktiv: true });
+    const rq = M.put("monteure", { name: "Quast", rm: true, aktiv: true, user: "q@firma.test" });
+    const m3 = M.put("monteure", { name: "Neu", aktiv: true });
     const t1 = M.put("trupps", { name: "", fuehrerId: rm.id, monteure: [rm.id, m1.id] });
     const t2 = M.put("trupps", { name: "", fuehrerId: m2.id, monteure: [m2.id] });
+    const t3 = M.put("trupps", { name: "", fuehrerId: rq.id, monteure: [rq.id, m3.id] });
     M.put("einsaetze", { truppId: t1.id, bvNumber: "26031", baustelle: "Musterbau GmbH, Talheim", von: Tm3, bis: Tp2, monteure: [rm.id, m1.id], off: {} });
-    M.put("einsaetze", { truppId: t2.id, bvNumber: "26031", baustelle: "Musterbau GmbH, Talheim", von: Tm1, bis: Tm1, monteure: [m2.id], off: {} });
+    M.put("einsaetze", { truppId: t3.id, bvNumber: "26031", baustelle: "Musterbau GmbH, Talheim", von: Tm1, bis: Tm1, monteure: [rq.id, m3.id], off: {} });
+    M.put("einsaetze", { truppId: t2.id, bvNumber: "26032", baustelle: "Beispielbau AG, Talheim", von: Tm1, bis: Tm1, monteure: [m2.id], off: {} });
     M.put("abwesenheiten", { monteurId: m1.id, typ: "krank", von: Tm2, bis: Tm2 });
   }, [Tm3, Tm2, Tm1, Tp2]);
 
@@ -63,6 +67,7 @@ async function brightsky(route) {
   assert(/BauTag/.test(await pa.textContent(".rights-card thead")), "Rechte-Tabelle: Spalte „BauTag“");
   const addUser = async (mail, fn) => { await pa.click("#rNew"); await pa.waitForSelector(".mon-modal .e-mail"); await pa.fill(".mon-modal .e-mail", mail); await fn(); await pa.click('.mon-modal .mon-modal-foot >> text="Hinzufügen"'); await pa.waitForTimeout(400); };
   await addUser("r@firma.test", async () => { await pa.click('.mon-modal .e-doc [data-t=""]'); await pa.click('.mon-modal .e-tag [data-t="write"]'); });
+  await addUser("q@firma.test", async () => { await pa.click('.mon-modal .e-doc [data-t=""]'); await pa.click('.mon-modal .e-tag [data-t="write"]'); });
   await addUser("l@firma.test", async () => {
     await pa.click('.mon-modal .e-doc [data-t=""]'); await pa.click('.mon-modal .e-mon [data-t="edit"]');
     assert(await pa.$eval(".mon-modal .e-tag button", (b) => b.disabled) && !(await pa.$(".mon-modal .r-tag-hint")), "Fenster: mit BauMon bearbeiten ist BauTag gesperrt (verwalten), ohne Zusatzhinweis");
@@ -78,6 +83,8 @@ async function brightsky(route) {
   assert(azj && azj.format === "stahlwork-bautag-auszug" && azj.tage.some((x) => x.rm === "r@firma.test" && x.d === T0 && x.p === 2), "auszug.json in BauTag/_daten mit Richtmeister + Personen");
   assert(azj.tage.find((x) => x.d === Tm2 && x.rm).p === 1, "Auszug: Kranke zählen nicht (Tm2: 1 Person)");
   assert(!/"Muster"/.test(az.content.toString()), "Auszug ohne Monteur-Namen (nur Truppname)");
+  const zt = azj.tage.filter((x) => x.d === Tm1 && x.k === "#26031");
+  assert(zt.length === 1 && zt[0].p === 4 && zt[0].tn === "Probst / Quast" && zt[0].rn === "Probst / Quast" && JSON.stringify(zt[0].rms) === '["r@firma.test","q@firma.test"]', "Auszug: Tm1 ein Tag für beide Trupps (4 Personen, beide Richtmeister) " + JSON.stringify(zt));
 
   console.log("[R: nur Bautagesbericht, Handy]");
   const pr = await join("r@firma.test");
@@ -87,13 +94,13 @@ async function brightsky(route) {
   assert(await pr.isVisible("#tabMonTag") && !(await pr.isVisible("#tabMonPlan")) && !(await pr.isVisible("#tabMonPersonal")), "R: nur Reiter Tagesberichte");
   const txt = await pr.textContent("#app");
   assert(/Heute/.test(txt) && /Bericht schreiben/.test(txt) && /Fehlt noch/.test(txt), "R: Heute + Fehlt noch");
-  assert((await pr.$$("[data-m]")).length === 3, "R: 3 eigene Tage fehlen (nicht der Tag des anderen Trupps)");
+  assert((await pr.$$("[data-m]")).length === 3, "R: 3 eigene Tage fehlen (Tm1 gemeinsam mit Trupp Quast)");
   assert((await pr.textContent("#cntMonT")).trim() === "3", "Zähler am Reiter: 3");
   await pr.click('[data-t="0"]'); await pr.waitForSelector(".mon-modal .tg-form");
   await pr.waitForFunction(() => /Regen/.test(document.querySelector('.tg-wb[data-p="nm"]').textContent), null, { timeout: 8000 });
   const wv = await pr.textContent('.tg-wb[data-p="vm"]'), wn = await pr.textContent('.tg-wb[data-p="nm"]');
   assert(/bewölkt/.test(wv) && /3 °C/.test(wv) && /Regen/.test(wn) && /6 °C/.test(wn) && /Wind/.test(wn), "Wetter vom Wetterdienst: vorm. bewölkt 3 °C, nachm. Regen 6 °C, Wind");
-  assert(/Bericht Nr\. 1/.test(await pr.textContent(".tg-sub")) && /Trupp Probst/.test(await pr.textContent(".tg-sub")), "Kopf: Datum · Bericht Nr. 1 · Trupp Probst");
+  assert(/Bericht Nr\. 1/.test(await pr.textContent(".tg-sub")) && /Richtmeister Probst$/.test(await pr.textContent(".tg-sub")), "Kopf: Datum · Bericht Nr. 1 · Richtmeister Probst");
   assert((await pr.textContent(".tg-pv")).trim() === "2", "Anzahl Mitarbeiter aus der Planung: 2");
   await pr.click('.tg-wb[data-p="vm"]'); await pr.waitForSelector('.mon-modal [data-w="sonnig"]');
   await pr.click('.mon-modal [data-w="sonnig"]'); await pr.click('.mon-modal [data-d="1"]');
@@ -138,27 +145,36 @@ async function brightsky(route) {
   await pr.click(`.tg-sitelist [data-i]:has-text("${T0.slice(8, 10)}.${T0.slice(5, 7)}.")`); await pr.waitForTimeout(300);
   assert((await pr.$$(".mon-modal")).length === nList + 1 && JSON.stringify(await footBtns(pr)) === '["Schließen"]' && await pr.$(".mon-modal .tg-view"), "R: abgeschickter Bericht nur ansehen (Schließen)");
   await pr.click('.mon-modal:last-of-type .mon-modal-foot >> text="Schließen"'); await pr.waitForTimeout(200);
-  const before2 = (await pr.$$(".mon-modal")).length;
-  let clickedOther = false;
-  for (const b of await pr.$$(".tg-sitelist [data-i]")) { if (/Trupp Beispiel/.test(await b.textContent())) { await b.click(); clickedOther = true; break; } }
-  await pr.waitForTimeout(300);
-  assert(clickedOther && (await pr.$$(".mon-modal")).length === before2, "R: Tag des anderen Trupps nicht schreibbar");
+  assert(/Probst \/ Quast/.test(await pr.textContent(".tg-sitelist")) && !/Beispiel/.test(await pr.textContent(".tg-sitelist")), "R: Tm1 ein Eintrag „Probst / Quast“, fremdes BV nicht dabei");
   await pr.keyboard.press("Escape");
+
+  console.log("[Q: zweiter Richtmeister am selben Tag – derselbe Bericht]");
+  const pq = await join("q@firma.test");
+  await goTag(pq);
+  assert((await pq.$$("[data-m]")).length === 1, "Q: nur der gemeinsame Tag fehlt");
+  await pq.click("[data-m]"); await pq.waitForSelector(".mon-modal .tg-form");
+  assert(/Richtmeister Probst \/ Quast/.test(await pq.textContent(".tg-sub")) && (await pq.textContent(".tg-pv")).trim() === "4", "Q: Kopf „Richtmeister Probst / Quast“, 4 Mitarbeiter aus der Planung (aufsummiert)");
+  await pq.click('.mon-modal .mon-modal-foot >> text="Abbrechen"'); await pq.waitForTimeout(200);
 
   console.log("[A (Montageleiter): Liste, ändern, nachtragen, PDF]");
   await syncNow(pa);
   await goTag(pa);
   await pa.waitForSelector(".tg-bv");
-  assert(/2 Berichte fehlen/.test(await pa.textContent(".tg-list")), "A: 26031 – 2 Berichte fehlen (Tm1 beide Trupps)");
+  assert(/1 Bericht fehlt/.test(await pa.textContent('.tg-bv[data-k="#26031"]')), "A: 26031 – 1 Bericht fehlt (Tm1 für beide Trupps)");
   let labs = await pa.$$eval(".tg-tab tbody tr", (trs) => trs.map((t) => t.children[0].textContent + "|" + t.children[5].textContent));
-  assert(JSON.stringify(labs) === JSON.stringify(["1|vorhanden", "|entfallen", "|fehlt", "|fehlt", "2|vorhanden"]), "Tabelle: 1, entfallen, fehlt, fehlt, 2 " + JSON.stringify(labs));
-  assert(!/>R</.test(await pa.innerHTML(".tg-tab")) && /Trupp Probst/.test(await pa.textContent(".tg-tab")), "fehlende Zeilen zeigen den Trupp");
-  assert(/kein Richtmeister verknüpft/.test(await pa.textContent('.tg-tab tbody tr.miss:has-text("Beispiel")')) && !/kein Richtmeister/.test(await pa.textContent('.tg-tab tbody tr.miss:has-text("Probst")')) && !/Beim Truppführer/.test(await pa.textContent(".tg-site")), "Trupp ohne verknüpften Richtmeister in der Zeile gekennzeichnet (ohne Erklärung darunter)");
-  console.log("[Richtmeister an Tm1 krank: Hinweis beim Montageleiter, Tag bleibt beim Richtmeister]");
-  await pa.evaluate(async (d) => { const M = await import("/js/baumon.js"); const rm = M.list("monteure").find((x) => x.name === "Probst"); M.put("abwesenheiten", { monteurId: rm.id, typ: "krank", von: d, bis: d }); }, Tm1); await pa.click("#tabMonPlan"); await pa.waitForTimeout(200); await pa.click("#tabMonTag"); await pa.waitForTimeout(400);
-  await pa.waitForTimeout(300);
+  assert(JSON.stringify(labs) === JSON.stringify(["1|vorhanden", "|entfallen", "|fehlt", "2|vorhanden"]), "Tabelle: 1, entfallen, fehlt, 2 " + JSON.stringify(labs));
+  const missRow = await pa.$$eval(".tg-tab tbody tr.miss", (trs) => trs.map((t) => [t.children[2].textContent, t.children[3].textContent, t.children[4].textContent]));
+  assert(missRow.length === 1 && missRow[0][0] === "Probst / Quast" && missRow[0][1] === "4" && !/kein Richtmeister|abwesend/.test(missRow[0][2]), "fehlende Zeile: beide Trupps, 4 Personen " + JSON.stringify(missRow));
+  await pa.click('.tg-bv[data-k="#26032"]'); await pa.waitForTimeout(300);
+  assert(/kein Richtmeister verknüpft/.test(await pa.textContent(".tg-tab tbody tr.miss")) && /Trupp Beispiel/.test(await pa.textContent(".tg-tab tbody tr.miss")) && !/Beim Truppführer/.test(await pa.textContent(".tg-site")), "Trupp ohne verknüpften Richtmeister in der Zeile gekennzeichnet (ohne Erklärung darunter)");
+  await pa.click('.tg-bv[data-k="#26031"]'); await pa.waitForTimeout(300);
+  console.log("[Richtmeister an Tm1 abwesend: Hinweis erst, wenn keiner der beiden da ist; Tag bleibt bei den Richtmeistern]");
+  const absent = async (name, typ) => { await pa.evaluate(async ([d, name, typ]) => { const M = await import("/js/baumon.js"); const p = M.list("monteure").find((x) => x.name === name); M.put("abwesenheiten", { monteurId: p.id, typ, von: d, bis: d }); }, [Tm1, name, typ]); await pa.click("#tabMonPlan"); await pa.waitForTimeout(200); await pa.click("#tabMonTag"); await pa.waitForTimeout(500); };
+  await absent("Probst", "krank");
+  assert(!/abwesend/.test(await pa.textContent('.tg-tab tbody tr.miss:has-text("Probst")')), "Probst krank, Quast da: kein Hinweis");
+  await absent("Quast", "urlaub");
   const rowP = await pa.textContent('.tg-tab tbody tr.miss:has-text("Probst")');
-  assert(rowP.includes("Richtmeister abwesend (krank)"), "Zeile: „Richtmeister abwesend (krank)“");
+  assert(rowP.includes("Richtmeister abwesend (krank)"), "beide abwesend: Zeile „Richtmeister abwesend (krank)“");
   await syncNow(pa);
   const az2 = JSON.parse(H.findByPath("Stahlwork/BauTag/_daten/auszug.json").content.toString());
   const z1 = az2.tage.find((x) => x.d === Tm1 && x.rm === "r@firma.test");
@@ -166,19 +182,20 @@ async function brightsky(route) {
   await syncNow(pr);
   assert((await pr.$$("[data-m]")).length === 1, "R: Tag bleibt unter „Fehlt noch“");
   await pa.screenshot({ path: H.OUT + "/shots/tag-ml.png" });
-  await pa.click(".tg-tab tbody tr >> nth=4"); await pa.waitForSelector(".mon-modal .tg-form");
+  await pa.click(".tg-tab tbody tr >> nth=3"); await pa.waitForSelector(".mon-modal .tg-form");
   assert(JSON.stringify(await footBtns(pa)) === '["Löschen","Abbrechen","Speichern"]', "A: abgeschickten Bericht ändern/löschen");
   await pa.fill(".tg-arb", "Stützen Achse 1–6 gestellt");
   await pa.click('.mon-modal .mon-modal-foot >> text="Speichern"'); await pa.waitForTimeout(300);
   rs = await reps(pa);
   const r0b = rs.find((r) => r.day === T0);
   assert(r0b.arbeiten === "Stützen Achse 1–6 gestellt" && r0b.editBy === "test@firma.test" && r0b.by === "r@firma.test", "A hat geändert (Verfasser bleibt R)");
-  await pa.click('.tg-tab tbody tr.miss:has-text("Beispiel")'); await pa.waitForSelector(".mon-modal .tg-form");
-  assert(/Trupp Beispiel/.test(await pa.textContent(".tg-sub")), "fehlender Tag Trupp Beispiel öffnet das Formular");
+  await pa.click(".tg-tab tbody tr.miss"); await pa.waitForSelector(".mon-modal .tg-form");
+  assert(/Richtmeister Probst \/ Quast/.test(await pa.textContent(".tg-sub")) && (await pa.textContent(".tg-pv")).trim() === "2", "fehlender Tag öffnet das Formular (beide Richtmeister, 2 anwesend)");
   await pa.fill(".tg-arb", "Verbände"); await sign(pa);
   await pa.click('.mon-modal .mon-modal-foot >> text="Abschicken"'); await pa.waitForTimeout(400);
   labs = await pa.$$eval(".tg-tab tbody tr", (trs) => trs.map((t) => t.children[0].textContent));
-  assert(JSON.stringify(labs.filter(Boolean)) === JSON.stringify(["1", "2", "3"]) && labs[4] === "3", "Nummern rücken nach (vor der ersten PDF) " + JSON.stringify(labs));
+  assert(JSON.stringify(labs.filter(Boolean)) === JSON.stringify(["1", "2", "3"]) && labs[3] === "3", "Nummern rücken nach (vor der ersten PDF) " + JSON.stringify(labs));
+  assert((await reps(pa)).find((r) => r.day === Tm1).rmNames === "Probst / Quast", "Bericht Tm1: Namen beider Richtmeister gespeichert");
   await pa.click('.tg-site [data-a="pdf"]'); await pa.waitForSelector(".mon-modal .f-from");
   assert(/Woche/.test(await pa.textContent(".tg-pinfo")) && /Ablage/.test(await pa.textContent(".tg-pinfo")), "PDF-Fenster: Info " + (await pa.textContent(".tg-pinfo")));
   await pa.selectOption(".mon-modal .f-from", { index: (await pa.$$(".mon-modal .f-from option")).length - 1 });
@@ -196,14 +213,19 @@ async function brightsky(route) {
   const pdfs = pdir ? H.children(pdir.id).map((x) => x.name).sort() : [];
   assert(pdfs.length === 2 && pdfs.some((n) => /^26031 Bautagesbericht KW\d+(-\d+)? \d{4}\.pdf$/.test(n)) && pdfs.includes("26031 Bautagesbericht gesamt.pdf"), "PDFs in BauTag/PDF: " + pdfs.join(", "));
   fs.writeFileSync(H.OUT + "/shots/tag.pdf", H.children(pdir.id).find((x) => /gesamt/.test(x.name)).content);
-  await pa.click(".tg-tab tbody tr.miss"); await pa.waitForSelector(".mon-modal .tg-form");
+  console.log("[Ein Bericht je Tag: zweiter für denselben Tag wird nicht angelegt]");
+  await pa.click('.tg-site [data-a="new"]'); await pa.waitForSelector(".mon-modal .tg-day");
+  assert(!(await pa.$(".mon-modal .tg-tr")), "„+ Bericht“: nur Tag wählen (kein Trupp)");
+  await pa.fill(".mon-modal .tg-day", Tm1); await pa.dispatchEvent(".mon-modal .tg-day", "change"); await pa.waitForTimeout(200);
   await pa.fill(".tg-arb", "Binder"); await sign(pa);
   await pa.click('.mon-modal .mon-modal-foot >> text="Abschicken"'); await pa.waitForTimeout(400);
-  await syncNow(pa); await syncNow(pr); await pr.waitForTimeout(300);
-  assert((await pr.$$("[data-m]")).length === 0, "Montageleiter hat den Tag geschrieben: bei R nicht mehr offen");
-  labs = await pa.$$eval(".tg-tab tbody tr", (trs) => trs.map((t) => t.children[0].textContent));
-  assert(["1,2a,2b,3", "1,2b,2a,3"].includes(labs.filter(Boolean).join()), "zwei Trupps am selben Tag: 2a/2b, feste Nummern bleiben " + JSON.stringify(labs));
-  assert(/vollständig|läuft/.test(await pa.textContent(".tg-list")), "A: Status ohne fehlende Berichte");
+  assert(await pa.$(".mon-modal .tg-form") && /schon einen Bericht von/.test(await pa.textContent("body")) && (await reps(pa)).filter((r) => r.day === Tm1).length === 1, "zweiter Bericht für Tm1 nicht angelegt (Hinweis)");
+  await pa.click('.mon-modal .mon-modal-foot >> text="Abbrechen"'); await pa.waitForTimeout(200);
+  await syncNow(pa); await syncNow(pr); await syncNow(pq); await pr.waitForTimeout(300);
+  assert((await pr.$$("[data-m]")).length === 0 && (await pq.$$("[data-m]")).length === 0, "Montageleiter hat den Tag geschrieben: bei R und Q nicht mehr offen");
+  const lab2 = await pa.evaluate(async (d) => (await import("/js/bautag.js")).nrLabels([{ id: "a1", day: d, at: 1 }, { id: "a2", day: d, at: 2 }]), Tm1);
+  assert(lab2.a1 === "1a" && lab2.a2 === "1b", "doppelt abgeschickt (z. B. beide offline): 1a/1b");
+  assert(/vollständig|läuft/.test(await pa.textContent('.tg-bv[data-k="#26031"]')), "A: Status ohne fehlende Berichte");
   await syncNow(pa);
 
   console.log("[L: lesen]");

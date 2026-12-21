@@ -126,9 +126,38 @@ export const keyOf = (x) => (x.bvNumber ? "#" + x.bvNumber : "n:" + String(x.bau
 export const siteLabel = (x) => [x.bvNumber, x.baustelle].filter(Boolean).join(" ") || "Baustelle";
 
 /* ---------- Planung je Tag (aus BauMon bzw. aus dem Auszug) ----------
-   [{ d, k, bv, n, t, tn, rm, ra, p, g }] – Tag, Baustellen-Schlüssel, BV-Nr., Bezeichnung, Trupp-ID, Trupp-Name,
-   Richtmeister (Anmeldename oder ""), Richtmeister an dem Tag abwesend (Art der Abwesenheit bzw. „frei“; im Auszug nur „1“,
-   ohne Grund), Anzahl Personen, Geräte. Der Bericht bleibt auch bei Abwesenheit dem Richtmeister zugeordnet. */
+   [{ d, k, bv, n, t, tn, rn, rm, rms, ra, p, g }] – Tag, Baustellen-Schlüssel, BV-Nr., Bezeichnung, Trupp-ID, Trupp-Name(n),
+   Name(n) der Richtmeister, erster Richtmeister und alle Richtmeister (Anmeldenamen), Richtmeister an dem Tag abwesend (Art der Abwesenheit bzw.
+   „frei“; im Auszug nur „1“, ohne Grund), Anzahl Personen, Geräte. Ein Bericht je BV und Tag für alle auf der Baustelle:
+   Mehrere Trupps an einem Tag werden zusammengefasst (Personen addiert, jeder ihrer Richtmeister darf schreiben).
+   Der Bericht bleibt auch bei Abwesenheit den Richtmeistern zugeordnet. */
+export const rmsOf = (s) => (s && Array.isArray(s.rms) && s.rms.length ? s.rms : s && s.rm ? [s.rm] : []);
+const TN_SEP = " / ";
+export const truppText = (tn) => (tn ? (String(tn).includes(TN_SEP) ? "Trupps " : "Trupp ") + tn : "");
+// wer an dem Tag zuständig ist: Namen der Richtmeister, sonst der Trupp (kurz für Tabellen, lang für Kopfzeilen)
+export const crewShort = (rn, tn) => rn || truppText(tn);
+export const crewLong = (rn, tn) => (rn ? "Richtmeister " + rn : truppText(tn));
+const joinNames = (xs) => [...new Set(xs.flatMap((v) => String(v || "").split(TN_SEP)).filter(Boolean))].join(TN_SEP);
+function mergeDays(rows) {
+  const by = new Map();
+  for (const r of rows) { const id = `${r.d}|${r.k}`; if (!by.has(id)) by.set(id, []); by.get(id).push(r); }
+  const out = [];
+  for (const g of by.values()) {
+    if (g.length === 1) { out.push({ ...g[0], rms: rmsOf(g[0]) }); continue; }
+    // Trupps mit Richtmeister zuerst, dann nach Name
+    g.sort((a, b) => (rmsOf(a).length ? 0 : 1) - (rmsOf(b).length ? 0 : 1) || String(a.tn).localeCompare(String(b.tn)));
+    const rms = [...new Set(g.flatMap(rmsOf))];
+    const withRm = g.filter((r) => rmsOf(r).length);
+    const f = g[0];
+    out.push({
+      d: f.d, k: f.k, bv: (g.find((r) => r.bv) || f).bv || "", n: (g.find((r) => r.n) || f).n || "", t: f.t,
+      tn: joinNames(g.map((r) => r.tn)), rn: joinNames(g.map((r) => r.rn)), rm: rms[0] || "", rms,
+      ra: withRm.length && withRm.every((r) => r.ra) ? withRm[0].ra : "", // abwesend nur, wenn keiner der Richtmeister da ist
+      p: g.reduce((a, r) => a + (Number(r.p) || 0), 0), g: [...new Set(g.flatMap((r) => r.g || []))],
+    });
+  }
+  return out.sort((a, b) => a.d.localeCompare(b.d) || a.k.localeCompare(b.k));
+}
 let liveCache = { key: "", rows: [] };
 export function planLive() {
   const t = today();
@@ -148,6 +177,7 @@ export function planLive() {
     const tr = e.truppId ? M.get("trupps", e.truppId) : null;
     const f = tr && tr.fuehrerId ? M.get("monteure", tr.fuehrerId) : null;
     const rm = f && M.kind(f) === "rm" && f.user ? String(f.user).toLowerCase() : "";
+    const rn = f && M.kind(f) === "rm" ? String(f.name || "").trim() : "";
     const tn = tr ? M.truppName(tr) : "Ohne Trupp";
     const k = keyOf(e);
     const site = bueh.filter((b) => M.sameSite(b, e));
@@ -165,24 +195,28 @@ export function planLive() {
       const id = `${d}|${k}|${e.truppId || ""}`;
       const cur = map.get(id);
       if (cur) { cur.p += p; for (const x of g) if (!cur.g.includes(x)) cur.g.push(x); if (ra && !cur.ra) cur.ra = ra; continue; }
-      map.set(id, { d, k, bv: e.bvNumber || "", n: e.baustelle || "", t: e.truppId || "", tn, rm, ra, p, g: [...new Set(g)] });
+      map.set(id, { d, k, bv: e.bvNumber || "", n: e.baustelle || "", t: e.truppId || "", tn, rn, rm, ra, p, g: [...new Set(g)] });
     }
   }
-  const rows = [...map.values()].sort((a, b) => a.d.localeCompare(b.d) || a.k.localeCompare(b.k) || a.tn.localeCompare(b.tn));
+  const rows = mergeDays([...map.values()]);
   liveCache = { key: ck, rows };
   return rows;
 }
 const useLive = () => !!R().mon;
+let azCache = { src: null, rows: [] };
 export function plan() {
   if (useLive()) return planLive();
   const a = tag().auszug;
-  return a && Array.isArray(a.tage) ? a.tage : [];
+  const src = a && Array.isArray(a.tage) ? a.tage : null;
+  if (!src) return [];
+  if (azCache.src !== src) azCache = { src, rows: mergeDays(src) }; // auch ältere Auszüge (je Trupp) zusammenfassen
+  return azCache.rows;
 }
 function cleanPlanRow(x) {
   if (!x || typeof x !== "object" || !DAY_RE.test(String(x.d || ""))) return null;
   const s = (v, n = 200) => (typeof v === "string" ? v.slice(0, n) : "");
-  return { d: x.d, k: s(x.k, 220), bv: /^\d{5}$/.test(x.bv || "") ? x.bv : "", n: s(x.n), t: ID_RE.test(String(x.t || "")) ? x.t : "", tn: s(x.tn, 80) || "Trupp",
-    rm: s(x.rm, 120).toLowerCase(), ra: x.ra ? "1" : "", p: Math.max(0, Math.min(99, Number(x.p) || 0)), g: Array.isArray(x.g) ? x.g.map((v) => s(v, 60)).filter(Boolean).slice(0, 10) : [] };
+  return { d: x.d, k: s(x.k, 220), bv: /^\d{5}$/.test(x.bv || "") ? x.bv : "", n: s(x.n), t: ID_RE.test(String(x.t || "")) ? x.t : "", tn: s(x.tn, 200) || "Trupp", rn: s(x.rn, 200),
+    rm: s(x.rm, 120).toLowerCase(), rms: Array.isArray(x.rms) ? x.rms.map((v) => s(v, 120).toLowerCase()).filter(Boolean).slice(0, 8) : [], ra: x.ra ? "1" : "", p: Math.max(0, Math.min(99, Number(x.p) || 0)), g: Array.isArray(x.g) ? x.g.map((v) => s(v, 60)).filter(Boolean).slice(0, 10) : [] };
 }
 
 /* ---------- Übersicht je Baustelle ---------- */
@@ -280,7 +314,9 @@ export function fixNumbers(k, upto) {
   return n;
 }
 // darf diese Person den fälligen Tag schreiben? (verwalten: alle; schreiben: nur eigene eingeteilte Tage)
-export function canWriteSlot(s) { return canAdmin() || (canWrite() && !!s && !!s.rm && s.rm === me()); }
+export function canWriteSlot(s) { return canAdmin() || (canWrite() && !!s && rmsOf(s).includes(me())); }
+// schon ein Bericht (oder „Tag entfallen“) an diesem Tag auf diesem BV? Je Tag reicht einer für alle
+export function reportOn(k, day) { return list().find((r) => keyOf(r) === k && r.day === day) || null; }
 // Bericht ändern/löschen: nur verwalten (abgeschickt = fest)
 export const canEditReport = () => canAdmin();
 
@@ -312,7 +348,7 @@ function cleanRecord0(kind, r) {
   return {
     id: r.id, updatedAt: Number(r.updatedAt) || 0,
     bvNumber: /^\d{5}$/.test(r.bvNumber || "") ? r.bvNumber : "", baustelle: s(r.baustelle), day: r.day,
-    truppId: ID_RE.test(String(r.truppId || "")) ? r.truppId : "", truppName: s(r.truppName, 80),
+    truppId: ID_RE.test(String(r.truppId || "")) ? r.truppId : "", truppName: s(r.truppName, 200), rmNames: s(r.rmNames, 200),
     entfallen: s(r.entfallen, 40), entText: s(r.entText, 300),
     vm: cleanWx(r.vm), nm: cleanWx(r.nm),
     pers: Math.max(0, Math.min(99, Math.round(Number(r.pers) || 0))),

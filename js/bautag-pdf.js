@@ -10,7 +10,8 @@ import { formatDateTimeDE, sanitizeName, personName } from "./util.js";
 import { creatorName } from "./store.js";
 import { getAccount } from "./onedrive.js";
 import { userName, nameKnown } from "./pl.js";
-import { WX } from "./bautag.js";
+import { WX, truppText } from "./bautag.js";
+const TRUPP_RE = /^Trupps? /;
 
 const RED = [202, 50, 45], DARK = [40, 40, 38], GRAY = [71, 70, 66], MUTED = [125, 124, 119], LINE = [222, 222, 219];
 
@@ -107,9 +108,10 @@ export async function buildTagPdf({ site, reps, labels, from, to, gesamt = false
       y += 8;
     };
     const half = (MR - ML) / 2;
-    // Kopf: Trupp, Verfasser, Mitarbeiter, Wetter
-    font("bold", 7.5, MUTED); pdf.text("TRUPP / VERFASSER", ML, y); pdf.text("ANZAHL MITARBEITER", ML + half, y); y += 12;
-    font("normal", 10, DARK); pdf.text(fit([r.truppName ? "Trupp " + r.truppName : "", who(r)].filter(Boolean).join(" · ") || "–", half - 10), ML, y); pdf.text(String(r.pers || 0), ML + half, y); y += 22;
+    // Kopf: Richtmeister des Tages (alle; ältere Berichte aus der Planung), sonst Trupp; Mitarbeiter, Wetter. Verfasser steht bei der Unterschrift
+    const rn = r.rmNames || ((site.slots || []).find((s) => s.d === r.day) || {}).rn || "";
+    font("bold", 7.5, MUTED); pdf.text(rn ? "RICHTMEISTER" : "TRUPP", ML, y); pdf.text("ANZAHL MITARBEITER", ML + half, y); y += 12;
+    font("normal", 10, DARK); pdf.text(fit(rn || truppText(r.truppName).replace(TRUPP_RE, "") || "–", half - 10), ML, y); pdf.text(String(r.pers || 0), ML + half, y); y += 22;
     font("bold", 7.5, MUTED); pdf.text("WETTER VORMITTAG", ML, y); pdf.text("WETTER NACHMITTAG", ML + half, y); y += 12;
     font("normal", 10, DARK); pdf.text(fit(wxT(r.vm), half - 10), ML, y); pdf.text(fit(wxT(r.nm), half - 10), ML + half, y); y += 22;
     block("Arbeitsgeräte", wrap([...(r.geraete || []), r.geraeteText].filter(Boolean).join(", ") || "–", MR - ML));
