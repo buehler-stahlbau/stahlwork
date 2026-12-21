@@ -1148,9 +1148,17 @@ function listMenu(x, y, html, onPick) {
   menu.style.left = `${Math.max(8, Math.min(x - r.width, innerWidth - r.width - 8))}px`;
   menu.style.top = `${Math.max(8, Math.min(y, innerHeight - r.height - 8))}px`;
   menu.style.maxHeight = `${innerHeight - 16}px`; menu.style.overflowY = "auto";
-  const close = () => { menu.remove(); document.removeEventListener("pointerdown", outside, true); window.removeEventListener("scroll", outside, true); };
-  const outside = (ev) => { if (!menu.contains(ev.target)) close(); };
-  setTimeout(() => { document.addEventListener("pointerdown", outside, true); window.addEventListener("scroll", outside, true); }, 0);
+  const close = () => { menu.remove(); document.removeEventListener("pointerdown", outside, true); window.removeEventListener("scroll", onScroll, true); };
+  // Klick daneben schließt nur das Menü – der Klick löst nichts weiter aus (z. B. kein BV öffnen)
+  const eat = (e) => { e.preventDefault(); e.stopPropagation(); };
+  const outside = (ev) => {
+    if (menu.contains(ev.target)) return;
+    close();
+    document.addEventListener("click", eat, { capture: true, once: true });
+    setTimeout(() => document.removeEventListener("click", eat, true), 700);
+  };
+  const onScroll = (ev) => { if (!menu.contains(ev.target)) close(); };
+  setTimeout(() => { document.addEventListener("pointerdown", outside, true); window.addEventListener("scroll", onScroll, true); }, 0);
   $$("[data-q]", menu).forEach((b) => { b.onclick = () => { close(); onPick(b.dataset.q); }; });
 }
 function renderBvList(app) {

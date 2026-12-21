@@ -64,8 +64,8 @@ const { assert } = H;
   await syncNow(pp); await syncNow(pp);
   const rp2 = await pp.evaluate(async () => { const S = (await import("/js/store.js")).S; const M = await import("/js/baumon.js"); return { r: S.state.rights, ed: M.canEdit() }; });
   assert(rp2.r.mon && !rp2.r.monEdit && !rp2.ed && !rp2.r.tagAdmin, "P: BauMon nur lesen (nicht bearbeiten, BauTag nicht verwalten)");
-  await pp.click("#menuBtn"); await pp.click('#drawerBv [data-sparte="mon"]').catch(() => {}); await pp.waitForTimeout(500);
-  assert(!(await pp.$("#monNew")), "P: kein „+ Einsatz“");
+  await pp.click("#menuBtn"); await pp.click('#drawerSparten [data-sparte="mon"]'); await pp.waitForTimeout(500);
+  assert(!(await pp.$("#monNew")) && /nur Leserecht/.test(await pp.textContent(".page-head")), "P: kein „+ Einsatz“, „nur Leserecht“");
 
   console.log("[neue Person ohne Modul geht weiterhin nicht]");
   await pa.click("#rNew"); await pa.waitForSelector(".mon-modal .e-mail"); await pa.fill(".mon-modal .e-mail", "q@firma.test");

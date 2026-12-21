@@ -90,7 +90,7 @@ export function renderMonStart(app) {
   const t = M.today();
   const trupps = M.sortedTrupps();
   const empty = !M.list("monteure").length && !trupps.length;
-  app.appendChild(U.el(`<div class="page-head"><h1>BauMon</h1>${editable() ? `<button class="primary" id="monNew" type="button">+ Einsatz</button>` : ""}</div>`));
+  app.appendChild(U.el(`<div class="page-head"><h1>BauMon</h1>${editable() ? `<button class="primary" id="monNew" type="button">+ Einsatz</button>` : `<span class="ro-hint">nur Leserecht</span>`}</div>`));
   const nb = U.$("#monNew");
   if (nb) nb.onclick = () => openEinsatz(null, { von: t, bis: t });
 
@@ -304,7 +304,7 @@ export function renderMonPlan(app) {
   const t = M.today();
   const zoom = m.zoom;
   // Kopf wie auf den anderen Reitern (gleiche Höhe) – Ansichts-Schalter sitzt oben in der Karte
-  app.appendChild(U.el(`<div class="page-head"><h1>Planung</h1>${editable() ? `<div class="row ter-head-btns"><button class="secondary" id="monPlanBU" type="button" title="Betriebsurlaub"><span class="pc-l">Betriebsurlaub</span><span class="ph-l">BU</span></button><button class="primary" id="monNew" type="button">+ Einsatz</button></div>` : ""}</div>`));
+  app.appendChild(U.el(`<div class="page-head"><h1>Planung</h1>${editable() ? `<div class="row ter-head-btns"><button class="secondary" id="monPlanBU" type="button" title="Betriebsurlaub"><span class="pc-l">Betriebsurlaub</span><span class="ph-l">BU</span></button><button class="primary" id="monNew" type="button">+ Einsatz</button></div>` : `<span class="ro-hint">nur Leserecht</span>`}</div>`));
   { const pbu = U.$("#monPlanBU"); if (pbu) pbu.onclick = () => openBetriebsurlaub(); }
   const nb = U.$("#monNew");
   if (nb) nb.onclick = () => openEinsatz(null, { von: t, bis: t });
@@ -1005,7 +1005,7 @@ const buehOpen = {}; // Bühnen: aufgeklappte Abschnitte (nur diese Sitzung)
 export function renderMonBuehnen(app) {
   linkBuehnen();
   const t = M.today();
-  app.appendChild(U.el(`<div class="page-head"><h1>Bühnen</h1>${editable() ? `<button class="primary" id="newB" type="button">+ Bühne/Kran</button>` : ""}</div>`));
+  app.appendChild(U.el(`<div class="page-head"><h1>Bühnen</h1>${editable() ? `<button class="primary" id="newB" type="button">+ Bühne/Kran</button>` : `<span class="ro-hint">nur Leserecht</span>`}</div>`));
   const nb = U.$("#newB");
   if (nb) nb.onclick = () => openBuehne(null, {});
   const all = M.list("buehnen");
@@ -2102,7 +2102,7 @@ function editAppUser(p) {
 export function renderMonPersonal(app) {
   const ro = !editable();
   const t = M.today();
-  app.appendChild(U.el(`<div class="page-head"><h1>Personal</h1>${ro ? "" : `<button class="primary" id="stAdd" type="button">+ Neu</button>`}</div>`));
+  app.appendChild(U.el(`<div class="page-head"><h1>Personal</h1>${ro ? `<span class="ro-hint">nur Leserecht</span>` : `<button class="primary" id="stAdd" type="button">+ Neu</button>`}</div>`));
   const add = U.$("#stAdd"); if (add) add.onclick = addPeopleDialog;
 
   // Abwesenheit: Standard die nächsten 14 Tage, optional alle (vergangene nie)
