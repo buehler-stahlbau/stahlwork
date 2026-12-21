@@ -452,13 +452,37 @@ function mergeRemote(m, remote) {
 }
 
 // Gibt true zurück, wenn sich durch den Abgleich etwas geändert hat
+/* Neue BV (angelegt seit 3.49) erscheinen von selbst oben „noch ohne Termine“ – einmal je BV, mit fester Kennung
+   „auto-<BV>“: wieder herausgenommen bleibt herausgenommen, auf mehreren Geräten gleichzeitig angelegt = derselbe Eintrag.
+   Nur auf Geräten mit BauTer-Bearbeiten-Recht und erst nach dem Abgleich (Stand der anderen Geräte bekannt). */
+const AUTO_SINCE = Date.parse("2026-12-21T00:00:00Z");
+const AUTO_DAYS = 60;
+function autoCandidates() {
+  if (!canEdit()) return [];
+  const m = ter();
+  const has = new Set();
+  for (const k of ["plaene", "fertigung", "montage"]) for (const r of list(k)) if (r.bvNumber) has.add(r.bvNumber);
+  return (S.state.projects || []).filter((p) => {
+    const c = Number(p.createdAt) || 0;
+    if (!/^\d{5}$/.test(String(p.number || "")) || c < AUTO_SINCE || Date.now() - c > AUTO_DAYS * 864e5 || has.has(p.number)) return false;
+    const id = "auto-" + p.number;
+    return !m.tomb[id] && !m.data.plaene[id] && !ARCH.find("plaene", id);
+  });
+}
+function autoPlanNew() {
+  const xs = autoCandidates();
+  for (const p of xs) put("plaene", { id: "auto-" + p.number, bvNumber: p.number, baustelle: p.title || p.client || "", exc: [], dv: "", kz: "" });
+  return xs.length;
+}
 export async function syncTer({ full = false, names = null } = {}) {
   const m = ter();
-  if (!full && !m.dirty && !(m.archDirty || []).length && !namesDiffer(m, names)) return false;
+  const auto = autoCandidates().length > 0;
+  if (!full && !auto && !m.dirty && !(m.archDirty || []).length && !namesDiffer(m, names)) return false;
   const dd = await dataDir();
   const before = JSON.stringify(m.data);
   if (full) ARCH.noteFiles(await od.primeChildren(dd.id));
   await syncMain(m, dd, names);
+  if (auto && autoPlanNew()) await syncMain(m, dd);
   await ARCH.sync(dd, { full });
   if (full && (await ARCH.archivePass(dd, pickOld))) await syncMain(m, dd);
   saveSoon();
