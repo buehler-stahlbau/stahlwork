@@ -3453,7 +3453,8 @@ function renderRightsCard(app) {
         <div class="chips r-roles">${ROLES.map(([k, t]) => `<button type="button" class="chip role-chip role-${k.toLowerCase()} ${!isNew && sync.rolesOf(data, mail).includes(k) ? "on" : ""}" data-r="${k}"><b>${k}</b> ${t}</button>`).join("")}</div>
         <label class="field-label">Module</label>
         <div class="r-rows">${RIGHT_MODS.map(([k, l]) => k === "ter" || k === "kon" || k === "mon" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["edit", "bearbeiten"]], MOD_SUB[k]) : k === "tag" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["write", "schreiben"]], MOD_SUB[k]) : segRow(k, l, ON, MOD_SUB[k])).join("")}</div>
-        ${self ? "" : `<label class="field-label">Verwaltung</label><div class="r-rows">${segRow("admin", "Admin", ON, "darf Benutzer und Rechte verwalten")}</div>`}
+        ${self ? "" : `<label class="field-label">Verwaltung</label><div class="r-rows">${segRow("admin", "Admin", ON, "darf Benutzer und Rechte verwalten")}</div>
+          <p class="muted small-note r-adm-note">Damit Rechte-Änderungen eines Admins auch beim Zugriff auf die Daten wirksam werden, auf dessen Gerät unter „Benutzer und Rechte“ einmal das Besitzer-Konto verbinden.</p>`}
         ${ds.length ? `<label class="field-label">Geräte</label><div class="r-devs">${ds.map((d, i) => `<div class="r-devrow"><span class="${devOld(d, minV) ? "old" : ""}">${devText(d, minV)}</span><button type="button" class="icon-btn r-devdel" data-i="${i}" title="Gerät aus der Liste entfernen" aria-label="Gerät entfernen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("")}</div>
           <p class="muted small-note">Entfernen nur aus dieser Liste – meldet sich das Gerät wieder, erscheint es neu. Geräte ohne Meldung seit 30 Tagen werden ausgeblendet.</p>` : ""}</div>`);
     // BauTag: mit BauMon bearbeiten immer „verwalten“ (Schalter dann gesperrt)
