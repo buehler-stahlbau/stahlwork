@@ -206,8 +206,7 @@ function upcomingCard(app, t) {
   ignCleanup(t);
   const x = upcomingList(t);
   if (!x) return;
-  const { ms, nIgn } = x, nRecent = ignRecent().length;
-  if (!ms.length && !nRecent) return;
+  const { ms, nIgn } = x; // Karte immer zeigen (auch leer) – wie BauKon „Neue Bauvorhaben“
   const mo = M.mondayOf(t), so = M.addDays(mo, 20);
   const kwA = M.isoWeek(mo), kwB = M.isoWeek(so);
   const row = (m) => {

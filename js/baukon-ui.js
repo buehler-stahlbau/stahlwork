@@ -122,8 +122,7 @@ function newBvCard(app, day) {
   hidCleanup();
   const x = newBvList();
   if (!x) return;
-  const { ps, nIgn } = x, nRecent = hidRecent().length;
-  if (!ps.length && !nRecent) return;
+  const { ps, nIgn } = x; // Karte immer zeigen (auch leer) – wie BauMon „Demnächst laut Terminplanung“
   const row = (p) => `<div class="ter-up-row"><span class="ter-up-bar k"></span><div class="grow"><b><span class="bv-num">${h(p.number)}</span> ${h(p.client || p.title)}</b>${p.place ? ` <span class="muted">· ${h(p.place)}</span>` : ""}${p.pl ? ` <span class="muted">· PL ${h(plName(p))}</span>` : ""}
       <div class="muted">angelegt am ${h(wdName(dayOf(p.createdAt)))} ${h(shortDate(dayOf(p.createdAt)))}${p.createdBy ? " von " + h(userName(p.createdBy)) : ""}</div></div>
       ${editable() ? `<button type="button" class="secondary small" data-bv="${h(p.number)}">Zuteilung anlegen</button>` : ""}

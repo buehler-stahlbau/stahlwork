@@ -3466,11 +3466,12 @@ function renderRightsCard(app) {
           <p class="muted small-note r-adm-note">Damit Rechte-Änderungen eines Admins auch beim Zugriff auf die Daten wirksam werden, auf dessen Gerät unter „Benutzer und Rechte“ einmal das Besitzer-Konto verbinden.</p>`}
         ${ds.length ? `<label class="field-label">Geräte</label><div class="r-devs">${ds.map((d, i) => `<div class="r-devrow"><span class="${devOld(d, minV) ? "old" : ""}">${devText(d, minV)}</span><button type="button" class="icon-btn r-devdel" data-i="${i}" title="Gerät aus der Liste entfernen" aria-label="Gerät entfernen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("")}</div>
           <p class="muted small-note">Entfernen nur aus dieser Liste – meldet sich das Gerät wieder, erscheint es neu. Geräte ohne Meldung seit 30 Tagen werden ausgeblendet.</p>` : ""}</div>`);
-    // BauTag: mit BauMon bearbeiten immer „verwalten“ (Schalter dann gesperrt)
+    // BauTag: mit BauMon bearbeiten immer „verwalten“ (Schalter gesperrt); mit BauMon lesen mindestens „lesen“ („aus“ gesperrt)
     const draw = () => {
-      const lock = val.mon === "edit";
-      $$(".seg[class*='e-']", body).forEach((sg) => { const k = [...sg.classList].find((c) => c.startsWith("e-")).slice(2); $$("[data-t]", sg).forEach((b) => b.classList.toggle("on", k === "tag" && lock ? false : b.dataset.t === val[k])); });
-      const tg = $(".seg.e-tag", body); if (tg) { tg.classList.toggle("r-locked", lock); $$("[data-t]", tg).forEach((b) => { b.disabled = lock; }); }
+      const lock = val.mon === "edit", minRead = val.mon === "read";
+      const tagShown = minRead && !val.tag ? "read" : val.tag;
+      $$(".seg[class*='e-']", body).forEach((sg) => { const k = [...sg.classList].find((c) => c.startsWith("e-")).slice(2); $$("[data-t]", sg).forEach((b) => b.classList.toggle("on", k === "tag" ? !lock && b.dataset.t === tagShown : b.dataset.t === val[k])); });
+      const tg = $(".seg.e-tag", body); if (tg) { tg.classList.toggle("r-locked", lock); $$("[data-t]", tg).forEach((b) => { b.disabled = lock || (minRead && b.dataset.t === ""); }); }
     };
     $$(".seg[class*='e-'] [data-t]", body).forEach((b) => { b.onclick = () => { const k = [...b.parentElement.classList].find((c) => c.startsWith("e-")).slice(2); val[k] = b.dataset.t; draw(); }; });
     draw();
