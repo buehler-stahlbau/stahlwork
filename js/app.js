@@ -496,19 +496,25 @@ function renderAccessPage(app, kind) {
   const listed = !consent && kind === "none" && !ae && !!S.state.rights && !!((S.state.rightsData || {}).users || {})[meM];
   const paused = listed && !S.state.rights.noShare;
   const setup = listed && !!S.state.rights.noShare; // eingetragen, aber (noch) kein Zugriff auf die Ablage: Zugriffe werden angepasst
+  // Admin ohne Zugriff: Besitzer-Konto (neu) verbinden – darüber liest die App die Rechte und setzt die Zugriffe selbst
+  const isAdm = listed && ((S.state.rightsData || {}).admins || []).map((x) => String(x).toLowerCase()).includes(meM);
+  const ownA = od.ownerAccount();
+  const ownBtn = setup && isAdm ? (ownA && !S.state.ownerAuthErr ? "" : `<button class="primary" type="button" id="accOwner">${ownA ? "Besitzer-Konto neu verbinden" : "Besitzer-Konto verbinden"}</button>`) : "";
+  const diag = listed ? `<p class="muted small-note acc-diag">Stahlwork ${h(APP_VERSION)} · ${setup ? "kein Zugriff auf die Rechte-Datei" : "Rechte gelesen"} · Besitzer-Konto: ${ownA ? (S.state.ownerAuthErr ? "Anmeldung abgelaufen" : "verbunden") : "nicht verbunden"}${sync.status.message ? " · " + h(String(sync.status.message).slice(0, 160)) : ""}</p>` : "";
   const html = consent
     ? `<h3>Freigabe durch die IT nötig</h3><p>Für die gemeinsame Ablage braucht Stahlwork die Berechtigung „Files.ReadWrite.All“. Diese muss ein Administrator einmal für die Firma erteilen.</p><p class="muted small-note">${h(ae.code)} ${h(ae.msg.split("\n")[0].slice(0, 160))}</p>`
     : kind === "checking"
       ? `<h3>Zugriff wird geprüft …</h3><p class="muted">Stahlwork lädt die gemeinsame Ablage von ${owner}.${navigator.onLine ? "" : " Dafür wird einmal eine Internetverbindung benötigt."}</p>`
       : setup
-        ? `<h3>Zugang wird eingerichtet</h3><p>Der Zugriff auf die gemeinsame Ablage wird gerade angepasst.</p><p class="muted">Das erledigt das Gerät eines Admins mit verbundenem Besitzer-Konto beim nächsten Abgleich. Eingaben auf diesem Gerät bleiben erhalten. Stahlwork prüft von selbst erneut.</p>`
+        ? `<h3>Zugang wird eingerichtet</h3><p>Der Zugriff auf die gemeinsame Ablage wird gerade angepasst.</p><p class="muted">${isAdm ? (ownA && !S.state.ownerAuthErr ? "Dieses Gerät richtet den Zugriff über das Besitzer-Konto ein – bitte „Erneut prüfen“." : ownA ? "Die Anmeldung des Besitzer-Kontos ist abgelaufen. Nach dem neuen Verbinden richtet dieses Gerät den Zugriff selbst ein." : "Mit dem Besitzer-Konto verbinden – dann richtet dieses Gerät den Zugriff selbst ein.") : "Das erledigt das Gerät eines Admins mit verbundenem Besitzer-Konto beim nächsten Abgleich."} Eingaben auf diesem Gerät bleiben erhalten.</p>`
       : paused
         ? `<h3>Vorübergehend gesperrt</h3><p>Derzeit sind keine Module freigeschaltet.</p><p class="muted">Eingaben, die noch auf diesem Gerät liegen, bleiben erhalten und werden danach übertragen. Nach der Freischaltung hier „Erneut prüfen“ tippen.</p>`
         : `<h3>Kein Zugriff</h3><p>Für die gemeinsame Ablage von ${owner} (noch) nicht freigeschaltet.</p><p class="muted">Bitte an ${owner} wenden. Nach der Freischaltung hier „Erneut prüfen“ tippen.</p>`;
   const card = el(`<div class="card boot-fail">${html}
-    <div class="row wrap">${consent ? `<button class="primary" type="button" id="accRelogin">Erneut anmelden</button>` : `<button class="primary" type="button" id="accRetry">Erneut prüfen</button>`}
-    ${listed ? "" : `<button class="secondary" type="button" id="accLeave">Gemeinsame Ablage verlassen</button>`}</div></div>`);
+    <div class="row wrap">${ownBtn}${consent ? `<button class="primary" type="button" id="accRelogin">Erneut anmelden</button>` : `<button class="${ownBtn ? "secondary" : "primary"}" type="button" id="accRetry">Erneut prüfen</button>`}
+    ${listed ? "" : `<button class="secondary" type="button" id="accLeave">Gemeinsame Ablage verlassen</button>`}</div>${diag}</div>`);
   app.appendChild(card);
+  const ob = $("#accOwner", card); if (ob) ob.onclick = () => od.connectOwner();
   const rr = $("#accRetry", card);
   if (rr) rr.onclick = () => recheckAccess(rr);
   if (!consent) startAccessAutoRetry();

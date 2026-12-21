@@ -218,6 +218,12 @@ Baustelle/                           Bautagesbericht (seit 3.46), eigene Freigab
   zusammengefasst hat (z. B. vom Umzug), werden nie einzeln gelöscht; die des Hauptordners erst, wenn bei allen darin
   die Ordner-Freigaben gesetzt sind. Fehlt dem Gerät mit Besitzer-Konto selbst der Zugriff, liest es die Rechte-Datei
   über das Besitzer-Konto und prüft alle Zugriffe vollständig (kann sich nicht selbst aussperren).
+  Seit 3.48.2: OneDrive legt keine Ordner-Freigabe an, solange die Person den Zugriff über den Hauptordner erbt. Daher
+  in Schritten: Ordner freigeben → Hauptordner-Freigabe entfernen → fehlende Ordner-Freigaben nachholen → prüfen; fehlt
+  danach noch etwas, wird der Hauptordner sofort wieder freigegeben (Liste: „Freigabe ausstehend“). Zusammengefasste
+  Freigaben mehrerer Personen, die einer davon zu viel erlauben (entfernt, weniger Rechte), werden ersetzt – alle darin
+  bekommen ihre eigene Freigabe (nur wenn alle in der Benutzerliste stehen). Sperrseite für Admins ohne Zugriff:
+  „Besitzer-Konto (neu) verbinden“ und eine Kurzinfo (Version, Rechte-Datei, Besitzer-Konto, letzte Meldung).
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
   komplett auf dem Gerät gehalten, inkl. Fotos.
 - **Andere Bauvorhaben** erscheinen nur in der Liste. Der Inhalt wird beim Öffnen

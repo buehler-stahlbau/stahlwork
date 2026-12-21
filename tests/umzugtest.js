@@ -131,6 +131,20 @@ const tree = (rootId) => { const out = []; const walk = (id) => { for (const k o
   const sh = await pa.evaluate(async () => { const s = await import("/js/sync.js"); const S = (await import("/js/store.js")).S; return { k: s.status.kind, a: S.state.rights.admin }; });
   assert(sh.k === "idle" && sh.a, "A: Abgleich wieder ok, Admin");
 
+  console.log("[Anmeldung des Besitzer-Kontos abgelaufen und kein eigener Zugriff → Hinweis + Knopf, danach wieder ok]");
+  strip(newRoot.id);
+  await pa.evaluate(() => localStorage.setItem("__ownerFail", "1"));
+  await pa.reload(); await pa.waitForFunction(() => window.__appReady, null, { timeout: 20000 }); await syncNow(pa); await pa.waitForTimeout(500);
+  await pa.waitForSelector(".boot-fail");
+  const lockTxt = await pa.textContent(".boot-fail");
+  console.log("   ", lockTxt.replace(/\s+/g, " ").slice(0, 300));
+  assert(/Zugang wird eingerichtet/.test(lockTxt) && await pa.locator("#accOwner").count() === 1 && /Anmeldung abgelaufen/.test(lockTxt), "Admin sieht: Besitzer-Konto neu verbinden (+ Diagnose)");
+  assert(await pa.locator("#accLeave").count() === 0, "kein „Ablage verlassen“");
+  await pa.evaluate(() => localStorage.removeItem("__ownerFail")); // = neu verbunden
+  await pa.click("#accRetry"); await pa.waitForTimeout(1500); await syncNow(pa); await pa.waitForTimeout(3500); await syncNow(pa);
+  assert(!(await pa.$(".boot-fail")) && H.roleOf(H.OWNER, H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest")) === "write", "nach dem Verbinden: wieder Zugriff");
+  assert(H.roleOf("b@firma.test", H.findByPath("Stahlwork/BauMon", "drv-neufirmatest")) === "write", "B: Zugriff auf BauMon");
+
   const all = errs.flat().filter((e) => !/Failed to load resource|favicon/.test(e));
   assert(!all.length, "keine Fehler " + all.join(" | "));
   await browser.close();

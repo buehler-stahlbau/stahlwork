@@ -56,12 +56,16 @@ function roleOf(user, it) {
 function permsJson(it) {
   const out = [{ id: "own-" + it.drive, roles: ["owner"], grantedToV2: { user: { email: driveOwner.get(it.drive) } } }];
   // wie OneDrive for Business: mehrere Personen in einer Einladung = EINE Freigabe (grantedToIdentitiesV2)
-  const pj = (p) => (p.mails.length > 1 ? { id: p.id, roles: [p.role], grantedToIdentitiesV2: p.mails.map((email) => ({ user: { email } })) } : { id: p.id, roles: [p.role], grantedToV2: { user: { email: p.mails[0] } } });
+  // Einladung (invite) = Link „Bestimmte Personen“ mit grantedToIdentitiesV2, wie OneDrive for Business
+  const pj = (p) => (p.link ? { id: p.id, roles: [p.role], link: { scope: "users", type: p.role === "write" ? "edit" : "view" }, grantedToIdentitiesV2: p.mails.map((email) => ({ user: { email } })) }
+    : p.mails.length > 1 ? { id: p.id, roles: [p.role], grantedToIdentitiesV2: p.mails.map((email) => ({ user: { email } })) } : { id: p.id, roles: [p.role], grantedToV2: { user: { email: p.mails[0] } } });
   for (const p of it.perms || []) out.push(pj(p));
   for (let n = items.get(it.parentId); n; n = items.get(n.parentId)) for (const p of n.perms || []) out.push({ ...pj(p), inheritedFrom: { id: n.id } });
   return out;
 }
-function setPerm(it, mail, role) { it.perms = it.perms || []; it.perms.push({ id: "pm" + nid(), mails: [].concat(mail).map((x) => String(x).toLowerCase()), role }); }
+function setPerm(it, mail, role, link = false) { it.perms = it.perms || []; it.perms.push({ id: "pm" + nid(), mails: [].concat(mail).map((x) => String(x).toLowerCase()), role, link }); }
+// wie OneDrive: wer den Zugriff (mindestens diese Stufe) schon erbt, bekommt durch eine Einladung keine eigene Freigabe
+const inheritedRole = (user, it) => { let r = null; for (let n = items.get(it.parentId); n; n = items.get(n.parentId)) for (const p of n.perms || []) if (p.mails.includes(user)) r = r === "write" || p.role === "write" ? "write" : "read"; return r; };
 const uploads = new Map();
 
 async function graph(route) {
@@ -133,7 +137,7 @@ async function graph(route) {
     if (rest === "/content" && method === "GET") return route.fulfill({ status: 200, headers: CORS, body: it.content || Buffer.alloc(0) });
     if (rest === "/content" && method === "PUT") { if (ifMatch && it.eTag !== ifMatch) return err(412); it.content = body; it.eTag = "e" + nid(); it.by = user; return ok(json(it)); }
     if (rest === "/permissions" && method === "GET") return ok({ value: permsJson(it) });
-    if (rest === "/invite" && method === "POST") { const b = bodyJ(); for (const role of b.roles || []) setPerm(it, (b.recipients || []).map((r) => r.email), role); return ok({ value: [] }); }
+    if (rest === "/invite" && method === "POST") { const b = bodyJ(); for (const role of b.roles || []) { const ms = (b.recipients || []).map((r) => String(r.email).toLowerCase()).filter((m) => { const ir = inheritedRole(m, it); return !(ir === "write" || ir === role); }); if (ms.length) setPerm(it, ms, role, true); } return ok({ value: [] }); }
     if (rest.startsWith("/permissions/") && method === "DELETE") { const pid = decodeURIComponent(rest.slice(13)); it.perms = (it.perms || []).filter((p) => p.id !== pid); return route.fulfill({ status: 204, headers: CORS }); }
     if (rest === "/versions") return ok({ value: [] });
     if (rest.startsWith("/thumbnails")) return err(404);
@@ -168,7 +172,7 @@ const FAKE_MSAL = `window.msal = (function(){
     getAllAccounts() { const o = localStorage.getItem("__owner"); return o ? [acc(), { username: o, name: localStorage.getItem("__ownerName") || o, homeAccountId: o, localAccountId: o }] : [acc()]; }
     setActiveAccount() {}
     getActiveAccount() { return acc(); }
-    async acquireTokenSilent(o) { return { accessToken: (o && o.account && o.account.username) || acc().username }; }
+    async acquireTokenSilent(o) { const u = (o && o.account && o.account.username) || acc().username; if (localStorage.getItem("__ownerFail") === "1" && u === localStorage.getItem("__owner")) throw new InteractionRequiredAuthError("abgelaufen"); return { accessToken: u }; }
     loginRedirect() {} logoutRedirect() {}
   }
   return { PublicClientApplication, InteractionRequiredAuthError };

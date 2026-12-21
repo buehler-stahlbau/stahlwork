@@ -414,13 +414,14 @@ const permMails = (p) => {
 };
 const permMail = (p) => permMails(p)[0] || "";
 // direkt gesetzte Zugriffe (ohne geerbte, ohne Besitzer). mails = alle Personen der Freigabe;
-// shared = mehrere Personen oder Link „Bestimmte Personen“ – wird nie gelöscht (sonst verlören alle anderen den Zugriff)
+// shared = mehrere Personen in einer Freigabe – wird nie einzeln gelöscht (sonst verlören alle anderen den Zugriff).
+// Eine Einladung legt in OneDrive for Business meist einen Link „Bestimmte Personen“ an – mit einer Person zählt er als ihre Freigabe.
 export async function listPerms(itemId) {
   const res = await gfetch(`${D()}/items/${iid(itemId)}/permissions`, asOwner());
   if (!res.ok) throw await toError(res);
   const j = await res.json();
   return (j.value || []).filter((p) => !p.inheritedFrom && !(p.roles || []).includes("owner"))
-    .map((p) => { const mails = permMails(p); return { id: p.id, mail: mails[0] || "", mails, shared: mails.length > 1 || !!p.link, role: (p.roles || []).includes("write") ? "write" : "read" }; })
+    .map((p) => { const mails = permMails(p); return { id: p.id, mail: mails[0] || "", mails, shared: mails.length > 1, role: (p.roles || []).includes("write") ? "write" : "read" }; })
     .filter((p) => p.mails.length);
 }
 // je Person eine eigene Freigabe (einzeln einladen) – so lässt sie sich später gezielt ändern oder entfernen

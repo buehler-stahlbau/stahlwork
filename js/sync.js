@@ -397,62 +397,98 @@ async function syncShares() {
   // fehlgeschlagen: erst nach einer Stunde erneut versuchen (nicht bei jedem Abgleich)
   const prevErr = st.shareErr && Date.now() - (st.shareErrAt || 0) < 3600e3 ? st.shareErr : {};
   const todo = mails.filter((m) => full || (shareSig(d, m, rid) !== String(fr[m] || "") && !prevErr[m]));
-  const keepErr = Object.fromEntries(Object.entries(prevErr).filter(([m]) => m !== "_owner" && mails.includes(m) && !todo.includes(m)));
-  if (!todo.length) { st.shareErr = Object.keys(keepErr).length ? keepErr : null; return; }
-  const roles = Object.fromEntries(todo.map((m) => [m, shareRolesOf(d, m) || {}]));
+  if (!todo.length) { const keepErr = Object.fromEntries(Object.entries(prevErr).filter(([m]) => m !== "_owner" && mails.includes(m))); st.shareErr = Object.keys(keepErr).length ? keepErr : null; return; }
+  const roles = {};
+  const roleOf = (m) => roles[m] || (roles[m] = shareRolesOf(d, m) || {});
   const failed = {};
   const msg = (e) => String((e && e.message) || e).slice(0, 200);
   const ids = { ...d.ordner, rechte: rid, app: ab ? ab.itemId : (await od.getAppFolder()).id };
   // seit 3.48 immer: nur die Ordner passend zu den Rechten, der Hauptordner selbst wird nicht (mehr) freigegeben.
   // „app“ kommt zuletzt: erst die Ordner freigeben, dann die Freigabe des Hauptordners entfernen
-  const keys = [...SHARE_KEYS, "app"];
+  // seit 3.48.2: OneDrive legt eine Freigabe nicht an, solange die Person den Zugriff schon über den Hauptordner erbt.
+  // Daher: 1) Ordner freigeben bzw. anpassen, 2) Hauptordner-Freigabe entfernen, 3) fehlende Ordner-Freigaben nachholen,
+  // 4) prüfen – fehlt danach noch etwas, den Hauptordner sofort wieder freigeben (niemand bleibt ausgesperrt).
+  const keys = [...SHARE_KEYS];
   let appRemoved = false;
-  // Absicherung: eine Freigabe, die auch beim übergeordneten Ordner steht, ist geerbt (auch wenn OneDrive es nicht
-  // kennzeichnet) – sie wird nur dort angefasst, wo sie gesetzt ist
   const lists = {};
-  for (const k of [...new Set([...keys, "app", "doc"])]) {
-    if (!ids[k]) continue;
-    try { lists[k] = await od.listPerms(ids[k]); } catch (e) { if (e && e.authRequired) throw e; lists[k] = e; }
-  }
+  const relist = async (ks) => { for (const k of ks) { if (!ids[k]) continue; try { lists[k] = await od.listPerms(ids[k]); } catch (e) { if (e && e.authRequired) throw e; lists[k] = e; } } };
+  await relist([...new Set([...keys, "app", "doc"])]);
+  // eine Freigabe, die auch beim übergeordneten Ordner steht, ist geerbt (auch wenn OneDrive es nicht kennzeichnet)
   const above = (k) => (k === "app" ? [] : k === "nutzer" ? ["app", "doc"] : ["app"]);
   const inherited = (k, pid) => above(k).some((a) => Array.isArray(lists[a]) && lists[a].some((p) => p.id === pid));
+  const curOf = (k) => (Array.isArray(lists[k]) ? lists[k].filter((p) => !inherited(k, p.id)) : null);
+  // gemeinsame Freigabe mehrerer Personen (ältere Versionen, eine Einladung für alle), die für eine davon zu viel erlaubt
+  // (entfernt, weniger Rechte, Hauptordner): wird ersetzt – alle darin kommen mit in diesen Abgleich und bekommen ihre eigene Freigabe.
+  // Freigaben mit Personen außerhalb der Benutzerliste bleiben unberührt.
+  const tooMuch = (k, p) => p.mails.some((m) => { const w = k === "app" ? null : roleOf(m)[k] || null; return !w || (p.role === "write" && w === "read"); });
+  for (const k of [...keys, "app"]) for (const p of curOf(k) || []) {
+    if (!p.shared || !p.mails.every((m) => mails.includes(m)) || !tooMuch(k, p)) continue;
+    for (const m of p.mails) if (!todo.includes(m) && !prevErr[m]) todo.push(m);
+  }
+  const keepErr = Object.fromEntries(Object.entries(prevErr).filter(([m]) => m !== "_owner" && mails.includes(m) && !todo.includes(m)));
+  for (const m of todo) roleOf(m);
+  const invite = async (id, ms, role) => {
+    try { await od.invitePerms(id, ms, role); }
+    catch (e) { if (e && e.authRequired) throw e; for (const m of ms) { try { await od.invitePerms(id, [m], role); } catch (e2) { if (e2 && e2.authRequired) throw e2; failed[m] = msg(e2); } } }
+  };
   for (const k of keys) {
     const id = ids[k];
     if (!id) continue;
-    if (!Array.isArray(lists[k])) { for (const m of todo) failed[m] = msg(lists[k]); continue; }
-    const cur = lists[k].filter((p) => !inherited(k, p.id));
+    let cur = curOf(k);
+    if (!cur) { for (const m of todo) failed[m] = msg(lists[k]); continue; }
+    for (const p of cur.filter((x) => x.shared)) {
+      if (!p.mails.every((m) => todo.includes(m) && !failed[m]) || !tooMuch(k, p)) continue;
+      try { await od.deletePerm(id, p.id); cur = cur.filter((x) => x !== p); }
+      catch (e) { if (e && e.authRequired) throw e; p.mails.forEach((m) => { failed[m] = msg(e); }); }
+    }
     const add = { write: [], read: [] };
     for (const m of todo) {
-      if (k === "app" && failed[m]) continue; // eine Ordner-Freigabe fehlt: Hauptordner bleibt freigegeben (niemand wird ausgesperrt)
       const want = roles[m][k] || null;
       // Freigaben mehrerer Personen nie löschen; zählt als vorhanden, wenn sie die gewünschte Stufe hat
       const sharedHit = want && cur.some((p) => p.shared && p.mails.includes(m) && p.role === want);
       const mine = cur.filter((p) => !p.shared && p.mail === m);
-      if (k === "app" && mine.length) appRemoved = true;
       const keep = want ? mine.find((p) => p.role === want) || (sharedHit ? "shared" : null) : null;
       try { for (const p of mine) if (p !== keep) await od.deletePerm(id, p.id); }
       catch (e) { if (e && e.authRequired) throw e; failed[m] = msg(e); continue; }
       if (want && !keep) add[want].push(m);
     }
-    // Hauptordner: eine gemeinsame Freigabe mehrerer Personen (z. B. vom Umzug) erst entfernen, wenn bei allen darin
-    // die Ordner-Freigaben gesetzt sind – nur Personen aus der Benutzerliste, keine fremden
-    if (k === "app") {
-      for (const p of cur.filter((x) => x.shared)) {
-        if (!p.mails.every((m) => todo.includes(m) && !failed[m])) continue;
-        try { await od.deletePerm(id, p.id); appRemoved = true; } catch (e) { if (e && e.authRequired) throw e; console.warn("Freigabe Hauptordner", e); }
-      }
+    for (const role of ["write", "read"]) if (add[role].length) await invite(id, add[role], role);
+  }
+  // Hauptordner
+  const appCur = curOf("app");
+  if (appCur && appCur.length) {
+    const gone = new Set();
+    for (const p of appCur) {
+      const ms = p.mails.filter((m) => mails.includes(m)); // nur Personen aus der Benutzerliste
+      if (!ms.length || p.mails.length !== ms.length) continue; // fremde Personen in der Freigabe: nicht anfassen
+      if (!ms.every((m) => todo.includes(m) && !failed[m])) continue;
+      try { await od.deletePerm(ids.app, p.id); appRemoved = true; ms.forEach((m) => gone.add(m)); }
+      catch (e) { if (e && e.authRequired) throw e; ms.forEach((m) => { failed[m] = msg(e); }); }
     }
-    for (const role of ["write", "read"]) {
-      if (!add[role].length) continue;
-      try { await od.invitePerms(id, add[role], role); }
-      catch (e) {
-        if (e && e.authRequired) throw e;
-        for (const m of add[role]) { try { await od.invitePerms(id, [m], role); } catch (e2) { if (e2 && e2.authRequired) throw e2; failed[m] = msg(e2); } }
+    if (gone.size) {
+      // Ordner-Freigaben, die bisher nur geerbt waren, jetzt setzen – und prüfen
+      const has = (k, m, want) => { const c = curOf(k) || []; const ok = (p) => p.mails.includes(m) && (p.role === want || p.role === "write"); return c.some(ok) || (k === "nutzer" && (curOf("doc") || []).some(ok)); };
+      for (let round = 0; round < 2; round++) {
+        await relist([...new Set([...keys, "doc"])]);
+        const miss = [];
+        for (const m of gone) for (const k of keys) { const want = roles[m] && roles[m][k]; if (want && ids[k] && !has(k, m, want)) miss.push([k, m, want]); }
+        if (!miss.length) break;
+        if (round === 1) {
+          // nicht wirksam: Hauptordner für diese Personen wieder freigeben
+          for (const m of new Set(miss.map((x) => x[1]))) { await invite(ids.app, [m], "write"); failed[m] = failed[m] || "Ordner-Freigabe nicht wirksam – Hauptordner bleibt vorerst freigegeben"; }
+          break;
+        }
+        for (const [k, m, want] of miss) await invite(ids[k], [m], want);
       }
     }
   }
   const upd = {};
-  for (const m of todo) { if (failed[m]) continue; const sig = shareSig(d, m, rid); if (sig !== String(fr[m] || "")) upd[m] = sig || null; }
+  for (const m of todo) {
+    const sig = shareSig(d, m, rid);
+    // fehlgeschlagen: Kennung entfernen, falls sie noch „passt“ – so zeigt die Liste „Freigabe ausstehend“ und es wird erneut versucht
+    if (failed[m]) { if (fr[m] && String(fr[m]) === sig) upd[m] = null; continue; }
+    if (sig !== String(fr[m] || "")) upd[m] = sig || null;
+  }
   const errs = { ...keepErr, ...failed };
   if (Object.keys(failed).length) st.shareErrAt = Date.now();
   st.shareErr = Object.keys(errs).length ? errs : null;
@@ -538,8 +574,8 @@ async function syncRights(depth = 0) {
     try { return await od.getJsonById(ab.rightsId); } catch (e) {
       if (!(e && (e.status === 403 || e.status === 404))) throw e;
       if (!od.ownerAccount()) return undefined;
-      try { const f = await od.getJsonById(ab.rightsId, ab.driveId, { owner: true }); if (f) { viaOwner = true; st.shareCheckAt = 0; } return f || undefined; } // eigener Zugriff fehlt: alle Zugriffe vollständig prüfen
-      catch (e2) { if (e2 && e2.authRequired && !e2.owner) throw e2; console.warn("Rechte über Besitzer-Konto", e2); return undefined; }
+      try { const f = await od.getJsonById(ab.rightsId, ab.driveId, { owner: true }); st.ownerAuthErr = false; if (f) { viaOwner = true; st.shareCheckAt = 0; } return f || undefined; } // eigener Zugriff fehlt: alle Zugriffe vollständig prüfen
+      catch (e2) { if (e2 && e2.authRequired && !e2.owner) throw e2; st.ownerAuthErr = !!(e2 && e2.owner); console.warn("Rechte über Besitzer-Konto", e2); return undefined; }
     }
   };
   const writeRights = (obj, eTag) => (app ? od.putJson(app.id, RIGHTS_FILE, obj, eTag) : od.putJsonById(ab.rightsId, obj, eTag, { owner: viaOwner }));

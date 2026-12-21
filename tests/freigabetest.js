@@ -48,8 +48,10 @@ const P = (path) => H.findByPath("Stahlwork" + (path ? "/" + path : ""));
   assert(!(pa.__dialogs || []).length || true, "Nutzer angelegt");
   // bisheriger Stand: Hauptordner war für p und b freigegeben
   // (eine gemeinsame Freigabe für mehrere Personen – so legt OneDrive eine Einladung an mehrere an, z. B. beim Umzug)
-  H.setPerm(P(""), ["p@firma.test", "b@firma.test"], "write");
-  H.setPerm(P("rechte.json"), ["p@firma.test", "b@firma.test", "x@firma.test"], "read");
+  // wie nach dem Umzug (3.47): EIN Link für alle auf den Hauptordner (Bearbeiten) und auf die Rechte-Datei (Lesen)
+  const ALL6 = ["p", "b", "r", "l", "x", "z"].map((x) => x + "@firma.test");
+  H.setPerm(P(""), ALL6, "write", true);
+  H.setPerm(P("rechte.json"), ALL6, "read", true);
   await syncNow(pa); await syncNow(pa); await pa.waitForTimeout(3500); await syncNow(pa);
 
   const role = (u, path) => H.roleOf(u, P(path));
