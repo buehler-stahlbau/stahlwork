@@ -56,3 +56,48 @@ export async function makeZip(files, onProgress = () => {}) {
   end.setUint32(12, csize, true); end.setUint32(16, offset, true);
   return new Blob([...parts, ...central, end.buffer], { type: "application/zip" });
 }
+
+/* Schrittweise (Export eines BV, seit 3.46): Datei für Datei hinzufügen, der Inhalt bleibt als Blob
+   (der Browser lagert große Daten selbst aus). Gleicher Name zweimal: „ (2)“ anhängen. Bis 4 GB. */
+export const MAX_ZIP = 0xffffffff - 1;
+export function createZip() {
+  const enc = new TextEncoder();
+  const parts = [], central = [], names = new Set();
+  let offset = 0, count = 0;
+  const { time, date } = dosTime(new Date());
+  const unique = (name) => {
+    let n = name, i = 2;
+    while (names.has(n.toLowerCase())) { n = name.replace(/(\.[^./]+)?$/, (ext) => ` (${i})${ext || ""}`); i++; }
+    names.add(n.toLowerCase());
+    return n;
+  };
+  return {
+    get size() { return offset; },
+    async add(name, data) {
+      const blob = data instanceof Blob ? data : new Blob([typeof data === "string" ? enc.encode(data) : data]);
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      if (offset + buf.length + 1000 > MAX_ZIP) throw new Error("Export größer als 4 GB");
+      const nb = enc.encode(unique(name));
+      const crc = crc32(buf);
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+      lh.setUint16(10, time, true); lh.setUint16(12, date, true); lh.setUint32(14, crc, true);
+      lh.setUint32(18, buf.length, true); lh.setUint32(22, buf.length, true); lh.setUint16(26, nb.length, true);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+      ch.setUint16(12, time, true); ch.setUint16(14, date, true); ch.setUint32(16, crc, true);
+      ch.setUint32(20, buf.length, true); ch.setUint32(24, buf.length, true); ch.setUint16(28, nb.length, true); ch.setUint32(42, offset, true);
+      parts.push(lh.buffer, nb, blob);
+      central.push(ch.buffer, nb);
+      offset += 30 + nb.length + buf.length;
+      count++;
+    },
+    finish() {
+      const csize = central.reduce((n, b) => n + (b.byteLength ?? b.length), 0);
+      const end = new DataView(new ArrayBuffer(22));
+      end.setUint32(0, 0x06054b50, true); end.setUint16(8, count, true); end.setUint16(10, count, true);
+      end.setUint32(12, csize, true); end.setUint32(16, offset, true);
+      return new Blob([...parts, ...central, end.buffer], { type: "application/zip" });
+    },
+  };
+}

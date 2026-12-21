@@ -37,6 +37,7 @@ import { initTerUI, renderTerPlan, openBVinTer, terInfo } from "./bauter-ui.js";
 import { initAuswUI, renderTerAusw } from "./bauter-ausw-ui.js";
 import { renderTag, initTagUI, tagNoticeCount } from "./bautag-ui.js";
 import * as bvMod from "./bv-module.js";
+import { exportBv } from "./bv-export.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -1742,6 +1743,7 @@ function renderMap(app) {
    Archiv
 ========================================================= */
 function renderArchive(app) {
+  const rr = currentRights() || {};
   app.appendChild(el(`
     <div class="page-head">
       <h1>Archiv</h1>
@@ -1750,68 +1752,154 @@ function renderArchive(app) {
   if (filterText.trim() && !searchCode()) { listFilter = filterText.trim(); filterText = ""; }
   if (renderCodeCheck(app) && !S.state.archivedProjects.some(matches)) return;
   const all = S.state.archivedProjects.slice().sort((a, b) => a.number.localeCompare(b.number));
+  const canDel = bvMod.canDelete(rr);
+  // Aufbewahrungsfrist (5 Jahre) abgelaufen: oben als Erinnerung – nur für die, die löschen dürfen
+  const oldBox = el(`<div></div>`);
+  app.appendChild(oldBox);
   if (all.length) listFilterBox(app, "BV-Nr., Bauherr oder Ort", () => fill());
   const list = el(`<div class="card list-card"></div>`);
   app.appendChild(list);
-  const fill = () => {
-  list.innerHTML = "";
-  const arch = all.filter((p) => matches(p) && listMatch(p, listFilter));
-  if (!all.length) {
-    list.appendChild(el(`<div class="empty"><div class="empty-icon">🗄</div><p><strong>Archiv ist leer.</strong></p>
-      <p class="muted">Abgeschlossene Bauvorhaben lassen sich im Bauvorhaben über „Archivieren“ hierher verschieben.</p></div>`));
-  } else if (!arch.length) list.appendChild(el(`<p class="muted">Keine Treffer.</p>`));
-
-  arch.forEach((p) => {
+  const archLine = (p) => {
+    const a = Number(p.statusAt) > 0 ? `archiviert am ${formatDateDE(p.statusAt)}${p.statusBy ? ` von ${h(userName(p.statusBy))}` : ""}` : "archiviert am: unbekannt";
+    const x = Number(p.expAt) > 0 ? ` · exportiert am ${formatDateDE(p.expAt)}` : "";
+    return `<div class="muted p-arch">${a}${x}</div>`;
+  };
+  const row = (p) => {
     // Anzahl Dokus nur, wenn bekannt (archivierte BV sind meist nicht geladen)
     const known = Array.isArray(p.docs) || p.summary;
     const count = known ? docsMeta(p) : "";
-    const row = el(`
+    const can = bvMod.canArchive(rr, p);
+    const r = el(`
       <div class="archive-item">
         <div class="p-info">
           <div class="p-title"><span class="bv-num">${h(p.number)}</span> ${h(p.client || p.title)}</div>
           <div class="muted p-place">${p.place ? h(p.place) : ""}${count}</div>
+          ${archLine(p)}
         </div>
         <div class="row">
-          ${bvMod.canDelete(currentRights()) ? `<button class="danger-outline small" data-a="delete" type="button">Löschen</button>` : ""}
-          <button class="secondary small" data-a="restore" type="button">Wiederherstellen</button>
+          ${canDel ? `<button class="danger-outline small" data-a="delete" type="button">Löschen</button>` : ""}
+          ${can && bvMod.isPc() ? `<button class="secondary small" data-a="export" type="button">Export</button>` : ""}
+          ${can ? `<button class="secondary small" data-a="restore" type="button">Wiederherstellen</button>` : ""}
         </div>
       </div>`);
-    $('[data-a="restore"]', row).onclick = () => {
+    const rb = $('[data-a="restore"]', r);
+    if (rb) rb.onclick = () => {
       moveLocal(p, "active");
       p.statusAt = Date.now();
+      p.statusBy = bvMod.meMail();
       if (p.remote.folderId) p.moveTo = "active";
       // Favorit nur nach Rückfrage (nur bei diesem Nutzer; andere unverändert)
-      const fav = !p.fav && confirm(`${p.number} wiederhergestellt.\n\nAuch als Favorit markieren?`);
+      const fav = !p.fav && rr.doc && confirm(`${p.number} wiederhergestellt.\n\nAuch als Favorit markieren?`);
       if (fav) { p.fav = true; favoritesChanged(); }
       touchProject(p);
       toast(`${p.number} wiederhergestellt${p.fav ? " – in den Favoriten" : ""}.`, "info", 3000);
       if (fav) sync.schedule(300, { full: true });
       render();
     };
-    const delBtn = $('[data-a="delete"]', row);
-    if (delBtn) delBtn.onclick = async () => {
-      const extra = p.remote.folderId ? "\n\nDer Ordner wird auch in der Ablage gelöscht (landet dort im Papierkorb)." : "";
-      // alles zu diesem BV in BauTer/BauMon/BauKon mitlöschen (auch ältere Jahre)
-      const mods = await bvMod.allOf(p.number, currentRights() || {});
-      if (mods.error) { toast(mods.error, "warn", 8000); return; }
-      if (!confirm(`Bauvorhaben „${p.number} ${p.title}“ endgültig löschen?${extra}${mods.text}`)) return;
-      bvMod.removeAll(mods.groups);
-      sync.tombBv(p); // für alle Geräte: BV gelöscht
-      if (p.remote.folderId) {
-        S.state.remote.pendingFolderDeletes.push(p.remote.folderId);
-        // gelöschtes BV auch aus der Prüfcode-Übersicht und der Karte nehmen
-        S.state.codeIndexPending = { ...(S.state.codeIndexPending || {}), [p.remote.folderId]: null };
-        S.state.mapRemove = [...(S.state.mapRemove || []), p.remote.folderId];
-      }
-      await removeProjectLocal(p);
-      await saveNow();
-      render();
-      sync.schedule(500);
-    };
-    list.appendChild(row);
-  });
+    const eb = $('[data-a="export"]', r);
+    if (eb) eb.onclick = () => runExport(p);
+    const db = $('[data-a="delete"]', r);
+    if (db) db.onclick = () => openDeleteBv(p);
+    return r;
+  };
+  const fill = () => {
+    list.innerHTML = "";
+    oldBox.innerHTML = "";
+    const now = Date.now();
+    const q = (listFilter || "").trim();
+    const old = canDel ? all.filter((p) => bvMod.isOld(p, now) && matches(p)) : [];
+    if (old.length && !q) {
+      const card = el(`<div class="card list-card arch-old"><h3 class="section-title">Länger als 5 Jahre im Archiv</h3>
+        <p class="muted small-note">Aufbewahrungsfrist abgelaufen – nach dem Export löschen.</p></div>`);
+      old.forEach((p) => card.appendChild(row(p)));
+      oldBox.appendChild(card);
+    }
+    const arch = all.filter((p) => matches(p) && listMatch(p, listFilter) && (q || !old.includes(p)));
+    if (!all.length) {
+      list.appendChild(el(`<div class="empty"><div class="empty-icon">🗄</div><p><strong>Archiv ist leer.</strong></p>
+        <p class="muted">Abgeschlossene Bauvorhaben lassen sich im Bauvorhaben über „Archivieren“ hierher verschieben.</p></div>`));
+    } else if (!arch.length) list.appendChild(el(`<p class="muted">${old.length && !q ? "Alle archivierten Bauvorhaben stehen oben." : "Keine Treffer."}</p>`));
+    arch.forEach((p) => list.appendChild(row(p)));
   };
   fill();
+}
+
+/* ---------- Export eines BV als ZIP (nur am PC) ---------- */
+let exporting = false;
+async function runExport(p) {
+  if (exporting) return false;
+  if (!bvMod.isPc()) { toast("Der Export ist nur am PC möglich.", "warn"); return false; }
+  if (!od.isSignedIn() || !navigator.onLine) { toast("Der Export geht nur mit Internet und Anmeldung.", "warn"); return false; }
+  exporting = true;
+  setBusy("Export wird vorbereitet …");
+  try {
+    const res = await exportBv(p, sync.bvRecordOf(p), currentRights() || {}, (t) => setBusy(t));
+    setBusy(null);
+    const url = URL.createObjectURL(res.blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = res.filename; a.style.display = "none";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+    p.expAt = res.at; p.expBy = res.by;
+    saveSoon(); sync.schedule(1500);
+    toast(`Export gespeichert: ${res.filename}`, "info", 6000);
+    render();
+    return true;
+  } catch (e) {
+    setBusy(null);
+    console.warn("Export", e);
+    toast("Export nicht möglich: " + (e.message || e), "error", 8000);
+    return false;
+  } finally { exporting = false; }
+}
+
+/* ---------- BV endgültig löschen (Admin mit allen Modulrechten) ---------- */
+async function openDeleteBv(p) {
+  const rr = currentRights() || {};
+  // alles zu diesem BV in allen Modulen (auch ältere Jahre)
+  setBusy("Daten werden geprüft …");
+  const mods = await bvMod.allOf(p.number, rr);
+  let pdfs = [];
+  if (!mods.error) { try { pdfs = await bvMod.tagPdfsOf(p.number); } catch (e) { console.warn(e); mods.error = "Die gespeicherten PDFs konnten nicht geprüft werden – bitte später noch einmal versuchen."; } }
+  setBusy(null);
+  if (mods.error) { toast(mods.error, "warn", 8000); return; }
+  const exp = Number(p.expAt) > 0 ? `Zuletzt exportiert am ${formatDateDE(p.expAt)}${p.expBy ? ` von ${h(userName(p.expBy))}` : ""}.` : "<b>Noch nie exportiert.</b>";
+  const what = [p.remote.folderId ? "Doku-Ordner mit allen Dokus, Fotos und Anlagen" : "",
+    ...mods.groups.map((g) => `${g.mod}: ${g.items.length} ${g.items.length === 1 ? "Eintrag" : "Einträge"}`),
+    pdfs.length ? `${pdfs.length} gespeicherte PDF${pdfs.length === 1 ? "" : "s"} der Tagesberichte` : ""].filter(Boolean);
+  const body = el(`<div class="bv-del">
+    <p><span class="bv-num">${h(p.number)}</span> <b>${h(p.client || p.title)}</b>${p.place ? `, ${h(p.place)}` : ""}</p>
+    <p>${exp} Vor dem Löschen sollten alle Daten exportiert sein.</p>
+    <p class="muted">Gelöscht wird in der Ablage:</p>
+    <ul class="muted">${what.length ? what.map((x) => `<li>${h(x)}</li>`).join("") : "<li>nur der Eintrag in der Bauvorhaben-Liste</li>"}</ul>
+  </div>`);
+  const acts = [
+    { label: "Löschen", cls: "danger-outline", fn: () => { doDeleteBv(p, mods, pdfs); } },
+    { label: "Abbrechen", fn: () => {} },
+  ];
+  if (bvMod.isPc()) acts.push({ label: "Jetzt exportieren", cls: "primary", fn: () => { runExport(p); } });
+  monModal("Bauvorhaben löschen", body, acts);
+}
+async function doDeleteBv(p, mods, pdfs) {
+  const exp = Number(p.expAt) > 0 ? `zuletzt exportiert am ${formatDateDE(p.expAt)}` : "noch nie exportiert";
+  if (!confirm(`Bauvorhaben „${p.number} ${p.title}“ endgültig löschen (${exp})?\n\nAlle Daten werden in der Ablage entfernt und lassen sich in der App nicht wiederherstellen.`)) return;
+  setBusy("Wird gelöscht …");
+  try { for (const f of pdfs) await od.deleteItem(f.id); }
+  catch (e) { setBusy(null); toast("Löschen nicht möglich: " + (e.message || e), "error", 8000); return; }
+  setBusy(null);
+  bvMod.removeAll(mods.groups);
+  sync.tombBv(p); // für alle Geräte: BV gelöscht
+  if (p.remote.folderId) {
+    S.state.remote.pendingFolderDeletes.push(p.remote.folderId);
+    // gelöschtes BV auch aus der Prüfcode-Übersicht und der Karte nehmen
+    S.state.codeIndexPending = { ...(S.state.codeIndexPending || {}), [p.remote.folderId]: null };
+    S.state.mapRemove = [...(S.state.mapRemove || []), p.remote.folderId];
+  }
+  await removeProjectLocal(p);
+  await saveNow();
+  toast(`${p.number} gelöscht.`, "info", 3000);
+  render();
+  sync.schedule(500);
 }
 
 /* =========================================================
@@ -1858,15 +1946,15 @@ function renderBvDetail(app, p) {
           <div class="ter-hint">nur Nutzer der App (optional)</div>
         </div>
       </div>
-      <div class="row wrap actions">
+      ${bvMod.canArchive(rr, p) ? `<div class="row wrap actions">
         <button class="secondary" id="archP" type="button">Archivieren</button>
-      </div>
+      </div>` : ""}
     </div>`);
   main.appendChild(head);
 
   $("#bvClose").onclick = closeBv;
   if ($("#bvFav")) $("#bvFav").onclick = () => toggleFav(p);
-  $("#archP").onclick = () => {
+  if ($("#archP")) $("#archP").onclick = () => {
     const noPdf = (rr.doc ? p.docs || [] : []).filter((d) => { const last = (d.pdfCodes || []).slice(-1)[0]; return !last || last.code !== contentCode(p, d); });
     const warnPdf = noPdf.length
       ? `\n\nAchtung: ${noPdf.length} Dokumentation(en) ohne aktuelles PDF:\n${noPdf.slice(0, 8).map((d) => "– " + (d.title || "Dokumentation")).join("\n")}${noPdf.length > 8 ? "\n– …" : ""}\nBitte vorher das PDF erstellen, wenn der Ordner auf den Server soll.`
@@ -1877,10 +1965,14 @@ function renderBvDetail(app, p) {
     bvMod.removeFuture(p.number, rr, fut.fut);
     moveLocal(p, "archive");
     p.statusAt = Date.now();
+    p.statusBy = bvMod.meMail();
     if (p.remote.folderId) p.moveTo = "archive";
     touchProject(p);
-    toast(`${p.number} archiviert.`, "info", 2500);
     go({ selectedProjectId: null, selectedDocId: null }, { replace: true });
+    // abgeschlossen: gleich alle Daten sichern (nur am PC; später jederzeit im Archiv)
+    if (!bvMod.isPc()) { toast(`${p.number} archiviert. Der Export aller Daten ist am PC im Archiv möglich.`, "info", 5000); return; }
+    if (confirm(`${p.number} archiviert.\n\nAlle Daten dieses Bauvorhabens jetzt als ZIP-Datei exportieren?\n(Geht auch später im Archiv.)`)) runExport(p);
+    else toast(`${p.number} archiviert.`, "info", 2500);
   };
 
   // BV-Nummer ändern (nach Bestätigung)

@@ -825,8 +825,9 @@ function bvRecord(p) {
   return {
     number: p.number, client: p.client || "", place: p.place || "",
     geo: geoValid(p) ? { lat: p.geo.lat, lon: p.geo.lon, place: p.geo.place, label: p.geo.label || "" } : null,
-    status: isActive(p) ? "active" : "archive", statusAt: Number(p.statusAt) || 0,
+    status: isActive(p) ? "active" : "archive", statusAt: Number(p.statusAt) || 0, statusBy: p.statusBy || "",
     pl: p.pl || "", plMail: p.plMail || "", plAt: Number(p.plAt) || 0,
+    expAt: Number(p.expAt) || 0, expBy: p.expBy || "",
     folder: (p.remote && p.remote.folderId) || "", folderAt: Number(p.remote && p.remote.folderAt) || 0,
     createdAt: Number(p.createdAt) || 0, createdBy: p.createdBy || "",
   };
@@ -842,8 +843,12 @@ function cleanBvRecord(r, key) {
     folder: typeof r.folder === "string" ? r.folder : (key && !key.startsWith(KEY_PREFIX) ? key : ""), folderAt: Number(r.folderAt) || 0,
     // angelegt am/von (seit 3.44, für den Hinweis „Neue Bauvorhaben“ in BauKon) – ändert sich nicht mehr
     createdAt: Number(r.createdAt) || 0, createdBy: /^[^@\s]{1,80}@[^@\s]{1,120}$/.test(String(r.createdBy || "")) ? String(r.createdBy).toLowerCase() : "",
+    // archiviert/wiederhergestellt von (seit 3.46, gehört zu statusAt) · zuletzt exportiert am/von (expAt)
+    statusBy: MAIL_OK(r.statusBy) ? String(r.statusBy).toLowerCase() : "",
+    expAt: Number(r.expAt) || 0, expBy: MAIL_OK(r.expBy) ? String(r.expBy).toLowerCase() : "",
   };
 }
+const MAIL_OK = (m) => /^[^@\s]{1,80}@[^@\s]{1,120}$/.test(String(m || ""));
 const sameJ = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 // Ordner fehlt / wurde ersetzt: Doku-Ordner und Fotos neu hochladen (Inhalte auf dem Gerät bleiben)
 function resetFolder(p, folderId, at) {
@@ -861,7 +866,7 @@ function projectFromRecord(key, R) {
     id: uniqueProjectId(R.number), number: R.number, title: "", fav: false,
     docs: R.folder ? null : [], deletedDocs: [], pendingDeletes: [], moveTo: null,
     remote: R.folder ? { folderId: R.folder, baseName: null, etag: null, folderAt: R.folderAt } : { folderAt: R.folderAt },
-    updatedAt: 0, rev: 0, dirty: false, bvKey: key, statusAt: R.statusAt,
+    updatedAt: 0, rev: 0, dirty: false, bvKey: key, statusAt: R.statusAt, statusBy: R.statusBy, expAt: R.expAt, expBy: R.expBy,
     pl: R.pl, plMail: R.plMail, plAt: R.plAt, geo: R.geo, createdAt: R.createdAt, createdBy: R.createdBy,
   };
   setTitleParts(p, R.client, R.place);
@@ -939,12 +944,17 @@ async function syncBvIndex(full) {
       if (L.status !== R.status) {
         const lS = L.statusAt, rS = R.statusAt;
         const localWins = lS > rS || (lS === rS && !!B && L.status !== B.status && R.status === B.status);
-        if (localWins) { next.status = L.status; next.statusAt = lS; }
-        else { moveLocal(p, R.status); p.statusAt = rS; } // den Ordner verschiebt das Gerät, das geändert hat
+        if (localWins) { next.status = L.status; next.statusAt = lS; next.statusBy = L.statusBy; }
+        else { moveLocal(p, R.status); p.statusAt = rS; p.statusBy = R.statusBy; } // den Ordner verschiebt das Gerät, das geändert hat
+      } else if (L.statusBy !== R.statusBy) { // gleicher Status: „von“ nur ergänzen
+        if (R.statusBy && R.statusAt >= L.statusAt) p.statusBy = R.statusBy; else if (L.statusBy) next.statusBy = L.statusBy;
       }
       // 3) Projektleiter: die neuere Änderung gilt
       if (L.plAt > R.plAt) { next.pl = L.pl; next.plMail = L.plMail; next.plAt = L.plAt; }
       else if (R.plAt > L.plAt) { p.pl = R.pl; p.plMail = R.plMail; p.plAt = R.plAt; }
+      // zuletzt exportiert: die neuere Angabe gilt
+      if (L.expAt > R.expAt) { next.expAt = L.expAt; next.expBy = L.expBy; }
+      else if (R.expAt > L.expAt) { p.expAt = R.expAt; p.expBy = R.expBy; }
       // angelegt am/von: einmal gesetzt, bleibt
       if (!R.createdAt && L.createdAt) { next.createdAt = L.createdAt; next.createdBy = L.createdBy; }
       else if (R.createdAt && L.createdAt !== R.createdAt) { p.createdAt = R.createdAt; p.createdBy = R.createdBy; }
@@ -1006,7 +1016,7 @@ async function syncBvIndex(full) {
 function pick(r) {
   return r ? { number: r.number, client: r.client, place: r.place, geo: r.geo || null, status: r.status, statusAt: Number(r.statusAt) || 0,
     pl: r.pl || "", plMail: r.plMail || "", plAt: Number(r.plAt) || 0, folder: r.folder || "", folderAt: Number(r.folderAt) || 0,
-    createdAt: Number(r.createdAt) || 0, createdBy: r.createdBy || "" } : null;
+    createdAt: Number(r.createdAt) || 0, createdBy: r.createdBy || "", statusBy: r.statusBy || "", expAt: Number(r.expAt) || 0, expBy: r.expBy || "" } : null;
 }
 // geänderte Felder inkl. Zeitpunkt (für den Vergleich, ob geschrieben werden muss)
 const pickAt = (r) => ({ ...pick(r), changedAt: r.changedAt || 0 });
@@ -1805,3 +1815,4 @@ export async function freeLocal(p) {
     }
   }
 }
+export const bvRecordOf = (p) => bvRecord(p); // für den Export

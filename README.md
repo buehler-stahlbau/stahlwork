@@ -30,7 +30,9 @@ js/bautag.js          Bautagesbericht: Daten + Abgleich + Auszug aus der Montage
 js/bautag-ui.js       Bautagesbericht: Liste, Richtmeister-Ansicht, Formular, Wetter, PDF-Fenster
 js/bautag-pdf.js      Bautagesbericht: PDF A4 hoch
 js/pl.js              Projektleiter (Vorschläge, Favorit-Automatik)
-js/bv-module.js       BV archivieren/löschen: Einträge in BauTer, BauMon, BauKon
+js/bv-module.js       BV archivieren/löschen: Rechte, Einträge in BauTer, BauMon, BauKon, Bautagesbericht
+js/bv-export.js       Export eines BV als ZIP (Übersicht, Dokus, PDFs je Modul, Rohdaten)
+js/zip.js             ZIP-Datei im Browser (ohne Komprimierung)
 vendor/               jsPDF 2.5.1, MSAL Browser 2.39.0, pdf.js 3.11, Leaflet 1.9.4
 ```
 
@@ -68,9 +70,24 @@ Baustelle/                           Bautagesbericht (seit 3.46), eigene Freigab
   Klick auf ein BV öffnet die BV-Seite (Nummer, Bauherr, Ort, Stern, Archivieren)
   mit je einer Zeile pro Modul (BauDoc/BauTer/BauKon/BauMon – nur mit dem jeweiligen Recht).
   Archivieren (seit 3.45, js/bv-module.js): künftige Termine (Beginn nach heute) in BauTer/BauMon/BauKon werden nach
-  Rückfrage entfernt, Vergangenes und Laufendes bleibt; ein BauTer-Plan ohne Termine fällt weg. Löschen (im Archiv):
-  alles zu diesem BV in BauTer (auch Auswertung), BauMon und BauKon wird mitgelöscht, auch ältere Jahre – nur online
-  und nur mit „bearbeiten“ in allen drei Modulen (sonst kein Knopf „Löschen“).
+  Rückfrage entfernt, Vergangenes und Laufendes bleibt; ein BauTer-Plan ohne Termine fällt weg. Archivierte BV sind
+  in der App nur noch als archiviert gekennzeichnet; die Daten bleiben in der Ablage und werden erst beim Öffnen geladen.
+  **Archivregeln (seit 3.46):**
+  - Archivieren und Wiederherstellen: Admins, wer alle Modulrechte hat (BauDoc, BauTer/BauKon bearbeiten, BauMon)
+    oder der eingetragene Projektleiter des BV. In `_BV` stehen `statusAt`/`statusBy` (archiviert am/von; ältere BV:
+    Datum der letzten Statusänderung, ohne „von“).
+  - Export (js/bv-export.js, nur am PC): eine ZIP-Datei mit allem zu einem BV – `00 Übersicht.pdf`, `01 BauDoc/`
+    (Doku-Ordner 1:1), `02 Montage.pdf`, `03 Tagesberichte/` (Gesamt-PDF + gespeicherte PDFs), `04 Terminplanung.pdf`,
+    `05 Konstruktion.pdf`, `daten/<BV> Daten.json` (alle Rohdaten, zum späteren Wieder-Einlesen) und `Liesmich.txt`.
+    Module ohne Daten fallen weg, Module ohne Recht stehen als „nicht enthalten“ in der Übersicht. Beim Archivieren
+    fragt die App gleich nach dem Export; im Archiv jederzeit über „Export“. `expAt`/`expBy` in `_BV` = zuletzt exportiert.
+  - Löschen (im Archiv): nur Admins mit allen Modulrechten, nur online. Das Fenster zeigt den Exportstand und bietet
+    „Jetzt exportieren“. Entfernt wird alles in der Ablage: Doku-Ordner (OneDrive-Papierkorb) und Datendatei, alle
+    Einträge in BauTer (auch Auswertung), BauMon, BauKon und Bautagesbericht – auch ältere Jahre – und die
+    gespeicherten PDFs der Tagesberichte (`Baustelle/PDF/<BV> Bautagesbericht …`). PDFs mit mehreren BV (Terminplan,
+    Einteilung, Montageplanung) bleiben. In `_BV` bleibt nur der Löschvermerk (400 Tage).
+  - Aufbewahrung 5 Jahre: BV, die länger archiviert sind, stehen im Archiv oben in der Karte „Länger als 5 Jahre im
+    Archiv“ (nur für die, die löschen dürfen).
 - **BauDoc** zeigt nur die eigenen Favoriten; über das Suchfeld sind auch andere
   BV erreichbar („Weitere Bauvorhaben“).
 - **_BV/bauvorhaben.json** (seit 3.34, **ab 3.38 allein maßgeblich**): Welche BV es gibt, steht nur hier;
