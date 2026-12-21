@@ -50,16 +50,18 @@ const acl = { on: false };
 function roleOf(user, it) {
   if (driveOwner.get(it.drive) === user) return "write";
   let r = null;
-  for (let n = it; n; n = items.get(n.parentId)) for (const p of n.perms || []) if (p.mail === user) r = r === "write" || p.role === "write" ? "write" : "read";
+  for (let n = it; n; n = items.get(n.parentId)) for (const p of n.perms || []) if (p.mails.includes(user)) r = r === "write" || p.role === "write" ? "write" : "read";
   return r;
 }
 function permsJson(it) {
   const out = [{ id: "own-" + it.drive, roles: ["owner"], grantedToV2: { user: { email: driveOwner.get(it.drive) } } }];
-  for (const p of it.perms || []) out.push({ id: p.id, roles: [p.role], grantedToV2: { user: { email: p.mail } } });
-  for (let n = items.get(it.parentId); n; n = items.get(n.parentId)) for (const p of n.perms || []) out.push({ id: p.id, roles: [p.role], grantedToV2: { user: { email: p.mail } }, inheritedFrom: { id: n.id } });
+  // wie OneDrive for Business: mehrere Personen in einer Einladung = EINE Freigabe (grantedToIdentitiesV2)
+  const pj = (p) => (p.mails.length > 1 ? { id: p.id, roles: [p.role], grantedToIdentitiesV2: p.mails.map((email) => ({ user: { email } })) } : { id: p.id, roles: [p.role], grantedToV2: { user: { email: p.mails[0] } } });
+  for (const p of it.perms || []) out.push(pj(p));
+  for (let n = items.get(it.parentId); n; n = items.get(n.parentId)) for (const p of n.perms || []) out.push({ ...pj(p), inheritedFrom: { id: n.id } });
   return out;
 }
-function setPerm(it, mail, role) { it.perms = it.perms || []; it.perms.push({ id: "pm" + nid(), mail, role }); }
+function setPerm(it, mail, role) { it.perms = it.perms || []; it.perms.push({ id: "pm" + nid(), mails: [].concat(mail).map((x) => String(x).toLowerCase()), role }); }
 const uploads = new Map();
 
 async function graph(route) {
@@ -131,7 +133,7 @@ async function graph(route) {
     if (rest === "/content" && method === "GET") return route.fulfill({ status: 200, headers: CORS, body: it.content || Buffer.alloc(0) });
     if (rest === "/content" && method === "PUT") { if (ifMatch && it.eTag !== ifMatch) return err(412); it.content = body; it.eTag = "e" + nid(); it.by = user; return ok(json(it)); }
     if (rest === "/permissions" && method === "GET") return ok({ value: permsJson(it) });
-    if (rest === "/invite" && method === "POST") { const b = bodyJ(); for (const r of b.recipients || []) for (const role of b.roles || []) setPerm(it, String(r.email).toLowerCase(), role); return ok({ value: [] }); }
+    if (rest === "/invite" && method === "POST") { const b = bodyJ(); for (const role of b.roles || []) setPerm(it, (b.recipients || []).map((r) => r.email), role); return ok({ value: [] }); }
     if (rest.startsWith("/permissions/") && method === "DELETE") { const pid = decodeURIComponent(rest.slice(13)); it.perms = (it.perms || []).filter((p) => p.id !== pid); return route.fulfill({ status: 204, headers: CORS }); }
     if (rest === "/versions") return ok({ value: [] });
     if (rest.startsWith("/thumbnails")) return err(404);

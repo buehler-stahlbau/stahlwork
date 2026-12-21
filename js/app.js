@@ -493,17 +493,21 @@ function renderAccessPage(app, kind) {
   const consent = ae && /consent|admin|90094|65001|access_denied/i.test(ae.code + " " + ae.msg);
   // in der Liste eingetragen, aber alle Module aus: vorübergehend gesperrt (Ablage nicht verlassen – lokale Eingaben bleiben)
   const meM = String((od.getAccount() || {}).username || "").toLowerCase();
-  const paused = !consent && kind === "none" && !ae && !!S.state.rights && !!((S.state.rightsData || {}).users || {})[meM];
+  const listed = !consent && kind === "none" && !ae && !!S.state.rights && !!((S.state.rightsData || {}).users || {})[meM];
+  const paused = listed && !S.state.rights.noShare;
+  const setup = listed && !!S.state.rights.noShare; // eingetragen, aber (noch) kein Zugriff auf die Ablage: Zugriffe werden angepasst
   const html = consent
     ? `<h3>Freigabe durch die IT nötig</h3><p>Für die gemeinsame Ablage braucht Stahlwork die Berechtigung „Files.ReadWrite.All“. Diese muss ein Administrator einmal für die Firma erteilen.</p><p class="muted small-note">${h(ae.code)} ${h(ae.msg.split("\n")[0].slice(0, 160))}</p>`
     : kind === "checking"
       ? `<h3>Zugriff wird geprüft …</h3><p class="muted">Stahlwork lädt die gemeinsame Ablage von ${owner}.${navigator.onLine ? "" : " Dafür wird einmal eine Internetverbindung benötigt."}</p>`
+      : setup
+        ? `<h3>Zugang wird eingerichtet</h3><p>Der Zugriff auf die gemeinsame Ablage wird gerade angepasst.</p><p class="muted">Das erledigt das Gerät eines Admins mit verbundenem Besitzer-Konto beim nächsten Abgleich. Eingaben auf diesem Gerät bleiben erhalten. Stahlwork prüft von selbst erneut.</p>`
       : paused
         ? `<h3>Vorübergehend gesperrt</h3><p>Derzeit sind keine Module freigeschaltet.</p><p class="muted">Eingaben, die noch auf diesem Gerät liegen, bleiben erhalten und werden danach übertragen. Nach der Freischaltung hier „Erneut prüfen“ tippen.</p>`
         : `<h3>Kein Zugriff</h3><p>Für die gemeinsame Ablage von ${owner} (noch) nicht freigeschaltet.</p><p class="muted">Bitte an ${owner} wenden. Nach der Freischaltung hier „Erneut prüfen“ tippen.</p>`;
   const card = el(`<div class="card boot-fail">${html}
     <div class="row wrap">${consent ? `<button class="primary" type="button" id="accRelogin">Erneut anmelden</button>` : `<button class="primary" type="button" id="accRetry">Erneut prüfen</button>`}
-    ${paused ? "" : `<button class="secondary" type="button" id="accLeave">Gemeinsame Ablage verlassen</button>`}</div></div>`);
+    ${listed ? "" : `<button class="secondary" type="button" id="accLeave">Gemeinsame Ablage verlassen</button>`}</div></div>`);
   app.appendChild(card);
   const rr = $("#accRetry", card);
   if (rr) rr.onclick = () => recheckAccess(rr);

@@ -177,7 +177,7 @@ export async function run(progress = () => {}, { replace = false } = {}) {
   const mf = await od.target.upload(mapDir, MAP_FILE, new Blob([JSON.stringify({ format: "stahlwork-umzug", version: 1, at: Date.now(), map }, null, 1)], { type: "application/json" }));
   const people = [...new Set([...Object.keys(nr.users), ...nr.admins].map(lc))].filter((m) => m && m !== tMail);
   progress("Zugriffe werden gesetzt …");
-  const grant = async (id, role) => { try { if (people.length) await od.target.invite(id, people, role); } catch (e) { warn.push("Zugriff: " + (e.message || e)); } };
+  const grant = async (id, role) => { for (const m of people) { try { await od.target.invite(id, [m], role); } catch (e) { warn.push("Zugriff " + m + ": " + (e.message || e)); } } }; // je Person einzeln
   // nur Rechte-Datei (lesen) und _BV (Zuordnung) – die Ordner je Recht setzt danach der Abgleich (Zugriffe je Ordner)
   await grant(rf.id, "read"); await grant(mapDir, "write");
 

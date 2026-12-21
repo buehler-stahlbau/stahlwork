@@ -122,6 +122,15 @@ const tree = (rootId) => { const out = []; const walk = (id) => { for (const k o
   const oldMon = tree(H.findByPath("Stahlwork/BauMon").id).filter((x) => !x.folder && /\.json$/.test(x.name)).map((x) => x.content.toString()).join("");
   assert(!/"urlaub"/.test(oldMon), "alte Ablage unverändert (Sicherung)");
 
+  console.log("[A (mit Besitzer-Konto) hat selbst keinen Zugriff mehr → stellt ihn über das Besitzer-Konto wieder her]");
+  const strip = (id) => { const it = H.items.get(id); if (it.perms) it.perms = it.perms.filter((p) => !p.mails.includes(H.OWNER)); for (const k of H.children(id)) strip(k.id); };
+  strip(newRoot.id);
+  assert(H.roleOf(H.OWNER, H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest")) === null, "A: kein Zugriff mehr (simuliert)");
+  await syncNow(pa); await syncNow(pa); await pa.waitForTimeout(3500); await syncNow(pa);
+  assert(H.roleOf(H.OWNER, H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest")) === "write" && H.roleOf(H.OWNER, H.findByPath("Stahlwork/BauMon", "drv-neufirmatest")) === "write", "A: Zugriffe wieder gesetzt");
+  const sh = await pa.evaluate(async () => { const s = await import("/js/sync.js"); const S = (await import("/js/store.js")).S; return { k: s.status.kind, a: S.state.rights.admin }; });
+  assert(sh.k === "idle" && sh.a, "A: Abgleich wieder ok, Admin");
+
   const all = errs.flat().filter((e) => !/Failed to load resource|favicon/.test(e));
   assert(!all.length, "keine Fehler " + all.join(" | "));
   await browser.close();

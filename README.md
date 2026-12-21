@@ -214,6 +214,10 @@ Baustelle/                           Bautagesbericht (seit 3.46), eigene Freigab
   Rechte-Datei, die Zugriffe setzt bzw. entfernt der nächste Abgleich. Ohne Hauptordner findet die App alles über die
   Kennung der Rechte-Datei (Einladungslink mit 4. Teil) und das Ordner-Verzeichnis. Dauerhaft ohne eigenes Zutun:
   das Besitzer-Konto auf mindestens einem weiteren Admin-Gerät verbinden.
+  Seit 3.48.1: je Person eine eigene Freigabe (einzeln eingeladen). Freigaben, die OneDrive für mehrere Personen
+  zusammengefasst hat (z. B. vom Umzug), werden nie einzeln gelöscht; die des Hauptordners erst, wenn bei allen darin
+  die Ordner-Freigaben gesetzt sind. Fehlt dem Gerät mit Besitzer-Konto selbst der Zugriff, liest es die Rechte-Datei
+  über das Besitzer-Konto und prüft alle Zugriffe vollständig (kann sich nicht selbst aussperren).
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
   komplett auf dem Gerät gehalten, inkl. Fotos.
 - **Andere Bauvorhaben** erscheinen nur in der Liste. Der Inhalt wird beim Öffnen

@@ -425,12 +425,22 @@ async function syncShares() {
     for (const m of todo) {
       if (k === "app" && failed[m]) continue; // eine Ordner-Freigabe fehlt: Hauptordner bleibt freigegeben (niemand wird ausgesperrt)
       const want = roles[m][k] || null;
-      const mine = cur.filter((p) => p.mail === m);
+      // Freigaben mehrerer Personen nie löschen; zählt als vorhanden, wenn sie die gewünschte Stufe hat
+      const sharedHit = want && cur.some((p) => p.shared && p.mails.includes(m) && p.role === want);
+      const mine = cur.filter((p) => !p.shared && p.mail === m);
       if (k === "app" && mine.length) appRemoved = true;
-      const keep = want ? mine.find((p) => p.role === want) : null;
+      const keep = want ? mine.find((p) => p.role === want) || (sharedHit ? "shared" : null) : null;
       try { for (const p of mine) if (p !== keep) await od.deletePerm(id, p.id); }
       catch (e) { if (e && e.authRequired) throw e; failed[m] = msg(e); continue; }
       if (want && !keep) add[want].push(m);
+    }
+    // Hauptordner: eine gemeinsame Freigabe mehrerer Personen (z. B. vom Umzug) erst entfernen, wenn bei allen darin
+    // die Ordner-Freigaben gesetzt sind – nur Personen aus der Benutzerliste, keine fremden
+    if (k === "app") {
+      for (const p of cur.filter((x) => x.shared)) {
+        if (!p.mails.every((m) => todo.includes(m) && !failed[m])) continue;
+        try { await od.deletePerm(id, p.id); appRemoved = true; } catch (e) { if (e && e.authRequired) throw e; console.warn("Freigabe Hauptordner", e); }
+      }
     }
     for (const role of ["write", "read"]) {
       if (!add[role].length) continue;
@@ -520,11 +530,19 @@ async function syncRights(depth = 0) {
     if (!(ab && ab.rightsId)) { noShare(); return; }
     od.markNoApp();
   }
+  // Gerät mit verbundenem Besitzer-Konto: fehlt dem eigenen Konto (noch) der Zugriff, die Rechte-Datei über das
+  // Besitzer-Konto lesen/schreiben – so kann sich das Gerät, das die Zugriffe setzt, nie selbst aussperren
+  let viaOwner = false;
   const readRights = async () => {
     if (app) return od.getJson(app.id, RIGHTS_FILE);
-    try { return await od.getJsonById(ab.rightsId); } catch (e) { if (e && (e.status === 403 || e.status === 404)) return undefined; throw e; }
+    try { return await od.getJsonById(ab.rightsId); } catch (e) {
+      if (!(e && (e.status === 403 || e.status === 404))) throw e;
+      if (!od.ownerAccount()) return undefined;
+      try { const f = await od.getJsonById(ab.rightsId, ab.driveId, { owner: true }); if (f) { viaOwner = true; st.shareCheckAt = 0; } return f || undefined; } // eigener Zugriff fehlt: alle Zugriffe vollständig prüfen
+      catch (e2) { if (e2 && e2.authRequired && !e2.owner) throw e2; console.warn("Rechte über Besitzer-Konto", e2); return undefined; }
+    }
   };
-  const writeRights = (obj, eTag) => (app ? od.putJson(app.id, RIGHTS_FILE, obj, eTag) : od.putJsonById(ab.rightsId, obj, eTag));
+  const writeRights = (obj, eTag) => (app ? od.putJson(app.id, RIGHTS_FILE, obj, eTag) : od.putJsonById(ab.rightsId, obj, eTag, { owner: viaOwner }));
   for (let attempt = 0; attempt < 3; attempt++) {
     const f = await readRights();
     if (f === undefined || (!app && !f)) { noShare(); return; }

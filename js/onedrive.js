@@ -329,18 +329,18 @@ export async function dirById(key) {
   return f;
 }
 // Datei über ihre Kennung (z. B. die Rechte-Datei, wenn der Hauptordner nicht freigegeben ist)
-export async function getJsonById(itemId, driveId) {
-  const res = await gfetch(`${driveId ? `/drives/${iid(driveId)}` : D()}/items/${iid(itemId)}`);
+export async function getJsonById(itemId, driveId, { owner = false } = {}) {
+  const res = await gfetch(`${driveId ? `/drives/${iid(driveId)}` : D()}/items/${iid(itemId)}`, { owner });
   if (res.status === 404) return null;
   if (!res.ok) throw await toError(res);
   const item = await res.json();
   const c = await fetchContent(item);
   return { data: await c.json(), eTag: item.eTag, id: item.id, modBy: userMail(item.lastModifiedBy), item };
 }
-export async function putJsonById(itemId, obj, eTag) {
+export async function putJsonById(itemId, obj, eTag, { owner = false } = {}) {
   const headers = { "Content-Type": "application/json" };
   if (eTag) headers["If-Match"] = eTag;
-  const res = await gfetch(`${D()}/items/${iid(itemId)}/content`, { method: "PUT", headers, body: JSON.stringify(obj, null, 1) });
+  const res = await gfetch(`${D()}/items/${iid(itemId)}/content`, { method: "PUT", headers, body: JSON.stringify(obj, null, 1), owner });
   if (res.status === 412) return { conflict: true };
   if (!res.ok) throw await toError(res);
   const j = await res.json();
@@ -401,27 +401,35 @@ export async function unshareAppFolder(email) {
 
 /* Zugriffe je Ordner (mit dem Besitzer-Konto, im eigenen OneDrive mit dem eigenen) */
 const asOwner = () => ({ owner: !!ablage });
-const permMail = (p) => {
+// alle Personen einer Freigabe (OneDrive kann mehrere Personen in einer Freigabe zusammenfassen)
+const permMails = (p) => {
   const g = p.grantedToV2 || {};
   const us = [g.user, g.siteUser, p.grantedTo && p.grantedTo.user, ...(p.grantedToIdentitiesV2 || []).flatMap((x) => [x.user, x.siteUser]), ...(p.grantedToIdentities || []).map((x) => x.user)].filter(Boolean);
+  const out = new Set();
   for (const u of us) {
     const m = String(u.email || u.userPrincipalName || String(u.loginName || "").split("|").pop() || "").toLowerCase();
-    if (/^[^@\s]+@[^@\s]+$/.test(m)) return m;
+    if (/^[^@\s]+@[^@\s]+$/.test(m)) out.add(m);
   }
-  return "";
+  return [...out];
 };
-// direkt gesetzte Zugriffe einzelner Personen (ohne geerbte, ohne Besitzer, ohne Links)
+const permMail = (p) => permMails(p)[0] || "";
+// direkt gesetzte Zugriffe (ohne geerbte, ohne Besitzer). mails = alle Personen der Freigabe;
+// shared = mehrere Personen oder Link „Bestimmte Personen“ – wird nie gelöscht (sonst verlören alle anderen den Zugriff)
 export async function listPerms(itemId) {
   const res = await gfetch(`${D()}/items/${iid(itemId)}/permissions`, asOwner());
   if (!res.ok) throw await toError(res);
   const j = await res.json();
-  return (j.value || []).filter((p) => !p.inheritedFrom && !(p.roles || []).includes("owner") && !p.link)
-    .map((p) => ({ id: p.id, mail: permMail(p), role: (p.roles || []).includes("write") ? "write" : "read" })).filter((p) => p.mail);
+  return (j.value || []).filter((p) => !p.inheritedFrom && !(p.roles || []).includes("owner"))
+    .map((p) => { const mails = permMails(p); return { id: p.id, mail: mails[0] || "", mails, shared: mails.length > 1 || !!p.link, role: (p.roles || []).includes("write") ? "write" : "read" }; })
+    .filter((p) => p.mails.length);
 }
+// je Person eine eigene Freigabe (einzeln einladen) – so lässt sie sich später gezielt ändern oder entfernen
 export async function invitePerms(itemId, mails, role) {
-  const res = await gfetch(`${D()}/items/${iid(itemId)}/invite`, { ...asOwner(), method: "POST", headers: JSON_HDR,
-    body: JSON.stringify({ recipients: mails.map((email) => ({ email })), requireSignIn: true, sendInvitation: false, roles: [role] }) });
-  if (!res.ok) throw await toError(res);
+  for (const email of mails) {
+    const res = await gfetch(`${D()}/items/${iid(itemId)}/invite`, { ...asOwner(), method: "POST", headers: JSON_HDR,
+      body: JSON.stringify({ recipients: [{ email }], requireSignIn: true, sendInvitation: false, roles: [role] }) });
+    if (!res.ok) throw await toError(res);
+  }
 }
 export async function deletePerm(itemId, permId) { return delPerm(itemId, permId, asOwner()); }
 async function delPerm(itemId, permId, opts) {
