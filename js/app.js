@@ -3390,8 +3390,7 @@ function renderRightsCard(app) {
   const save = (...ops) => { st.rightsOps = [...(st.rightsDirty ? st.rightsOps || [] : []), ...ops]; st.rightsDirty = true; saveSoon(); sync.schedule(500); render(); };
   const remove = async (mail) => {
     if (!confirm(`${mail} entfernen?\n\nDie Person hat danach keinen Zugriff mehr auf Stahlwork-Daten.`)) return false;
-    try { await sync.unshare(mail); } catch (e) { toast("Freigabe konnte nicht entfernt werden: " + (e.message || e) + (ab ? " – bitte den Besitzer der Ablage bitten, sie zu entfernen." : " – bitte die Freigabe prüfen."), "warn", 9000); }
-    save({ mail, del: true });
+    save({ mail, del: true }); // die Zugriffe entfernt der nächste Abgleich (Gerät des Besitzers bzw. mit verbundenem Besitzer-Konto)
   };
   // Fenster zum Anlegen (mail = null) und Bearbeiten – eigene Zeile: nur die Module
   const editWin = (mail) => {
@@ -3447,9 +3446,8 @@ function renderRightsCard(app) {
         if (doms.length && !doms.includes(m.split("@")[1])) { toast(`Nur Firmenadressen möglich (@${doms.join(", @")}).`, "warn", 6000); return false; }
         if (m === me || (data.users || {})[m]) { toast("Diese Person steht schon in der Liste.", "warn"); return false; }
         if (adm && !confirm(`${m} zum Admin machen?\n\nAdmins dürfen Benutzer und Rechte verwalten (auch weitere Admins ernennen).`)) return false;
-        // Ordner Stahlwork für die Person freigeben (Bearbeiten) – als Admin in der gemeinsamen Ablage nur, wenn OneDrive es erlaubt
-        if (data.freigabeModus !== "ordner") sync.share(m).then(() => toast(`${m}: Ordner Stahlwork freigegeben. Jetzt den Einladungslink schicken.`, "info", 6000))
-          .catch((e) => toast("Freigabe nicht möglich: " + (e.message || e) + (ab ? " – bitte den Besitzer der Ablage bitten, den Ordner Stahlwork für die Person freizugeben (Bearbeiten)." : " – bitte den Ordner Stahlwork selbst für die Person freigeben (Bearbeiten)."), "warn", 10000));
+        // Zugriffe je Ordner setzt der nächste Abgleich (Gerät des Besitzers bzw. mit verbundenem Besitzer-Konto)
+        toast(`${m} eingetragen. Jetzt den Einladungslink schicken – der Zugriff wird beim nächsten Abgleich gesetzt.`, "info", 7000);
         save({ mail: m, user: { ...mods, own: true }, ...(adm ? { admin: true } : {}) }, { mail: m, roles: roles() });
         return;
       }

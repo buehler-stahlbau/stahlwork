@@ -7,6 +7,7 @@ const syncNow = (pg) => pg.evaluate(async () => (await import("/js/sync.js")).ru
 const NEU = "neu@firma.test";
 const tree = (rootId) => { const out = []; const walk = (id) => { for (const k of H.children(id)) { out.push(k); if (k.folder) walk(k.id); } }; walk(rootId); return out; };
 (async () => {
+  H.acl.on = true; // Zugriffsprüfung wie OneDrive
   const browser = await H.chromium.launch();
   const errs = [];
   console.log("[A: Besitzer, Daten in allen Modulen]");
@@ -45,7 +46,7 @@ const tree = (rootId) => { const out = []; const walk = (id) => { for (const k o
   await syncNow(pa);
   const B = await H.newDevice(browser, { user: "b@firma.test", name: "Bauer, Ben" }); const pb = B.page; errs.push(B.errors);
   await pb.goto(H.BASE + "manifest.webmanifest");
-  await pb.goto(`${H.BASE}?ablage=drv1~${H.findByPath("Stahlwork").id}~Nutzer%2C%20Test`); await pb.waitForTimeout(1500);
+  await pb.goto(`${H.BASE}?ablage=drv1~${H.findByPath("Stahlwork").id}~Nutzer%2C%20Test~${H.findByPath("Stahlwork/rechte.json").id}`); await pb.waitForTimeout(1500);
   await pb.goto(H.BASE); await H.waitSync(pb);
   assert(await pb.evaluate(async () => (await import("/js/store.js")).S.state.rights.mon), "B: BauMon");
 

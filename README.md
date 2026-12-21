@@ -208,7 +208,12 @@ Baustelle/                           Bautagesbericht (seit 3.46), eigene Freigab
   Ablage: auf seinem Gerät automatisch, sonst auf dem Gerät eines Admins, der unter „Benutzer und Rechte“ zusätzlich das
   **Besitzer-Konto verbunden** hat (gearbeitet wird weiter mit dem eigenen Konto). Was gesetzt ist, steht je Person in
   `rechte.json` (`freigaben`); weicht es vom Soll ab, zeigt die Liste „Freigabe ausstehend“. Freigaben anderer Personen
-  bleiben unberührt. Mit `freigabeModus: "ordner"` wird der Hauptordner nicht mehr freigegeben (für den Umzug).
+  bleiben unberührt. **Seit 3.48 generell:** Der Hauptordner „Stahlwork“ wird niemandem freigegeben – OneDrive-Zugriff =
+  App-Rechte. Bestehende Freigaben des Hauptordners entfernt der Abgleich erst, wenn alle Ordner-Freigaben der Person
+  gesetzt sind (sonst bleibt sie), danach sofort eine zweite, vollständige Prüfung. Neue Nutzer und Entfernen: nur
+  Rechte-Datei, die Zugriffe setzt bzw. entfernt der nächste Abgleich. Ohne Hauptordner findet die App alles über die
+  Kennung der Rechte-Datei (Einladungslink mit 4. Teil) und das Ordner-Verzeichnis. Dauerhaft ohne eigenes Zutun:
+  das Besitzer-Konto auf mindestens einem weiteren Admin-Gerät verbinden.
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
   komplett auf dem Gerät gehalten, inkl. Fotos.
 - **Andere Bauvorhaben** erscheinen nur in der Liste. Der Inhalt wird beim Öffnen

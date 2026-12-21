@@ -10,8 +10,10 @@ const items = new Map(); // id -> { id, drive, name, parentId, folder, content, 
 const drives = new Map(); // driveId -> rootId
 let seq = 0;
 const nid = () => "it" + (++seq).toString(36) + "x" + Math.random().toString(36).slice(2, 7);
+const driveOwner = new Map(); // driveId -> Anmeldename des Besitzers
 function driveOf(mail) {
   const d = mail === OWNER ? "drv1" : "drv-" + mail.replace(/[^a-z0-9]/gi, "");
+  driveOwner.set(d, mail);
   if (!drives.has(d)) { const r = { id: "root-" + d, drive: d, name: "root", parentId: null, folder: true, eTag: "e1", by: mail }; items.set(r.id, r); drives.set(d, r.id); }
   return d;
 }
@@ -43,6 +45,21 @@ function json(it) {
   return o;
 }
 const deleted = [];
+// Zugriffsprüfung wie OneDrive (nur wenn eingeschaltet): Besitzer darf alles, sonst Freigaben am Element oder darüber
+const acl = { on: false };
+function roleOf(user, it) {
+  if (driveOwner.get(it.drive) === user) return "write";
+  let r = null;
+  for (let n = it; n; n = items.get(n.parentId)) for (const p of n.perms || []) if (p.mail === user) r = r === "write" || p.role === "write" ? "write" : "read";
+  return r;
+}
+function permsJson(it) {
+  const out = [{ id: "own-" + it.drive, roles: ["owner"], grantedToV2: { user: { email: driveOwner.get(it.drive) } } }];
+  for (const p of it.perms || []) out.push({ id: p.id, roles: [p.role], grantedToV2: { user: { email: p.mail } } });
+  for (let n = items.get(it.parentId); n; n = items.get(n.parentId)) for (const p of n.perms || []) out.push({ id: p.id, roles: [p.role], grantedToV2: { user: { email: p.mail } }, inheritedFrom: { id: n.id } });
+  return out;
+}
+function setPerm(it, mail, role) { it.perms = it.perms || []; it.perms.push({ id: "pm" + nid(), mail, role }); }
 const uploads = new Map();
 
 async function graph(route) {
@@ -71,6 +88,18 @@ async function graph(route) {
   else if ((m = path.match(/^\/drives\/([^/]+)/))) { drive = m[1]; path = path.slice(m[0].length); if (!drives.has(drive)) return err(404); }
   else return err(404);
   if (path === "" ) return ok({ id: drive });
+  if (acl.on) { // Zugriff prüfen
+    let it = null, mm2;
+    if ((mm2 = path.match(/^\/items\/([^/:]+)/))) it = items.get(mm2[1]);
+    else if (path.startsWith("/root")) it = items.get(drives.get(drive));
+    if (it) {
+      const permOp = /\/(permissions|invite)/.test(path);
+      const r = roleOf(user, it);
+      const need = method === "GET" && !permOp ? "read" : "write";
+      if (permOp && driveOwner.get(it.drive) !== user) return err(403, "nur Besitzer");
+      if (!r || (need === "write" && r !== "write")) return err(403, "kein Zugriff");
+    }
+  }
   const body = req.postDataBuffer();
   const bodyJ = () => { try { return JSON.parse(body.toString()); } catch { return {}; } };
   const ifMatch = req.headers()["if-match"];
@@ -101,9 +130,9 @@ async function graph(route) {
     if (rest === "/children" && method === "POST") return createIn(it.id);
     if (rest === "/content" && method === "GET") return route.fulfill({ status: 200, headers: CORS, body: it.content || Buffer.alloc(0) });
     if (rest === "/content" && method === "PUT") { if (ifMatch && it.eTag !== ifMatch) return err(412); it.content = body; it.eTag = "e" + nid(); it.by = user; return ok(json(it)); }
-    if (rest === "/permissions" && method === "GET") return ok({ value: [] });
-    if (rest === "/invite" && method === "POST") return ok({ value: [] });
-    if (rest.startsWith("/permissions/") && method === "DELETE") return route.fulfill({ status: 204, headers: CORS });
+    if (rest === "/permissions" && method === "GET") return ok({ value: permsJson(it) });
+    if (rest === "/invite" && method === "POST") { const b = bodyJ(); for (const r of b.recipients || []) for (const role of b.roles || []) setPerm(it, String(r.email).toLowerCase(), role); return ok({ value: [] }); }
+    if (rest.startsWith("/permissions/") && method === "DELETE") { const pid = decodeURIComponent(rest.slice(13)); it.perms = (it.perms || []).filter((p) => p.id !== pid); return route.fulfill({ status: 204, headers: CORS }); }
     if (rest === "/versions") return ok({ value: [] });
     if (rest.startsWith("/thumbnails")) return err(404);
     if (rest === "" && method === "GET") return ok(json(it));
@@ -171,4 +200,4 @@ async function waitSync(page, ms = 20000) {
 const OUT = require("path").join(__dirname, "out");
 require("fs").mkdirSync(OUT + "/shots", { recursive: true }); require("fs").mkdirSync(OUT + "/dl", { recursive: true });
 const assert = (c, msg) => { if (!c) throw new Error("FEHLER: " + msg); console.log("  ✓ " + msg); };
-module.exports = { OUT, chromium, BASE, OWNER, items, drives, driveOf, findByPath, children, putFile, ensurePath, pathOf, newDevice, waitSync, assert, deleted, CORS };
+module.exports = { OUT, chromium, BASE, OWNER, items, drives, driveOf, acl, roleOf, setPerm, findByPath, children, putFile, ensurePath, pathOf, newDevice, waitSync, assert, deleted, CORS };

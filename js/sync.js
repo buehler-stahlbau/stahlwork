@@ -344,7 +344,9 @@ async function switchAblage(z) {
 /* Zugriffe je Ordner passend zu den Rechten (seit 3.43). Setzen kann sie nur der Besitzer der Ablage – also
    das Gerät des Besitzers oder eines Admins, der das Besitzer-Konto verbunden hat. Was gesetzt ist, steht je
    Person als Kennung in rechte.json („freigaben“); weicht sie vom Soll ab, zeigt die Benutzerliste
-   „Freigabe ausstehend“. Zugriffe, die nicht von der App stammen (andere Personen), bleiben unberührt. */
+   „Freigabe ausstehend“. Zugriffe, die nicht von der App stammen (andere Personen), bleiben unberührt.
+   Seit 3.48 generell nur noch Ordner-Freigaben: Der Hauptordner „Stahlwork“ wird niemandem mehr freigegeben (bestehende
+   Freigaben werden entfernt, nachdem die Ordner-Freigaben gesetzt sind) – OneDrive-Zugriff = App-Rechte. */
 const SHARE_KEYS = ["rechte", "bv", "geraete", "nutzer", "doc", "mon", "kon", "ter", "tag"];
 const SHARE_EVERY = 24 * 3600e3;
 function shareRolesOf(d, m) {
@@ -366,7 +368,7 @@ export function shareSig(d, mail, rightsId) {
   const ord = (d && d.ordner) || {};
   // Ordner „Baustelle“ (seit 3.46) zählt nur bei Personen mit BauTag mit – für alle anderen bleibt die Kennung gleich
   const keys = SHARE_KEYS.filter((k) => k !== "tag" || o.tag);
-  return keys.filter((k) => o[k]).map((k) => k + ":" + o[k][0]).join(",") + "#" + hashStr(keys.map((k) => (k === "rechte" ? rightsId : ord[k]) || "").join("|") + (d && d.freigabeModus === "ordner" ? "|o" : ""));
+  return keys.filter((k) => o[k]).map((k) => k + ":" + o[k][0]).join(",") + "#" + hashStr(keys.map((k) => (k === "rechte" ? rightsId : ord[k]) || "").join("|") + "|o");
 }
 // Freigabe für diese Person noch nicht (passend) gesetzt?
 export function sharePending(d, mail) {
@@ -401,8 +403,10 @@ async function syncShares() {
   const failed = {};
   const msg = (e) => String((e && e.message) || e).slice(0, 200);
   const ids = { ...d.ordner, rechte: rid, app: ab ? ab.itemId : (await od.getAppFolder()).id };
-  const keys = [...SHARE_KEYS];
-  if (d.freigabeModus === "ordner") keys.push("app"); // Hauptordner nicht mehr freigeben
+  // seit 3.48 immer: nur die Ordner passend zu den Rechten, der Hauptordner selbst wird nicht (mehr) freigegeben.
+  // „app“ kommt zuletzt: erst die Ordner freigeben, dann die Freigabe des Hauptordners entfernen
+  const keys = [...SHARE_KEYS, "app"];
+  let appRemoved = false;
   // Absicherung: eine Freigabe, die auch beim übergeordneten Ordner steht, ist geerbt (auch wenn OneDrive es nicht
   // kennzeichnet) – sie wird nur dort angefasst, wo sie gesetzt ist
   const lists = {};
@@ -419,8 +423,10 @@ async function syncShares() {
     const cur = lists[k].filter((p) => !inherited(k, p.id));
     const add = { write: [], read: [] };
     for (const m of todo) {
+      if (k === "app" && failed[m]) continue; // eine Ordner-Freigabe fehlt: Hauptordner bleibt freigegeben (niemand wird ausgesperrt)
       const want = roles[m][k] || null;
       const mine = cur.filter((p) => p.mail === m);
+      if (k === "app" && mine.length) appRemoved = true;
       const keep = want ? mine.find((p) => p.role === want) : null;
       try { for (const p of mine) if (p !== keep) await od.deletePerm(id, p.id); }
       catch (e) { if (e && e.authRequired) throw e; failed[m] = msg(e); continue; }
@@ -441,6 +447,8 @@ async function syncShares() {
   if (Object.keys(failed).length) st.shareErrAt = Date.now();
   st.shareErr = Object.keys(errs).length ? errs : null;
   if (full) st.shareCheckAt = Date.now();
+  // Hauptordner-Freigabe entfernt: gleich noch einmal alles prüfen (Ordner-Freigaben, die bisher nur geerbt waren, ergänzen)
+  if (appRemoved) { st.shareCheckAt = 0; schedule(3000); }
   if (Object.keys(upd).length) {
     st.rightsOps = [...(st.rightsDirty ? st.rightsOps || [] : []), { freigabe: upd }];
     st.rightsDirty = true;
