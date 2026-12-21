@@ -26,7 +26,7 @@ import { processFile, makeThumb, exifDate } from "./images.js";
 import { buildPdf, PDF_MAX_BYTES, sourceBlob, anlageBlob } from "./pdf.js";
 import { makeZip } from "./zip.js";
 import { editPhotoMarks, editPdfMarks, flattenPhoto, markPdf, hasMarks } from "./draw.js";
-import { escapeHtml as h, formatDateDE, formatDateTimeDE, newId, idDate, toast, sanitizeName, FOLD_ICO, foldToggle } from "./util.js";
+import { escapeHtml as h, formatDateDE, formatDateTimeDE, newId, idDate, toast, sanitizeName, FOLD_ICO, foldToggle, personName } from "./util.js";
 import { initMonUI, monNoticeCount, checkImportLink, renderMonStart, renderMonPlan, renderMonBuehnen, renderMonPersonal, searchMon, openSearchHit, monInfo, montageLaeuft, openBVinMon, modal as monModal } from "./baumon-ui.js";
 import { dueBuehnen, orderDueBuehnen, autoSignature, canEdit as monCanEdit, archive as monArchive } from "./baumon.js";
 import { archive as konArchive } from "./baukon.js";
@@ -3563,7 +3563,7 @@ function renderSettings(app) {
   } else {
     const acc = od.getAccount();
     odHtml = `
-      <p>Angemeldet als <strong>${h(acc.name || acc.username)}</strong><br><span class="muted">${h(acc.username || "")}</span></p>
+      <p>Angemeldet als <strong>${h(personName(acc.name) || acc.username)}</strong><br><span class="muted">${h(acc.username || "")}</span></p>
       ${s.kind === "signedout" ? `<div class="auth-expired"><p><strong>Anmeldung abgelaufen.</strong> Es wird gerade nicht synchronisiert – Änderungen bleiben auf dem Gerät und werden nach dem Anmelden hochgeladen.</p>
         <button class="primary" id="relogin" type="button">Neu anmelden</button></div>` : ""}
       <p class="muted">Ablage: ${od.getAblage() ? `gemeinsame Ablage von ${h(od.getAblage().owner || "Kollege")} › ${h(CONFIG.appFolder)}` : `eigene Ablage › ${h(CONFIG.appFolder)}`}<br>

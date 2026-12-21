@@ -6,7 +6,7 @@
 ========================================================= */
 import * as T from "./bautag.js";
 import { modal } from "./baumon-ui.js";
-import { escapeHtml as h, toast, FOLD_ICO, foldToggle } from "./util.js";
+import { escapeHtml as h, toast, FOLD_ICO, foldToggle, personName } from "./util.js";
 import { captureSignature } from "./signature.js";
 import { userName } from "./pl.js";
 import { today, addDays, longDate, shortDate, wdName, mondayOf, isoWeek } from "./plan-core.js";
@@ -109,7 +109,7 @@ function siteCard(x) {
   const t = today();
   const admin = T.canAdmin();
   const rows = x.rows;
-  const verf = (r) => (r.r ? r.r.byName || nameOf(r.r.by) : r.s ? `Trupp ${r.s.tn}` : "");
+  const verf = (r) => (r.r ? (r.r.byName && personName(r.r.byName)) || nameOf(r.r.by) : r.s ? `Trupp ${r.s.tn}` : "");
   const tr = (r, i) => {
     if (r.r && r.r.entfallen) return `<tr class="ent" data-i="${i}"><td></td><td>${h(dayLabel(r.d))}</td><td>${h(verf(r))}</td><td></td><td>Tag entfallen: ${h(r.r.entfallen)}${r.r.entText ? ` (${h(r.r.entText)})` : ""}</td><td><span class="tg-st ent">entfallen</span></td></tr>`;
     if (r.r) return `<tr data-i="${i}"><td>${h(x.labels[r.r.id] || "")}</td><td>${h(dayLabel(r.d))}</td><td>${h(verf(r))}</td><td>${r.r.pers || ""}</td><td>${h(r.r.arbeiten)}</td><td><span class="tg-st ok">vorhanden</span></td></tr>`;
@@ -174,7 +174,7 @@ function openSiteList(x) {
   const body = U.el(`<div class="tg-sitelist">${x.rows.slice().reverse().map((r, i) => {
     const k = x.rows.length - 1 - i;
     const st = r.r ? (r.r.entfallen ? `<span class="tg-st ent">entfallen</span>` : `<span class="tg-st ok">vorhanden</span>`) : `<span class="tg-st ${r.d < t ? "miss" : "open"}">${r.d < t ? "fehlt" : "offen"}</span>`;
-    const who = r.r ? r.r.byName || nameOf(r.r.by) : r.s ? `Trupp ${r.s.tn}` : "";
+    const who = r.r ? (r.r.byName && personName(r.r.byName)) || nameOf(r.r.by) : r.s ? `Trupp ${r.s.tn}` : "";
     return `<button type="button" class="tg-row tg-rowbtn" data-i="${k}"><span class="grow"><b>${r.r && x.labels[r.r.id] ? "Nr. " + h(x.labels[r.r.id]) + " · " : ""}${h(dayLabel(r.d))}</b><small>${h(who)}</small></span>${st}</button>`;
   }).join("") || `<p class="muted">Noch keine Berichte.</p>`}</div>`);
   const dlg = modal(T.siteLabel({ bvNumber: x.bv, baustelle: x.n }), body, [{ label: "Schließen", fn: () => {} }]);
@@ -296,7 +296,7 @@ function openForm(x, slot, rep) {
     <label class="field-label">Unterschrift Montage</label><button type="button" class="tg-sig"></button>
     ${!rep ? `<button class="secondary tg-entbtn" type="button">Tag entfallen (z. B. Schlechtwetter) …</button>
     <p class="muted small-note">${admin ? "Abgeschickte Berichte bleiben für den Montageleiter änderbar." : "Nach dem Abschicken nur noch vom Montageleiter änderbar."}</p>` : ""}
-    ${rep && (rep.byName || rep.by) ? `<p class="muted small-note">Abgeschickt von ${h(rep.byName || nameOf(rep.by))}${rep.at ? ` am ${h(new Date(rep.at).toLocaleDateString("de-DE"))}` : ""}${rep.editAt ? ` · geändert von ${h(nameOf(rep.editBy))} am ${h(new Date(rep.editAt).toLocaleDateString("de-DE"))}` : ""}</p>` : ""}
+    ${rep && (rep.byName || rep.by) ? `<p class="muted small-note">Abgeschickt von ${h((rep.byName && personName(rep.byName)) || nameOf(rep.by))}${rep.at ? ` am ${h(new Date(rep.at).toLocaleDateString("de-DE"))}` : ""}${rep.editAt ? ` · geändert von ${h(nameOf(rep.editBy))} am ${h(new Date(rep.editAt).toLocaleDateString("de-DE"))}` : ""}</p>` : ""}
   </div>`);
   const $ = (s) => body.querySelector(s);
   let wxState = "";
@@ -430,7 +430,7 @@ function openView(x, r) {
     ${dl("Ausgeführte Arbeiten", txt(r.arbeiten))}
     ${dl("Besondere Vorkommnisse", txt(r.vorkommnisse))}
     ${dl("Unterschrift Montage", r.sig ? `<img class="tg-sigimg" src="${h(r.sig)}" alt="Unterschrift">` : `<span class="muted">–</span>`)}`}
-    <p class="muted small-note">${r.entfallen ? "Gespeichert" : "Abgeschickt"} von ${h(r.byName || nameOf(r.by) || "–")}${r.at ? ` am ${h(new Date(r.at).toLocaleDateString("de-DE"))}` : ""}${r.editAt ? ` · geändert von ${h(nameOf(r.editBy))} am ${h(new Date(r.editAt).toLocaleDateString("de-DE"))}` : ""}</p></div>`);
+    <p class="muted small-note">${r.entfallen ? "Gespeichert" : "Abgeschickt"} von ${h((r.byName && personName(r.byName)) || nameOf(r.by) || "–")}${r.at ? ` am ${h(new Date(r.at).toLocaleDateString("de-DE"))}` : ""}${r.editAt ? ` · geändert von ${h(nameOf(r.editBy))} am ${h(new Date(r.editAt).toLocaleDateString("de-DE"))}` : ""}</p></div>`);
   modal("Bautagesbericht", body, [{ label: "Schließen", cls: "primary", fn: () => {} }]);
 }
 

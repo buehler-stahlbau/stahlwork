@@ -16,7 +16,7 @@
    Eintrag: { id, description, images: [{ id, rid? }] }   // rid = OneDrive-Datei-ID
 ========================================================= */
 import * as db from "./db.js";
-import { newId, toast } from "./util.js";
+import { newId, toast, personName } from "./util.js";
 import { dataUrlToBlob, makeThumb } from "./images.js";
 import { contentCode, isSafeSig } from "./integrity.js";
 import { cleanGeo } from "./geo.js";
@@ -323,7 +323,7 @@ export function moveLocal(p, loc) {
 // Name für „erstellt von“ in PDFs (Microsoft-Profil, sonst Anmeldekonto)
 export function creatorName(account) {
   const p = (S.state && S.state.prefs && S.state.prefs.profile) || {};
-  return String(p.name || (account && account.name) || "").trim();
+  return personName(p.name || (account && account.name) || "");
 }
 
 /* „Weitere Fotos“ einer Doku (nicht im PDF): eigene Einträge ohne Text, an der ID erkennbar („…-wf“).

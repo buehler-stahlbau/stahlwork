@@ -11,7 +11,7 @@
 ========================================================= */
 import * as od from "./onedrive.js";
 import { S, saveSoon, allProjects, favoritesChanged } from "./store.js";
-import { escapeHtml as h, toast } from "./util.js";
+import { escapeHtml as h, toast, personName } from "./util.js";
 
 const mailRe = /^[^@\s]{1,80}@[^@\s]{1,120}$/;
 // „max.mustermann@firma.de“ -> „Max Mustermann“ (nur wenn kein Name bekannt ist)
@@ -19,23 +19,12 @@ export function nameFromMail(mail) {
   const local = String(mail || "").split("@")[0];
   return local.split(/[._-]+/).filter(Boolean).map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join(" ");
 }
-// Namen von Nutzern der App einheitlich „Nachname, Vorname“ („Max Mustermann“ -> „Mustermann, Max“)
-export function lastFirst(name) {
-  const n = String(name || "").trim().replace(/\s+/g, " ");
-  if (n.includes(",")) return n.split(",").map((x) => x.trim()).filter(Boolean).join(", ");
-  const w = n.split(" ");
-  return w.length < 2 ? n : w[w.length - 1] + ", " + w.slice(0, -1).join(" ");
-}
-// angezeigter PL eines BV: Nutzer der App als „Nachname, Vorname“, freie Namen wie eingetragen
-export function plName(p) { return p && p.pl ? (p.plMail ? lastFirst(p.pl) : p.pl) : ""; }
-// kurz für den Terminplan (PDF): „Nachname V.“ – freie Namen ohne Komma bleiben, wie sie eingetragen sind
-export function plShort(p) {
-  const n = plName(p);
-  const i = n.indexOf(",");
-  if (i < 0) return n;
-  const first = n.slice(i + 1).trim();
-  return n.slice(0, i).trim() + (first ? " " + first.charAt(0).toUpperCase() + "." : "");
-}
+// Namen von Personen überall einheitlich „Nachname, V.“ (seit 3.49, vorher „Nachname, Vorname“)
+export const lastFirst = personName;
+// angezeigter PL eines BV: Nutzer der App als „Nachname, V.“; ältere freie Namen wie eingetragen (mit Komma ebenfalls kurz)
+export function plName(p) { return p && p.pl ? (p.plMail || String(p.pl).includes(",") ? personName(p.pl) : p.pl) : ""; }
+// Terminplan (PDF): wie überall
+export const plShort = plName;
 function me() { return String((od.getAccount && od.getAccount() || {}).username || "").toLowerCase(); }
 
 // Namen der Nutzer aus der Geräteliste (je Gerät meldet die App Anmeldename + Name) – einmal am Tag nachladen
@@ -54,19 +43,14 @@ export function loadPlNames(listDevices, onDone) {
   }).catch((e) => console.warn("PL-Namen", e)).finally(() => { loading = false; });
 }
 
-// Name eines Nutzers der App als „Nachname, Vorname“: vom Gerät gemeldet, eigenes Profil, sonst aus dem Anmeldenamen
+// Name eines Nutzers der App als „Nachname, V.“: vom Gerät gemeldet, eigenes Profil, sonst aus dem Anmeldenamen
 export function userName(mail, devName = "") {
   const st = S.state, m = String(mail || "").toLowerCase();
   const known = (st.plNames && st.plNames.names) || {};
   return lastFirst(devName || known[m] || (m === me() && st.prefs && st.prefs.profile && st.prefs.profile.name) || nameFromMail(m));
 }
-// kurz „Nachname, V.“ (Benutzerliste)
-export function shortName(n) {
-  const s = String(n || ""), i = s.indexOf(",");
-  if (i < 0) return s;
-  const first = s.slice(i + 1).trim();
-  return s.slice(0, i).trim() + (first ? ", " + first.charAt(0).toUpperCase() + "." : "");
-}
+// kurz „Nachname, V.“ (Benutzerliste) – seit 3.49 ohnehin überall so
+export const shortName = personName;
 
 // Auswahlliste: Nutzer der App (aus der Rechte-Datei, Geräteliste, eigenes Konto und bisher eingetragene PL mit Anmeldenamen)
 export function plCandidates() {
@@ -74,7 +58,7 @@ export function plCandidates() {
   const known = (st.plNames && st.plNames.names) || {};
   const out = new Map(); // Name (klein) -> { name, mail }
   const used = new Set(); // Anmeldenamen schon in der Liste
-  const add = (name, mail) => { const n = String(name || "").trim(); if (!n || (mail && used.has(mail))) return; const k = n.toLowerCase(); if (!out.has(k) || (mail && !out.get(k).mail)) { out.set(k, { name: n, mail: mail || "" }); if (mail) used.add(mail); } };
+  const add = (name, mail) => { const n = String(name || "").trim(); if (!n || (mail && used.has(mail))) return; const k = mail || n.toLowerCase(); if (!out.has(k) || (mail && !out.get(k).mail)) { out.set(k, { name: n, mail: mail || "" }); if (mail) used.add(mail); } };
   const mails = new Set();
   const d = st.rightsData || {};
   for (const m of Object.keys(d.users || {})) mails.add(String(m).toLowerCase());

@@ -6,7 +6,7 @@
 ========================================================= */
 import { isoWeek, shortDate, longDate, wdName, today } from "./plan-core.js";
 import { pdfSafe, ensureLogo, logoRatio } from "./pdf.js";
-import { formatDateTimeDE, sanitizeName } from "./util.js";
+import { formatDateTimeDE, sanitizeName, personName } from "./util.js";
 import { creatorName } from "./store.js";
 import { getAccount } from "./onedrive.js";
 import { userName } from "./pl.js";
@@ -77,7 +77,7 @@ export async function buildTagPdf({ site, reps, labels, from, to, gesamt = false
     y += 5; hair(ML, y, MR, LINE, 0.8); y += 12;
   };
   th();
-  const who = (r) => r.byName || userName(r.by) || "";
+  const who = (r) => (r.byName && personName(r.byName)) || userName(r.by) || "";
   for (const r of reps) {
     if (y > BOTTOM) { pdf.addPage(); y = header(false, "Übersicht (Fortsetzung)"); th(); }
     let x = ML;

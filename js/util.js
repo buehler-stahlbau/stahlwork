@@ -158,3 +158,14 @@ export function stickyHead(grid, sel) {
   shGrids.add(grid);
   shQueue();
 }
+
+// Personennamen in der App einheitlich „Nachname, V.“ (seit 3.49): „Max Mustermann“, „Mustermann, Max“ -> „Mustermann, M.“
+export function personName(name) {
+  const n = String(name || "").trim().replace(/\s+/g, " ");
+  if (!n) return "";
+  let last, first;
+  if (n.includes(",")) { const i = n.indexOf(","); last = n.slice(0, i).trim(); first = n.slice(i + 1).trim(); }
+  else { const w = n.split(" "); if (w.length < 2) return n; last = w[w.length - 1]; first = w[0]; }
+  const ini = first.replace(/^[^A-Za-zÀ-ÖØ-öø-ÿ]+/, "").charAt(0).toUpperCase();
+  return last ? last + (ini ? ", " + ini + "." : "") : n;
+}
