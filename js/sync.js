@@ -184,7 +184,7 @@ export async function run({ full = false } = {}) {
     od.clearPrimed(); // gemerkte Ordner können veraltet sein -> beim nächsten Mal neu suchen
     status.outdated = e && e.outdated ? e.outdated : null;
     if (e && e.authRequired) setStatus("signedout", "Anmeldung abgelaufen – bitte neu anmelden");
-    else if (e && e.status === 403 && od.getAblage()) setStatus("error", "Zugang wird noch eingerichtet – Eingaben bleiben auf dem Gerät.");
+    else if (e && (e.status === 403 || e.status === 404) && od.getAblage()) setStatus("error", "Zugang wird noch eingerichtet – Eingaben bleiben auf dem Gerät.");
     else setStatus(navigator.onLine ? "error" : "offline", (e && e.message) || String(e));
   } finally {
     running = false;
@@ -563,19 +563,35 @@ async function syncRights(depth = 0) {
   try { app = await od.getAppFolder({ fresh: true }); }
   catch (e) {
     if (!(e && (e.status === 403 || e.status === 404) && !owner)) throw e;
-    if (!(ab && ab.rightsId)) { noShare(); return; }
+    if (!(ab && (ab.rightsId || od.ownerAccount()))) { st.accessDiag = "Hauptordner " + e.status; noShare(); return; }
     od.markNoApp();
   }
   // Gerät mit verbundenem Besitzer-Konto: fehlt dem eigenen Konto (noch) der Zugriff, die Rechte-Datei über das
   // Besitzer-Konto lesen/schreiben – so kann sich das Gerät, das die Zugriffe setzt, nie selbst aussperren
+  // (OneDrive meldet fehlenden Zugriff meist als „nicht gefunden“ – 404 zählt daher wie 403)
   let viaOwner = false;
   const readRights = async () => {
-    if (app) return od.getJson(app.id, RIGHTS_FILE);
-    try { return await od.getJsonById(ab.rightsId); } catch (e) {
-      if (!(e && (e.status === 403 || e.status === 404))) throw e;
-      if (!od.ownerAccount()) return undefined;
-      try { const f = await od.getJsonById(ab.rightsId, ab.driveId, { owner: true }); st.ownerAuthErr = false; if (f) { viaOwner = true; st.shareCheckAt = 0; } return f || undefined; } // eigener Zugriff fehlt: alle Zugriffe vollständig prüfen
-      catch (e2) { if (e2 && e2.authRequired && !e2.owner) throw e2; st.ownerAuthErr = !!(e2 && e2.owner); console.warn("Rechte über Besitzer-Konto", e2); return undefined; }
+    if (app) { st.accessDiag = ""; return od.getJson(app.id, RIGHTS_FILE); }
+    let own = "keine Kennung";
+    if (ab.rightsId) {
+      try { const f = await od.getJsonById(ab.rightsId); if (f) { st.accessDiag = ""; return f; } own = "404"; }
+      catch (e) { if (!(e && (e.status === 403 || e.status === 404))) throw e; own = String(e.status); }
+    }
+    if (!od.ownerAccount()) { st.accessDiag = "eigenes Konto " + own; return undefined; }
+    try {
+      // über das Besitzer-Konto: über die Kennung, sonst über den Namen im Hauptordner (Kennung veraltet)
+      let f = ab.rightsId ? await od.getJsonById(ab.rightsId, ab.driveId, { owner: true }).catch((e) => { if (e && (e.status === 403 || e.status === 404)) return null; throw e; }) : null;
+      if (!f) f = await od.getJsonAt(ab.itemId, RIGHTS_FILE, { owner: true });
+      st.ownerAuthErr = false;
+      st.accessDiag = "eigenes Konto " + own + " · Besitzer-Konto " + (f ? "ok" : "404");
+      if (f) { viaOwner = true; st.shareCheckAt = 0; } // eigener Zugriff fehlt: alle Zugriffe vollständig prüfen
+      return f || undefined;
+    } catch (e2) {
+      if (e2 && e2.authRequired && !e2.owner) throw e2;
+      st.ownerAuthErr = !!(e2 && e2.owner);
+      st.accessDiag = "eigenes Konto " + own + " · Besitzer-Konto " + (e2 && e2.owner ? "Anmeldung abgelaufen" : String((e2 && (e2.status || e2.message)) || e2).slice(0, 80));
+      console.warn("Rechte über Besitzer-Konto", e2);
+      return undefined;
     }
   };
   const writeRights = (obj, eTag) => (app ? od.putJson(app.id, RIGHTS_FILE, obj, eTag) : od.putJsonById(ab.rightsId, obj, eTag, { owner: viaOwner }));

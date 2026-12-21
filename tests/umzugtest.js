@@ -145,6 +145,14 @@ const tree = (rootId) => { const out = []; const walk = (id) => { for (const k o
   assert(!(await pa.$(".boot-fail")) && H.roleOf(H.OWNER, H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest")) === "write", "nach dem Verbinden: wieder Zugriff");
   assert(H.roleOf("b@firma.test", H.findByPath("Stahlwork/BauMon", "drv-neufirmatest")) === "write", "B: Zugriff auf BauMon");
 
+  console.log("[kein eigener Zugriff und Kennung der Rechte-Datei veraltet → über das Besitzer-Konto per Name gefunden]");
+  strip(newRoot.id);
+  await pa.evaluate(() => { const k = "stahlwork-ablage"; const a = JSON.parse(localStorage.getItem(k)); a.rightsId = "veraltet123"; localStorage.setItem(k, JSON.stringify(a)); });
+  await pa.reload(); await pa.waitForFunction(() => window.__appReady, null, { timeout: 20000 }); await syncNow(pa); await pa.waitForTimeout(3500); await syncNow(pa); await syncNow(pa);
+  const rid = H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest").id;
+  const abA2 = await pa.evaluate(() => JSON.parse(localStorage.getItem("stahlwork-ablage")));
+  assert(abA2.rightsId === rid && !(await pa.$(".boot-fail")) && H.roleOf(H.OWNER, H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest")) === "write", "Kennung korrigiert, wieder Zugriff");
+
   const all = errs.flat().filter((e) => !/Failed to load resource|favicon/.test(e));
   assert(!all.length, "keine Fehler " + all.join(" | "));
   await browser.close();

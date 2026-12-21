@@ -337,6 +337,15 @@ export async function getJsonById(itemId, driveId, { owner = false } = {}) {
   const c = await fetchContent(item);
   return { data: await c.json(), eTag: item.eTag, id: item.id, modBy: userMail(item.lastModifiedBy), item };
 }
+// JSON-Datei im Ordner über ihren Namen (z. B. Rechte-Datei über das Besitzer-Konto, wenn die Kennung nicht passt)
+export async function getJsonAt(parentId, name, { owner = false } = {}) {
+  const res = await gfetch(`${D()}/items/${iid(parentId)}:/${enc(name)}`, { owner });
+  if (res.status === 404) return null;
+  if (!res.ok) throw await toError(res);
+  const item = await res.json();
+  const c = await fetchContent(item);
+  return { data: await c.json(), eTag: item.eTag, id: item.id, modBy: userMail(item.lastModifiedBy), item };
+}
 export async function putJsonById(itemId, obj, eTag, { owner = false } = {}) {
   const headers = { "Content-Type": "application/json" };
   if (eTag) headers["If-Match"] = eTag;

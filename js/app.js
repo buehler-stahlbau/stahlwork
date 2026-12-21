@@ -500,7 +500,7 @@ function renderAccessPage(app, kind) {
   const isAdm = listed && ((S.state.rightsData || {}).admins || []).map((x) => String(x).toLowerCase()).includes(meM);
   const ownA = od.ownerAccount();
   const ownBtn = setup && isAdm ? (ownA && !S.state.ownerAuthErr ? "" : `<button class="primary" type="button" id="accOwner">${ownA ? "Besitzer-Konto neu verbinden" : "Besitzer-Konto verbinden"}</button>`) : "";
-  const diag = listed ? `<p class="muted small-note acc-diag">Stahlwork ${h(APP_VERSION)} · ${setup ? "kein Zugriff auf die Rechte-Datei" : "Rechte gelesen"} · Besitzer-Konto: ${ownA ? (S.state.ownerAuthErr ? "Anmeldung abgelaufen" : "verbunden") : "nicht verbunden"}${sync.status.message ? " · " + h(String(sync.status.message).slice(0, 160)) : ""}</p>` : "";
+  const diag = listed ? `<p class="muted small-note acc-diag">Stahlwork ${h(APP_VERSION)} · ${setup ? "kein Zugriff auf die Rechte-Datei" : "Rechte gelesen"} · Besitzer-Konto: ${ownA ? (S.state.ownerAuthErr ? "Anmeldung abgelaufen" : "verbunden (" + h(ownA.username || "") + ")") : "nicht verbunden"}${S.state.accessDiag ? " · " + h(S.state.accessDiag) : ""}${sync.status.message ? " · " + h(String(sync.status.message).slice(0, 160)) : ""}</p>` : "";
   const html = consent
     ? `<h3>Freigabe durch die IT nötig</h3><p>Für die gemeinsame Ablage braucht Stahlwork die Berechtigung „Files.ReadWrite.All“. Diese muss ein Administrator einmal für die Firma erteilen.</p><p class="muted small-note">${h(ae.code)} ${h(ae.msg.split("\n")[0].slice(0, 160))}</p>`
     : kind === "checking"

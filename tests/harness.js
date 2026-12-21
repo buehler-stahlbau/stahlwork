@@ -103,7 +103,8 @@ async function graph(route) {
       const r = roleOf(user, it);
       const need = method === "GET" && !permOp ? "read" : "write";
       if (permOp && driveOwner.get(it.drive) !== user) return err(403, "nur Besitzer");
-      if (!r || (need === "write" && r !== "write")) return err(403, "kein Zugriff");
+      if (!r) return err(404, "itemNotFound"); // wie OneDrive: ohne Zugriff „nicht gefunden“
+      if (need === "write" && r !== "write") return err(403, "accessDenied");
     }
   }
   const body = req.postDataBuffer();

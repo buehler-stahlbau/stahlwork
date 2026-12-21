@@ -224,6 +224,9 @@ Baustelle/                           Bautagesbericht (seit 3.46), eigene Freigab
   Freigaben mehrerer Personen, die einer davon zu viel erlauben (entfernt, weniger Rechte), werden ersetzt – alle darin
   bekommen ihre eigene Freigabe (nur wenn alle in der Benutzerliste stehen). Sperrseite für Admins ohne Zugriff:
   „Besitzer-Konto (neu) verbinden“ und eine Kurzinfo (Version, Rechte-Datei, Besitzer-Konto, letzte Meldung).
+  Seit 3.48.3: OneDrive meldet fehlenden Zugriff meist als „nicht gefunden“ (404) – zählt wie 403, d. h. auch dann
+  liest das Gerät mit Besitzer-Konto die Rechte-Datei darüber (über die Kennung, sonst über den Namen im Hauptordner;
+  die Kennung wird dabei korrigiert). Kurzinfo zeigt zusätzlich das verbundene Konto und die Antworten beider Konten.
 - **Favoriten** (★) gehören zum Nutzer (auf all seinen Geräten gleich) und werden
   komplett auf dem Gerät gehalten, inkl. Fotos.
 - **Andere Bauvorhaben** erscheinen nur in der Liste. Der Inhalt wird beim Öffnen
