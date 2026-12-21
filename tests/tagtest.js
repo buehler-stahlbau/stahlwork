@@ -109,10 +109,19 @@ async function brightsky(route) {
   assert(rs.length === 1 && rs[0].day === T0 && rs[0].by === "r@firma.test" && rs[0].vm.w === "sonnig" && rs[0].vm.hand && rs[0].nm.w === "regen" && /^data:image\/png/.test(rs[0].sig) && rs[0].sig.length < 60000 && !rs[0].nr, "Bericht gespeichert (Wetter, Unterschrift klein, Nummer noch nicht fest)");
   assert(/abgeschickt/.test(await pr.textContent("#app")), "Heute: abgeschickt");
   const missBtn = async (day) => { const i = await pr.$$eval("[data-m]", (bs, d) => bs.findIndex((b) => b.closest(".tg-row").textContent.includes(d)), day.slice(8, 10) + "." + day.slice(5, 7) + "."); return (await pr.$$("[data-m]"))[i]; };
+  console.log("[R: Entwurf – Fenster versehentlich geschlossen, App neu geladen]");
   await (await missBtn(Tm3)).click(); await pr.waitForSelector(".mon-modal .tg-form");
+  await pr.fill(".tg-arb", "Baustelle eingerichtet, halb fertig"); await pr.click('.mon-modal .tg-cnt [data-pd="1"]');
+  await pr.click(".mon-modal [data-x]"); await pr.waitForTimeout(400);
+  assert(!(await pr.$(".mon-modal")), "Fenster mit X geschlossen");
+  await pr.reload(); await H.waitSync(pr).catch(() => {}); await goTag(pr);
+  assert(/Weiterschreiben/.test(await (await missBtn(Tm3)).textContent()), "nach Neuladen: „Weiterschreiben“");
+  await (await missBtn(Tm3)).click(); await pr.waitForSelector(".mon-modal .tg-form");
+  assert(await pr.inputValue(".tg-arb") === "Baustelle eingerichtet, halb fertig" && (await pr.textContent(".tg-pv")).trim() === "3" && /Entwurf vom .* wiederhergestellt/.test(await pr.textContent(".tg-draft")), "Entwurf wiederhergestellt (Text, Anzahl) " + await pr.textContent(".tg-draft"));
   assert(/Bericht Nr\. 1/.test(await pr.textContent(".tg-sub")), "Nachtrag vor dem ersten Bericht: wird Nr. 1 (Nummern rücken nach, solange keine PDF)");
   await pr.fill(".tg-arb", "Baustelle eingerichtet"); await sign(pr);
   await pr.click('.mon-modal .mon-modal-foot >> text="Abschicken"'); await pr.waitForTimeout(400);
+  assert(await pr.evaluate(async () => Object.keys((await import("/js/store.js")).S.state.tagDrafts || {}).length) === 0, "nach dem Abschicken: kein Entwurf mehr");
   await (await missBtn(Tm2)).click(); await pr.waitForSelector(".mon-modal .tg-form");
   await pr.click(".tg-entbtn"); await pr.waitForSelector('.mon-modal [data-g="Schlechtwetter"]');
   await pr.click('.mon-modal [data-g="Schlechtwetter"]'); await pr.fill(".tg-et", "Sturm");
@@ -144,6 +153,7 @@ async function brightsky(route) {
   let labs = await pa.$$eval(".tg-tab tbody tr", (trs) => trs.map((t) => t.children[0].textContent + "|" + t.children[5].textContent));
   assert(JSON.stringify(labs) === JSON.stringify(["1|vorhanden", "|entfallen", "|fehlt", "|fehlt", "2|vorhanden"]), "Tabelle: 1, entfallen, fehlt, fehlt, 2 " + JSON.stringify(labs));
   assert(!/>R</.test(await pa.innerHTML(".tg-tab")) && /Trupp Probst/.test(await pa.textContent(".tg-tab")), "fehlende Zeilen zeigen den Trupp");
+  assert(/kein Richtmeister verknüpft/.test(await pa.textContent('.tg-tab tbody tr.miss:has-text("Beispiel")')) && !/kein Richtmeister/.test(await pa.textContent('.tg-tab tbody tr.miss:has-text("Probst")')) && /„kein Richtmeister verknüpft“: Beim Truppführer/.test(await pa.textContent(".tg-site")), "Trupp ohne verknüpften Richtmeister gekennzeichnet (mit Erklärung)");
   await pa.screenshot({ path: H.OUT + "/shots/tag-ml.png" });
   await pa.click(".tg-tab tbody tr >> nth=4"); await pa.waitForSelector(".mon-modal .tg-form");
   assert(JSON.stringify(await footBtns(pa)) === '["Löschen","Abbrechen","Speichern"]', "A: abgeschickten Bericht ändern/löschen");

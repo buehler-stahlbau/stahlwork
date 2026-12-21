@@ -2,7 +2,7 @@
 /* =========================================================
    Bautagesbericht als PDF (DIN A4 hoch)
    Seite 1: Übersicht aller Berichte im Zeitraum (entfallene Tage als kurze Zeile ohne Nummer),
-   danach je Bericht eine Seite mit Wetter, Mitarbeitern, Geräten, Arbeiten, Vorkommnissen und Unterschriften.
+   danach je Bericht eine Seite mit Wetter, Mitarbeitern, Geräten, Arbeiten, Vorkommnissen und Unterschrift Montage.
 ========================================================= */
 import { isoWeek, shortDate, longDate, wdName, today } from "./plan-core.js";
 import { pdfSafe, ensureLogo, logoRatio } from "./pdf.js";
@@ -122,10 +122,8 @@ export async function buildTagPdf({ site, reps, labels, from, to, gesamt = false
       try { const p = pdf.getImageProperties(r.sig); const sw = Math.min(170, 50 * p.width / p.height), sh = sw * p.height / p.width; pdf.addImage(r.sig, "PNG", ML, sy + 46 - sh, sw, sh); } catch {}
     }
     hair(ML, sy + 50, ML + half - 20, GRAY, 0.6);
-    hair(ML + half, sy + 50, MR, GRAY, 0.6);
     font("normal", 8, MUTED);
     pdf.text(fit(`Unterschrift Montage${who(r) ? " · " + who(r) : ""}`, half - 24), ML, sy + 62);
-    pdf.text("Unterschrift Bauleitung", ML + half, sy + 62);
   }
 
   /* ---------- Fußzeile ---------- */

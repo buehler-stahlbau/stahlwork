@@ -200,7 +200,11 @@ BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „B
   eingeteilten Tage (Verknüpfung „Nutzer der App“ beim Richtmeister in BauMon → Personal), nach dem Abschicken nicht
   mehr änderbar; lesen (`tagRead`) = alle BV ansehen und PDF erstellen. Berichtsnummern laufen nach Datum und werden mit
   der ersten PDF des Montageleiters festgeschrieben; Nachträge danach: „X.k“, zwei Trupps am selben Tag „a/b“.
-  Wetter: vormittags/nachmittags vom Deutschen Wetterdienst (Bright Sky, Kartenposition des BV), antippen zum Ändern. Admins und Besitzer haben eigene Modul-Häkchen
+  Wetter: vormittags/nachmittags vom Deutschen Wetterdienst (Bright Sky, Kartenposition des BV), antippen zum Ändern.
+  Entwurf (seit 3.49.3): Das Formular speichert beim Schreiben laufend auf dem Gerät mit (`tagDrafts` je BV/Tag/Trupp bzw.
+  je Bericht beim Ändern) – übersteht versehentliches Schließen, abgelaufene Anmeldung und Neuladen; „Weiterschreiben“,
+  Hinweis „Entwurf vom … wiederhergestellt · verwerfen“; Abschicken löscht ihn. Trupps ohne verknüpften Richtmeister sind
+  in der Liste des Montageleiters gekennzeichnet („kein Richtmeister verknüpft“). PDF: nur Unterschrift Montage. Admins und Besitzer haben eigene Modul-Häkchen
   (Besitzer: `ownerRights` in `rechte.json`). Die E-Mail-Signatur sehen nur Nutzer mit BauMon.
 - **Ordner-Verzeichnis** (seit 3.43): `ordner` in `rechte.json` (Kennungen von `_BV`, `_Geraete`, `BauDoc`,
   `BauDoc/_daten/nutzer`, `BauMon`, `BauKon`, `BauTer`, `BauTag`; pflegt der Besitzer bzw. ein Admin). Ist der Hauptordner nicht
@@ -275,6 +279,11 @@ BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „B
 Testphase: `driveBase: "/me/drive"` = persönliches OneDrive des angemeldeten Nutzers.
 Später für alle: `driveBase: "/sites/{site-id}/drive"` (SharePoint) und
 Berechtigung `Files.ReadWrite.All`.
+
+## Vorgemerkt
+
+- BauTag: Größe von `Stahlwork/BauTag/_daten/bautag.json` beobachten (Berichte der letzten 120 Tage inkl. Unterschriften,
+  wird bei jeder Änderung von allen Geräten ganz geladen). Ab etwa 2 MB die Unterschriften in eigene Dateien auslagern.
 
 ## Neue Version veröffentlichen
 

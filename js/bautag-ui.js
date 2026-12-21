@@ -10,7 +10,7 @@ import { escapeHtml as h, toast, FOLD_ICO, foldToggle, personName } from "./util
 import { captureSignature } from "./signature.js";
 import { userName, nameKnown } from "./pl.js";
 import { today, addDays, longDate, shortDate, wdName, mondayOf, isoWeek } from "./plan-core.js";
-import { findByNumber } from "./store.js";
+import { findByNumber, S, saveSoon } from "./store.js";
 import { geoValid } from "./geo.js";
 import { buildTagPdf } from "./bautag-pdf.js";
 
@@ -35,6 +35,21 @@ const dayLabel = (d) => `${wdName(d)} ${shortDate(d)}`;
 const nameOf = (mail) => (mail ? userName(mail) : "");
 // Verfasser: Name des Kontos, sofern hier bekannt – sonst der beim Abschicken gespeicherte Name (beides „Nachname, V.“)
 const byOf = (by, byName) => (by && (nameKnown(by) || !byName) ? nameOf(by) : personName(byName || ""));
+/* ---------- Entwurf (nur auf diesem Gerät) ----------
+   Das Formular speichert beim Schreiben laufend mit: je BV, Tag und Trupp bzw. je Bericht (Ändern). So geht nichts verloren,
+   wenn das Fenster versehentlich geschlossen wird, die Anmeldung abläuft oder das Handy die App neu lädt. Abschicken löscht ihn. */
+const DRAFT_AGE = 60 * 864e5, DRAFT_MAX = 30;
+function drafts() { const st = S.state; if (!st.tagDrafts || typeof st.tagDrafts !== "object") st.tagDrafts = {}; return st.tagDrafts; }
+const slotKey = (k, d, t) => `s:${k}|${d}|${t || ""}`;
+const hasDraft = (k, d, t) => !!drafts()[slotKey(k, d, t)];
+function dropDraft(key) { const ds = drafts(); if (ds[key]) { delete ds[key]; saveSoon(); } }
+function pruneDrafts() {
+  const ds = drafts(), now = Date.now();
+  const keys = Object.keys(ds).filter((k) => !ds[k] || now - (Number(ds[k].at) || 0) > DRAFT_AGE);
+  for (const k of keys) delete ds[k];
+  const rest = Object.keys(ds).sort((a, b) => (ds[b].at || 0) - (ds[a].at || 0));
+  for (const k of rest.slice(DRAFT_MAX)) delete ds[k];
+}
 const wxText = (w) => (w && w.w ? `${T.WX[w.w]}${w.t !== null && w.t !== undefined ? ` ${w.t} °C` : ""}${w.wind ? ", Wind" : ""}${w.frost ? ", Frost" : ""}` : "–");
 
 /* ---------- Seite ---------- */
@@ -107,6 +122,7 @@ function renderList(app) {
   else main.appendChild(U.el(`<div class="card"><p class="muted">Sobald in der Montageplanung Personen auf einem BV eingeteilt sind, erscheint es hier.</p></div>`));
 }
 
+const NO_RM = "Beim Truppführer ist in BauMon unter Personal kein Richtmeister mit Nutzer der App hinterlegt – bis dahin kann nur der Montageleiter den Bericht schreiben.";
 function siteCard(x) {
   const t = today();
   const admin = T.canAdmin();
@@ -116,13 +132,17 @@ function siteCard(x) {
     if (r.r && r.r.entfallen) return `<tr class="ent" data-i="${i}"><td></td><td>${h(dayLabel(r.d))}</td><td>${h(verf(r))}</td><td></td><td>Tag entfallen: ${h(r.r.entfallen)}${r.r.entText ? ` (${h(r.r.entText)})` : ""}</td><td><span class="tg-st ent">entfallen</span></td></tr>`;
     if (r.r) return `<tr data-i="${i}"><td>${h(x.labels[r.r.id] || "")}</td><td>${h(dayLabel(r.d))}</td><td>${h(verf(r))}</td><td>${r.r.pers || ""}</td><td>${h(r.r.arbeiten)}</td><td><span class="tg-st ok">vorhanden</span></td></tr>`;
     const late = r.d < t;
-    return `<tr class="${late ? "miss" : "open"}" data-i="${i}"><td></td><td>${h(dayLabel(r.d))}</td><td>${h(verf(r))}</td><td>${r.s ? r.s.p : ""}</td><td>${late ? "– Bericht fehlt –" : "– heute offen –"}</td><td><span class="tg-st ${late ? "miss" : "open"}">${late ? "fehlt" : "offen"}</span></td></tr>`;
+    // Trupp ohne verknüpften Richtmeister: niemand außer dem Montageleiter kann den Bericht schreiben
+    const noRm = !!(r.s && !r.s.rm);
+    const txt = r.s && hasDraft(x.k, r.d, r.s.t) ? "– Entwurf auf diesem Gerät –" : `– ${late ? "Bericht fehlt" : "heute offen"}${noRm ? " · kein Richtmeister verknüpft" : ""} –`;
+    return `<tr class="${late ? "miss" : "open"}" data-i="${i}"${noRm ? ` title="${h(NO_RM)}"` : ""}><td></td><td>${h(dayLabel(r.d))}</td><td>${h(verf(r))}</td><td>${r.s ? r.s.p : ""}</td><td>${h(txt)}</td><td><span class="tg-st ${late ? "miss" : "open"}">${late ? "fehlt" : "offen"}</span></td></tr>`;
   };
   const range = x.first ? `Montage ${shortDate(x.first)}–${shortDate(x.last)}${x.last.slice(0, 4)}` : "";
   const card = U.el(`<div class="card tg-site"><div class="tg-head"><h3>${bvHead(x)}</h3><span class="grow"></span><div class="row">${admin ? `<button class="primary small" type="button" data-a="new">+ Bericht</button>` : ""}${T.canPdf() ? `<button type="button" class="secondary small g-pdf" data-a="pdf">PDF</button>` : ""}</div></div>
     <div class="muted tg-meta">${h([placeOf(x.bv), range].filter(Boolean).join(" · "))}</div>
     ${rows.length ? `<div class="tg-scroll"><table class="tg-tab"><colgroup><col class="c-nr"><col class="c-d"><col class="c-v"><col class="c-p"><col><col class="c-s"></colgroup>
     <thead><tr><th>Nr.</th><th>Datum</th><th>Verfasser</th><th>Pers.</th><th>Ausgeführte Arbeiten</th><th>Status</th></tr></thead><tbody>${rows.map(tr).join("")}</tbody></table></div>` : `<p class="muted">Noch keine Berichte.</p>`}
+    ${rows.some((r) => !r.r && r.s && !r.s.rm) ? `<p class="muted small-note">„kein Richtmeister verknüpft“: ${h(NO_RM)}</p>` : ""}
     <p class="muted small-note">${admin ? "Zeile antippen: Bericht ansehen, ändern oder löschen – auch abgeschickte." : "Zeile antippen: Bericht ansehen."}</p></div>`);
   for (const trEl of card.querySelectorAll("tr[data-i]")) trEl.onclick = () => {
     const r = rows[Number(trEl.dataset.i)];
@@ -150,13 +170,13 @@ function renderRm(app) {
   const todays = mineAll.flatMap((o) => o.rows.filter((r) => r.d === t).map((r) => ({ o, r })));
   const tc = U.el(`<div class="card"><h3 class="section-title">Heute · ${h(dayLabel(t))}</h3>${todays.map(({ o, r }, i) => line(o, r, {
     sub: [placeOf(o.x.bv), `${r.s.p} Person${r.s.p === 1 ? "" : "en"}`, ...r.s.g].filter(Boolean).join(" · "),
-    html: r.r ? `<span class="tg-st ${r.r.entfallen ? "ent" : "ok"}">${r.r.entfallen ? "entfallen" : "abgeschickt"}</span>` : `<button class="primary small" type="button" data-t="${i}">Bericht schreiben</button>` })).join("") || `<p class="muted">Kein Einsatz eingeteilt.</p>`}</div>`);
+    html: r.r ? `<span class="tg-st ${r.r.entfallen ? "ent" : "ok"}">${r.r.entfallen ? "entfallen" : "abgeschickt"}</span>` : `<button class="primary small" type="button" data-t="${i}">${hasDraft(o.x.k, r.d, r.s.t) ? "Weiterschreiben" : "Bericht schreiben"}</button>` })).join("") || `<p class="muted">Kein Einsatz eingeteilt.</p>`}</div>`);
   app.appendChild(tc);
   for (const b of tc.querySelectorAll("[data-t]")) b.onclick = () => { const { o, r } = todays[Number(b.dataset.t)]; openForm(o.x, r.s, null); };
   // Fehlt noch
   const miss = mineAll.flatMap((o) => o.rows.filter((r) => r.d < t && !r.r).map((r) => ({ o, r }))).sort((a, b) => b.r.d.localeCompare(a.r.d));
   if (miss.length) {
-    const mc = U.el(`<div class="card"><h3 class="section-title">Fehlt noch</h3>${miss.map(({ o, r }, i) => line(o, r, { sub: `${dayLabel(r.d)} · Bericht fehlt`, html: `<button class="secondary small" type="button" data-m="${i}">Schreiben</button>` })).join("")}</div>`);
+    const mc = U.el(`<div class="card"><h3 class="section-title">Fehlt noch</h3>${miss.map(({ o, r }, i) => line(o, r, { sub: `${dayLabel(r.d)} · Bericht fehlt`, html: `<button class="secondary small" type="button" data-m="${i}">${hasDraft(o.x.k, r.d, r.s.t) ? "Weiterschreiben" : "Schreiben"}</button>` })).join("")}</div>`);
     app.appendChild(mc);
     for (const b of mc.querySelectorAll("[data-m]")) b.onclick = () => { const { o, r } = miss[Number(b.dataset.m)]; openForm(o.x, r.s, null); };
   }
@@ -283,7 +303,7 @@ function openForm(x, slot, rep) {
   const nrPrev = () => (rep && !rep.entfallen ? x.labels[rep.id] || "" : T.previewNr(x.k, day, rep ? rep.id : ""));
   const sub = () => [longDate(day), nrPrev() ? `Bericht Nr. ${nrPrev()}` : "", sl ? `Trupp ${sl.tn}` : rep && rep.truppName ? `Trupp ${rep.truppName}` : ""].filter(Boolean).join(" · ");
   const body = U.el(`<div class="mon-form tg-form">
-    <div class="tg-title"><b>${bvHead(x)}</b></div><div class="tg-sub"></div>
+    <div class="tg-title"><b>${bvHead(x)}</b></div><div class="tg-sub"></div><div class="muted small-note tg-draft" hidden></div>
     ${free ? `<div class="grid2"><div><label class="field-label">Tag</label><input type="date" class="tg-day" value="${h(day)}" max="${h(t)}"></div><div><label class="field-label">Trupp</label><select class="tg-tr"></select></div></div>` : ""}
     <label class="field-label">Wetter</label>
     <div class="tg-wx2"><button type="button" class="tg-wb" data-p="vm"></button><button type="button" class="tg-wb" data-p="nm"></button></div>
@@ -312,7 +332,7 @@ function openForm(x, slot, rep) {
   const drawG = () => {
     const gs = gOpts();
     $(".tg-gc").innerHTML = gs.map((g) => `<button type="button" class="chip ${v.geraete.includes(g) ? "on" : ""}" data-g="${h(g)}">${h(g)}</button>`).join("") || `<span class="muted small-note">laut Planung keine</span>`;
-    for (const b of body.querySelectorAll("[data-g]")) b.onclick = () => { const g = b.dataset.g; v.geraete = v.geraete.includes(g) ? v.geraete.filter((y) => y !== g) : [...v.geraete, g]; drawG(); };
+    for (const b of body.querySelectorAll("[data-g]")) b.onclick = () => { const g = b.dataset.g; v.geraete = v.geraete.includes(g) ? v.geraete.filter((y) => y !== g) : [...v.geraete, g]; drawG(); saveDraft(); };
   };
   const drawSig = () => { $(".tg-sig").innerHTML = v.sig ? `<img src="${h(v.sig)}" alt="Unterschrift">` : `<span>hier unterschreiben</span>`; };
   const drawSub = () => { $(".tg-sub").textContent = sub(); };
@@ -327,13 +347,39 @@ function openForm(x, slot, rep) {
       drawWx();
     }).catch((e) => { console.warn("Wetter", e); wxState = "none"; drawWx(); });
   };
-  for (const b of body.querySelectorAll(".tg-wb")) b.onclick = () => { const p = b.dataset.p; editWx(p === "vm" ? "Vormittag" : "Nachmittag", v[p], (w) => { v[p] = w; drawWx(); }); };
-  for (const b of body.querySelectorAll("[data-pd]")) b.onclick = () => { v.pers = Math.max(0, Math.min(99, v.pers + Number(b.dataset.pd))); drawP(); };
+  // Entwurf: Ausgangsstand merken – gespeichert wird nur, was tatsächlich eingetragen bzw. geändert wurde
+  pruneDrafts();
+  const keyNow = () => (rep ? "r:" + rep.id : slotKey(x.k, day, sl ? sl.t : ""));
+  let dKey = keyNow(), saved = false;
+  const gKey = (gs) => gs.slice().sort().join("|");
+  const init = { pers: v.pers, geraete: gKey(v.geraete), sig: v.sig, gt: rep ? rep.geraeteText : "", arb: rep ? rep.arbeiten : "", vor: rep ? rep.vorkommnisse : "", wx: JSON.stringify([rep ? rep.vm : null, rep ? rep.nm : null]) };
+  const snap = () => ({ vm: v.vm, nm: v.nm, pers: v.pers, geraete: v.geraete.slice(), geraeteText: $(".tg-gt").value, arbeiten: $(".tg-arb").value, vorkommnisse: $(".tg-vor").value, sig: v.sig });
+  const changed = () => !!(((v.vm && v.vm.hand) || (v.nm && v.nm.hand)) && JSON.stringify([v.vm, v.nm]) !== init.wx)
+    || v.pers !== init.pers || gKey(v.geraete) !== init.geraete || v.sig !== init.sig
+    || $(".tg-gt").value.trim() !== String(init.gt || "").trim() || $(".tg-arb").value.trim() !== String(init.arb || "").trim() || $(".tg-vor").value.trim() !== String(init.vor || "").trim();
+  const saveDraft = () => {
+    if (saved) return;
+    const ds = drafts(), k = keyNow();
+    if (k !== dKey) { delete ds[dKey]; dKey = k; }
+    if (changed()) ds[dKey] = { ...snap(), at: Date.now(), base: rep ? Number(rep.updatedAt) || 0 : 0 };
+    else delete ds[dKey];
+    saveSoon();
+  };
+  const applyDraft = (d) => {
+    v.vm = d.vm || null; v.nm = d.nm || null;
+    if (Number.isFinite(d.pers)) v.pers = d.pers;
+    if (Array.isArray(d.geraete)) v.geraete = d.geraete.slice();
+    if (typeof d.sig === "string") v.sig = d.sig;
+    $(".tg-gt").value = d.geraeteText || ""; $(".tg-arb").value = d.arbeiten || ""; $(".tg-vor").value = d.vorkommnisse || "";
+  };
+  body.addEventListener("input", saveDraft);
+  for (const b of body.querySelectorAll(".tg-wb")) b.onclick = () => { const p = b.dataset.p; editWx(p === "vm" ? "Vormittag" : "Nachmittag", v[p], (w) => { v[p] = w; drawWx(); saveDraft(); }); };
+  for (const b of body.querySelectorAll("[data-pd]")) b.onclick = () => { v.pers = Math.max(0, Math.min(99, v.pers + Number(b.dataset.pd))); drawP(); saveDraft(); };
   $(".tg-sig").onclick = async () => {
     const res = await captureSignature({ title: "Unterschrift Montage", subtitle: `${T.siteLabel({ bvNumber: x.bv, baustelle: x.n })} · ${longDate(day)}`, canRemove: !!v.sig });
     if (res === undefined) return;
     v.sig = res ? await shrinkSig(res) : "";
-    drawSig();
+    drawSig(); saveDraft();
   };
   if (free) {
     const di = $(".tg-day"), ts = $(".tg-tr");
@@ -347,10 +393,22 @@ function openForm(x, slot, rep) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(di.value) || di.value > t) { di.value = day; return; }
       day = di.value; const ss = slotsOn(day); sl = ss[0] || null;
       v.pers = sl ? sl.p : v.pers; v.geraete = sl ? sl.g.slice() : [];
-      fillTr(); drawP(); drawG(); drawSub(); v.vm = v.vm && v.vm.hand ? v.vm : null; v.nm = v.nm && v.nm.hand ? v.nm : null; loadWx();
+      init.pers = v.pers; init.geraete = gKey(v.geraete); // Vorgaben des neuen Tages sind keine Eingabe
+      fillTr(); drawP(); drawG(); drawSub(); v.vm = v.vm && v.vm.hand ? v.vm : null; v.nm = v.nm && v.nm.hand ? v.nm : null; loadWx(); saveDraft();
     };
-    ts.onchange = () => { const i = Number(ts.value); sl = i >= 0 ? slotsOn(day)[i] : null; if (sl) { v.pers = sl.p; v.geraete = sl.g.slice(); } drawP(); drawG(); drawSub(); };
+    ts.onchange = () => { const i = Number(ts.value); sl = i >= 0 ? slotsOn(day)[i] : null; if (sl) { v.pers = sl.p; v.geraete = sl.g.slice(); init.pers = v.pers; init.geraete = gKey(v.geraete); } drawP(); drawG(); drawSub(); saveDraft(); };
     fillTr();
+  }
+  // vorhandenen Entwurf wiederherstellen (Bericht ändern: nur, wenn der Bericht seitdem nicht anderswo geändert wurde)
+  const fmtAt = (at) => new Date(at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const d0 = drafts()[dKey];
+  const dNote = $(".tg-draft");
+  const fits = !!d0 && (!rep || d0.base === (Number(rep.updatedAt) || 0));
+  if (d0) {
+    if (fits) applyDraft(d0);
+    dNote.hidden = false;
+    dNote.innerHTML = fits ? `Entwurf vom ${h(fmtAt(d0.at))} wiederhergestellt · <button type="button" class="link-btn" data-dr="x">verwerfen</button>`
+      : `Entwurf vom ${h(fmtAt(d0.at))} vorhanden – der Bericht wurde seitdem geändert · <button type="button" class="link-btn" data-dr="a">übernehmen</button> · <button type="button" class="link-btn" data-dr="x">verwerfen</button>`;
   }
   drawWx(); drawP(); drawG(); drawSig(); drawSub();
   loadWx();
@@ -365,19 +423,28 @@ function openForm(x, slot, rep) {
     if (!rep && !r.sig) { toast("Bitte unterschreiben.", "warn"); return false; }
     const m = T.me();
     if (!rep) { r.by = m; r.byName = nameOf(m); r.at = Date.now(); } else { r.editBy = m; r.editAt = Date.now(); if (!r.by) { r.by = m; r.byName = nameOf(m); r.at = Date.now(); } }
+    saved = true; dropDraft(dKey);
     T.put(r);
     toast(rep ? "Bericht gespeichert." : "Bericht abgeschickt.", "info", 2500);
     U.schedule(); U.render();
   };
+  // Schließen ohne Abschicken: Entwurf bleibt auf dem Gerät
+  const kept = () => { if (!saved && drafts()[dKey]) toast("Entwurf auf diesem Gerät gespeichert.", "info", 2500); };
   const acts = [];
   if (rep) acts.push({ label: "Löschen", cls: "danger-outline", fn: () => delReport(x, rep) });
-  acts.push({ label: "Abbrechen", fn: () => {} });
+  acts.push({ label: "Abbrechen", fn: kept });
   acts.push({ label: rep ? "Speichern" : "Abschicken", cls: "primary", fn: save });
-  const dlg = modal("Bautagesbericht", body, acts);
-  const eb = $(".tg-entbtn"); if (eb) eb.onclick = () => openEntfallen(x, sl, null, day, () => dlg.close());
+  const dlg = modal("Bautagesbericht", body, acts, { onDismiss: kept });
+  const eb = $(".tg-entbtn"); if (eb) eb.onclick = () => openEntfallen(x, sl, null, day, () => { saved = true; dropDraft(dKey); dlg.close(); });
+  for (const b of body.querySelectorAll("[data-dr]")) b.onclick = () => {
+    if (b.dataset.dr === "a") { applyDraft(d0); drawWx(); drawP(); drawG(); drawSig(); dNote.textContent = "Entwurf übernommen"; saveDraft(); return; }
+    if (!confirm("Entwurf verwerfen?\n\nDas auf diesem Gerät Eingetragene wird gelöscht.")) return;
+    saved = true; dropDraft(dKey); dlg.close(); openForm(x, slot, rep);
+  };
 }
 function delReport(x, rep) {
   if (!confirm(`Bericht vom ${longDate(rep.day)} löschen?`)) return false;
+  dropDraft("r:" + rep.id);
   T.remove(rep.id);
   toast("Bericht gelöscht.", "info", 2500);
   U.schedule(); U.render();
