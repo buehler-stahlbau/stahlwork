@@ -2015,11 +2015,11 @@ function renderBvDetail(app, p) {
   if ($("#archP")) $("#archP").onclick = () => {
     const noPdf = (rr.doc ? p.docs || [] : []).filter((d) => { const last = (d.pdfCodes || []).slice(-1)[0]; return !last || last.code !== contentCode(p, d); });
     const warnPdf = noPdf.length
-      ? `\n\nAchtung: ${noPdf.length} Dokumentation(en) ohne aktuelles PDF:\n${noPdf.slice(0, 8).map((d) => "– " + (d.title || "Dokumentation")).join("\n")}${noPdf.length > 8 ? "\n– …" : ""}\nBitte vorher das PDF erstellen, wenn der Ordner auf den Server soll.`
+      ? `\n\nAchtung: ${noPdf.length} Dokumentation(en) ohne aktuelles PDF:\n${noPdf.slice(0, 8).map((d) => "– " + (d.title || "Dokumentation")).join("\n")}${noPdf.length > 8 ? "\n– …" : ""}\nBitte vorher das PDF erstellen – es gehört dann auch zur Sicherung (Export).`
       : "";
     // künftige Termine in BauTer/BauMon/BauKon werden mit entfernt (Vergangenes und Laufendes bleibt)
     const fut = bvMod.futureOf(p.number, rr);
-    if (!confirm(`Bauvorhaben „${p.number} ${p.title}“ ins Archiv verschieben?\n\nDer Ordner liegt danach vollständig in der Ablage › ${CONFIG.appFolder} › ${CONFIG.rootFolder} › ${CONFIG.archiveFolder} und kann von dort auf den Server verschoben werden.${warnPdf}${fut.text}`)) return;
+    if (!confirm(`Bauvorhaben „${p.number} ${p.title}“ ins Archiv verschieben?\n\nEs bleibt im Archiv lesbar und lässt sich dort jederzeit wiederherstellen.${warnPdf}${fut.text}`)) return;
     bvMod.removeFuture(p.number, rr, fut.fut);
     moveLocal(p, "archive");
     p.statusAt = Date.now();
