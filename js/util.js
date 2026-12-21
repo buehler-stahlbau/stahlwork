@@ -171,13 +171,13 @@ export function personName(name) {
 }
 
 // Archivdatum unbekannt (vor der Aufzeichnung archiviert): aus der BV-Nr. nachempfinden und als Archivdatum speichern – Ziffern 1–2 = Jahr,
-// Ziffern 3–5 = laufende Nummer (ca. 115 BV je Jahr, gleichmäßig übers Jahr), dazu 1,5 Jahre Bauzeit bis zur Archivierung
+// Ziffern 3–5 = laufende Nummer (ca. 115 BV je Jahr, gleichmäßig übers Jahr), dazu 1,5 Jahre Bauzeit bis zur Archivierung; läge das in der Zukunft: heute
 const BV_PER_YEAR = 115, BAUZEIT = 1.5;
 export function estArchived(p) {
   const m = String((p && p.number) || "").match(/^(\d{2})(\d{3})/);
-  if (!m) return 0;
+  if (!m) return Date.now(); // keine BV-Nr. im üblichen Format: heute
   const y = 2000 + Number(m[1]), frac = Math.min(Math.max(Number(m[2]) - 1, 0) / BV_PER_YEAR, 1);
   const t = new Date(y, 0, 1).getTime() + (frac + BAUZEIT) * 365.25 * 24 * 3600e3;
   const d = new Date(t); d.setHours(12, 0, 0, 0); // ganzer Tag
-  return d.getTime() < Date.now() ? d.getTime() : 0;
+  return Math.min(d.getTime(), Date.now()); // läge in der Zukunft: heute
 }

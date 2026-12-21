@@ -97,8 +97,8 @@ const syncNow = (pg) => pg.evaluate(async () => (await import("/js/sync.js")).ru
   assert(/archiviert am \d\d\.\d\d\.\d{4}(?! von)/.test(await pa.locator('.arch-old .archive-item').textContent()), "ohne „von“ bei älteren Daten");
   await pa.screenshot({ path: H.OUT + "/shots/archiv-a.png", fullPage: true });
   console.log("[Archivdatum unbekannt: aus BV-Nr. nachempfunden und gespeichert]");
-  const est = await pa.evaluate(async () => { const U = await import("/js/util.js"); const d = (n) => new Date(U.estArchived({ number: n })); return { a: d("19001"), b: d("19115"), c: U.estArchived({ number: "26042" }) }; });
-  assert(est.a.getFullYear() === 2020 && est.a.getMonth() === 6 && est.b.getFullYear() === 2021 && est.b.getMonth() >= 5 && est.b.getMonth() <= 6 && est.c === 0, "Schätzung: Jahr + laufende Nr. + 1,5 Jahre, nie in der Zukunft (" + est.a.toISOString().slice(0, 7) + ", " + est.b.toISOString().slice(0, 7) + ")");
+  const est = await pa.evaluate(async () => { const U = await import("/js/util.js"); const d = (n) => new Date(U.estArchived({ number: n })); return { a: d("19001"), b: d("19115"), c: Math.abs(U.estArchived({ number: "26042" }) - Date.now()) < 60000 }; });
+  assert(est.a.getFullYear() === 2020 && est.a.getMonth() === 6 && est.b.getFullYear() === 2021 && est.b.getMonth() >= 5 && est.b.getMonth() <= 6 && est.c, "Schätzung: Jahr + laufende Nr. + 1,5 Jahre, in der Zukunft: heute (" + est.a.toISOString().slice(0, 7) + ", " + est.b.toISOString().slice(0, 7) + ")");
   await pa.evaluate((a) => window.__quickCreateBV(a), { num: "19050", client: "Altbau KG", place: "Musterstadt", geo: null });
   await pa.evaluate(async () => { const st = await import("/js/store.js"); const p = st.findByNumber("19050"); st.moveLocal(p, "archive"); p.statusAt = Date.now(); st.touchProject(p); });
   await syncNow(pa);
