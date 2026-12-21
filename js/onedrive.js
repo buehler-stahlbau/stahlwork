@@ -636,3 +636,61 @@ export async function thumbnail(itemId) {
   } catch {}
   return { url: j.url };
 }
+
+/* ---------- Umzug (seit 3.47): Ordnerinhalt mit Größe auflisten, Ziel-Ablage über das verbundene Konto ---------- */
+// Inhalt eines Ordners der bisherigen Ablage (mit Größe – zum Vergleich nach dem Kopieren)
+export async function listTree(itemId) {
+  let url = `${D()}/items/${iid(itemId)}/children?$select=id,name,folder,file,eTag,size&$top=999`;
+  const out = [];
+  while (url) { const j = await gjson(url); out.push(...(j.value || [])); url = j["@odata.nextLink"] || null; }
+  return out;
+}
+// Ziel: eigenes OneDrive des verbundenen Kontos (ownerAccount) – unabhängig von der derzeitigen Ablage
+const TG = "/me/drive", TO = { owner: true };
+export const target = {
+  account: () => ownerAcc,
+  async driveId() { return (await gjson(`${TG}?$select=id`, TO)).id; },
+  async byPath(path) {
+    const res = await gfetch(`${TG}/root:/${encPath(path)}`, TO);
+    if (res.ok) return res.json();
+    if (res.status === 404) return null;
+    throw await toError(res);
+  },
+  async createFolder(parentId, name) {
+    const url = parentId ? `${TG}/items/${iid(parentId)}/children` : `${TG}/root/children`;
+    return gjson(url, { ...TO, method: "POST", headers: JSON_HDR, body: JSON.stringify({ name, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }) });
+  },
+  async list(itemId) {
+    let url = `${TG}/items/${iid(itemId)}/children?$select=id,name,folder,file,size&$top=999`;
+    const out = [];
+    while (url) { const j = await gjson(url, TO); out.push(...(j.value || [])); url = j["@odata.nextLink"] || null; }
+    return out;
+  },
+  async upload(parentId, name, blob) {
+    if (blob.size <= SMALL_UPLOAD_MAX) return gjson(`${TG}/items/${iid(parentId)}:/${enc(name)}:/content`, { ...TO, method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: blob });
+    const session = await gjson(`${TG}/items/${iid(parentId)}:/${enc(name)}:/createUploadSession`, { ...TO, method: "POST", headers: JSON_HDR, body: JSON.stringify({ item: { "@microsoft.graph.conflictBehavior": "replace" } }) });
+    return chunkUpload(session.uploadUrl, blob);
+  },
+  async putText(itemId, text) { return gjson(`${TG}/items/${iid(itemId)}/content`, { ...TO, method: "PUT", headers: JSON_HDR, body: text }); },
+  async rename(itemId, name) { return gjson(`${TG}/items/${iid(itemId)}`, { ...TO, method: "PATCH", headers: JSON_HDR, body: JSON.stringify({ name }) }); },
+  async remove(itemId) { const res = await gfetch(`${TG}/items/${iid(itemId)}`, { ...TO, method: "DELETE" }); if (!res.ok && res.status !== 404) throw await toError(res); },
+  async invite(itemId, mails, role) {
+    return gjson(`${TG}/items/${iid(itemId)}/invite`, { ...TO, method: "POST", headers: JSON_HDR, body: JSON.stringify({ recipients: mails.map((email) => ({ email })), requireSignIn: true, sendInvitation: false, roles: [role] }) });
+  },
+};
+async function chunkUpload(uploadUrl, blob) {
+  const CHUNK = 320 * 1024 * 10;
+  let start = 0, last = null;
+  while (start < blob.size) {
+    const end = Math.min(start + CHUNK, blob.size);
+    let res = null;
+    for (let a = 0; a < 4; a++) {
+      try { res = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Range": `bytes ${start}-${end - 1}/${blob.size}` }, body: blob.slice(start, end) }); if (res.ok || res.status < 500) break; }
+      catch (e) { if (a === 3) throw new GraphError(0, "Upload abgebrochen (Verbindung)"); }
+      await sleep(1500 * (a + 1));
+    }
+    if (!res || !res.ok) throw await toError(res);
+    last = res; start = end;
+  }
+  return last.json();
+}

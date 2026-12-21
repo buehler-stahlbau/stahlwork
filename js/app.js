@@ -26,7 +26,7 @@ import { processFile, makeThumb, exifDate } from "./images.js";
 import { buildPdf, PDF_MAX_BYTES, sourceBlob, anlageBlob } from "./pdf.js";
 import { makeZip } from "./zip.js";
 import { editPhotoMarks, editPdfMarks, flattenPhoto, markPdf, hasMarks } from "./draw.js";
-import { escapeHtml as h, formatDateDE, formatDateTimeDE, newId, idDate, toast, sanitizeName } from "./util.js";
+import { escapeHtml as h, formatDateDE, formatDateTimeDE, newId, idDate, toast, sanitizeName, FOLD_ICO, foldToggle } from "./util.js";
 import { initMonUI, monNoticeCount, checkImportLink, renderMonStart, renderMonPlan, renderMonBuehnen, renderMonPersonal, searchMon, openSearchHit, monInfo, montageLaeuft, openBVinMon, modal as monModal } from "./baumon-ui.js";
 import { dueBuehnen, orderDueBuehnen, autoSignature, canEdit as monCanEdit, archive as monArchive } from "./baumon.js";
 import { archive as konArchive } from "./baukon.js";
@@ -38,6 +38,7 @@ import { initAuswUI, renderTerAusw } from "./bauter-ausw-ui.js";
 import { renderTag, initTagUI, tagNoticeCount } from "./bautag-ui.js";
 import * as bvMod from "./bv-module.js";
 import { exportBv } from "./bv-export.js";
+import * as umzug from "./umzug.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -3476,6 +3477,68 @@ function renderRightsCard(app) {
   };
 }
 
+/* ---------- Umzug in eine neue Ablage (nur Besitzer der bisherigen Ablage, am PC) – Ablauf in js/umzug.js ---------- */
+let umzugRunning = false, umzugOpen = false;
+function renderUmzugCard(app) {
+  const st = S.state;
+  if (!bvMod.isPc() || (od.getAblage() && !(st.rights && st.rights.admin))) return;
+  const t = od.target.account();
+  const gesperrt = st.umzug === "sperre";
+  const open = gesperrt || umzugOpen;
+  const card = el(`<div class="card umzug-card fold${open ? " open" : ""}"><button type="button" class="fold-head" aria-expanded="${open}">${FOLD_ICO}<h3>Umzug in eine neue Ablage</h3></button><div class="fold-body">
+    ${gesperrt ? `<p class="error-text">Ein Umzug wurde begonnen und nicht abgeschlossen. Die bisherige Ablage ist gesperrt – niemand kann speichern, Eingaben bleiben auf den Geräten.</p>`
+      : `<p class="muted">Alle Daten werden in die Ablage eines anderen Kontos kopiert. Danach wechseln alle Geräte beim nächsten Abgleich von selbst dorthin, Eingaben auf den Geräten werden übernommen. Die bisherige Ablage bleibt unverändert als Sicherung. Während des Umzugs kann niemand speichern.</p>`}
+    <p>${t ? `${od.getAblage() ? "Verbundenes Konto" : "Konto der neuen Ablage"}: <b>${h(t.name || t.username)}</b> <span class="muted">${h(t.username)}</span> · <button type="button" class="link-btn" id="uzOff">trennen</button>` : `<button type="button" class="secondary" id="uzOn">Konto der neuen Ablage verbinden</button>`}</p>
+    <div class="row wrap">${t ? `<button type="button" class="primary" id="uzGo">${gesperrt ? "Umzug fortsetzen" : "Umzug starten"}</button>` : ""}${gesperrt ? `<button type="button" class="danger-outline" id="uzStop">Umzug abbrechen</button>` : ""}</div></div></div>`);
+  app.appendChild(card);
+  foldToggle(card, (o) => { umzugOpen = o; });
+  const on = $("#uzOn", card);
+  if (on) on.onclick = () => { if (confirm("Konto der neuen Ablage verbinden?\n\nEs folgt die Anmeldung mit diesem Konto. Gearbeitet wird danach weiter mit dem eigenen Konto.")) od.connectOwner(); };
+  const off = $("#uzOff", card);
+  if (off) off.onclick = () => { if (!confirm("Konto der neuen Ablage trennen?")) return; od.disconnectOwner(); render(); };
+  const stop = $("#uzStop", card);
+  if (stop) stop.onclick = async () => {
+    if (umzugRunning || !confirm("Umzug abbrechen?\n\nDie Sperre wird aufgehoben, die bisherige Ablage gilt weiter. Eine unvollständige Kopie in der neuen Ablage bleibt liegen und wird beim nächsten Versuch ersetzt.")) return;
+    try { await umzug.cancel(); toast("Umzug abgebrochen – die bisherige Ablage gilt weiter.", "info", 6000); sync.schedule(500); }
+    catch (e) { toast("Abbrechen nicht möglich: " + (e.message || e), "error", 8000); }
+    render();
+  };
+  const go = $("#uzGo", card);
+  if (go) go.onclick = () => startUmzug(gesperrt);
+}
+async function startUmzug(gesperrt, replace = false) {
+  if (umzugRunning) return;
+  const why = umzug.blocker();
+  if (why) { toast(why, "warn", 6000); return; }
+  if (!navigator.onLine) { toast("Der Umzug geht nur mit Internet.", "warn"); return; }
+  if (!replace && !confirm(`${gesperrt ? "Umzug fortsetzen" : "Umzug jetzt starten"}?\n\nDie bisherige Ablage wird gesperrt, dann werden alle Daten kopiert und geprüft. Das Fenster bis zum Ende geöffnet lassen.\n\nTipp: vorher alle anderen Nutzer auf „alle Rechte aus“ stellen.`)) return;
+  umzugRunning = true;
+  const stay = (e) => { e.preventDefault(); e.returnValue = ""; };
+  window.addEventListener("beforeunload", stay);
+  setBusy("Umzug wird vorbereitet …");
+  try {
+    const res = await umzug.run((txt) => setBusy("Umzug: " + txt), { replace });
+    setBusy("Umzug: Wechsel zur neuen Ablage …");
+    await sync.whenIdle(); await sync.run({ full: true });
+    setBusy(null);
+    alert(`Umzug abgeschlossen.\n\n${res.files} Dateien kopiert und geprüft. Alle Geräte wechseln beim nächsten Abgleich zur neuen Ablage.${res.warn.length ? "\n\nHinweise:\n" + res.warn.join("\n") : ""}\n\nDanach die Rechte wieder einschalten.`);
+  } catch (e) {
+    setBusy(null);
+    console.warn("Umzug", e);
+    if (e && e.exists && !replace) {
+      umzugRunning = false;
+      window.removeEventListener("beforeunload", stay);
+      if (confirm(`${e.message}\n\nZ. B. von einem abgebrochenen Versuch. In den Papierkorb verschieben und neu kopieren?`)) return await startUmzug(gesperrt, true);
+      return;
+    }
+    alert("Umzug nicht abgeschlossen: " + (e.message || e) + (S.state.umzug === "sperre" ? "\n\nDie bisherige Ablage bleibt gesperrt, bis der Umzug fortgesetzt oder abgebrochen wird." : ""));
+  } finally {
+    umzugRunning = false;
+    window.removeEventListener("beforeunload", stay);
+    render();
+  }
+}
+
 function renderSettings(app) {
   const s = sync.status;
   let odHtml;
@@ -3507,7 +3570,7 @@ function renderSettings(app) {
 
   app.appendChild(el(`<div class="page-head"><h1>Einstellungen</h1></div>`));
   app.appendChild(el(`<div class="card"><h3 class="section-title">Konto &amp; Ablage</h3>${odHtml}</div>`));
-  if (od.isConfigured() && od.isSignedIn()) renderRightsCard(app);
+  if (od.isConfigured() && od.isSignedIn()) { renderRightsCard(app); renderUmzugCard(app); }
   // E-Mail-Signatur für Mails aus der App (z. B. Bühnen abmelden) – je Konto, auf allen Geräten
   // Das Feld zeigt immer die Signatur, die verwendet wird: automatisch (aus dem Microsoft-Profil) oder die selbst geänderte.
   const auto = autoSignature();

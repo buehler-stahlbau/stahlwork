@@ -532,6 +532,7 @@ async function syncRights(depth = 0) {
     }
     // Umzug der Ablage (vom Besitzer eingeleitet): während des Umzugs nichts schreiben, danach zur neuen Ablage wechseln
     const uz = data.umzug && typeof data.umzug === "object" ? data.umzug : null;
+    st.umzug = uz ? String(uz.state || "") : null; // für die Anzeige (Einstellungen)
     if (uz && uz.state === "sperre") throw umzugError("Die Daten werden gerade umgezogen – Eingaben bleiben auf dem Gerät und werden danach übertragen.");
     if (uz && uz.state === "fertig" && zielOk(uz.ziel) && uz.ziel.itemId !== (app ? app.id : ab && ab.itemId) && depth < 2) {
       await switchAblage(uz.ziel);

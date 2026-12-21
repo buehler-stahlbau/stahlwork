@@ -43,6 +43,7 @@ function json(it) {
   return o;
 }
 const deleted = [];
+const uploads = new Map();
 
 async function graph(route) {
   const req = route.request();
@@ -54,6 +55,14 @@ async function graph(route) {
   const user = String(req.headers()["authorization"] || "").replace(/^Bearer /, "") || OWNER;
   let path = decodeURIComponent(url.pathname);
   if (path.startsWith("/dl/")) { const it = items.get(path.slice(4)); return it ? route.fulfill({ status: 200, headers: CORS, body: it.content }) : err(404); }
+  if (path.startsWith("/upl/")) { // Upload in Teilen (Content-Range)
+    const [, , pid, nm, by] = url.pathname.split("/").map(decodeURIComponent);
+    const key = pid + "|" + nm; const buf = uploads.get(key) || [];
+    const r = (req.headers()["content-range"] || "").match(/bytes (\d+)-(\d+)\/(\d+)/);
+    buf.push(req.postDataBuffer()); uploads.set(key, buf);
+    if (r && Number(r[2]) + 1 >= Number(r[3])) { uploads.delete(key); return ok(json(putFile(pid, nm, Buffer.concat(buf), by)), 201); }
+    return ok({ nextExpectedRanges: [] }, 202);
+  }
   path = path.replace(/^\/v1\.0/, "");
   if (path === "/me") return ok({ displayName: user, mail: user, userPrincipalName: user, givenName: "", surname: "" });
   let drive;
@@ -80,6 +89,7 @@ async function graph(route) {
     const rest = m[2];
     if (!it) return err(404);
     let mm;
+    if ((mm = rest.match(/^:\/(.+?):\/createUploadSession$/)) && method === "POST") return ok({ uploadUrl: "https://graph.microsoft.com/upl/" + it.id + "/" + encodeURIComponent(mm[1]) + "/" + encodeURIComponent(user) });
     if ((mm = rest.match(/^:\/(.+?):\/content$/)) && method === "PUT") {
       const ex = child(it.id, mm[1]);
       if (ifMatch && ex && ex.eTag !== ifMatch) return err(412);
@@ -124,7 +134,7 @@ const FAKE_MSAL = `window.msal = (function(){
     constructor() {}
     async initialize() {}
     async handleRedirectPromise() { return null; }
-    getAllAccounts() { return [acc()]; }
+    getAllAccounts() { const o = localStorage.getItem("__owner"); return o ? [acc(), { username: o, name: localStorage.getItem("__ownerName") || o, homeAccountId: o, localAccountId: o }] : [acc()]; }
     setActiveAccount() {}
     getActiveAccount() { return acc(); }
     async acquireTokenSilent(o) { return { accessToken: (o && o.account && o.account.username) || acc().username }; }
@@ -161,4 +171,4 @@ async function waitSync(page, ms = 20000) {
 const OUT = require("path").join(__dirname, "out");
 require("fs").mkdirSync(OUT + "/shots", { recursive: true }); require("fs").mkdirSync(OUT + "/dl", { recursive: true });
 const assert = (c, msg) => { if (!c) throw new Error("FEHLER: " + msg); console.log("  ✓ " + msg); };
-module.exports = { OUT, chromium, BASE, OWNER, items, findByPath, children, putFile, ensurePath, pathOf, newDevice, waitSync, assert, deleted, CORS };
+module.exports = { OUT, chromium, BASE, OWNER, items, drives, driveOf, findByPath, children, putFile, ensurePath, pathOf, newDevice, waitSync, assert, deleted, CORS };

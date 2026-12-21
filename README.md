@@ -195,6 +195,13 @@ Baustelle/                           Bautagesbericht (seit 3.46), eigene Freigab
   jedes Gerät wechselt selbst zur neuen Ablage, stellt die gespeicherten OneDrive-Kennungen anhand der Zuordnungsdatei
   (`mapId`, `{ format: "stahlwork-umzug", map: { alt: neu } }`) um und führt lokale Eingaben mit dem neuen Stand
   zusammen; ohne Freigabe der neuen Ablage erscheint „Zugang wird noch eingerichtet“. Die alte Ablage bleibt als Sicherung.
+- **Umzugswerkzeug** (seit 3.47, js/umzug.js): Einstellungen → Karte „Umzug in eine neue Ablage“ (PC; Besitzer der bisherigen
+  Ablage oder Admin). Konto der neuen Ablage verbinden (zweites Konto, wie das Besitzer-Konto), „Umzug starten“: Abgleich,
+  Sperre, Ordnerbaum kopieren (über das Gerät), inzwischen Geändertes nachkopieren, Kennungen in allen .json ersetzen,
+  `bv-<Ordner>.json` umbenennen, Rechte übernehmen (bisheriger Besitzer wird Admin mit seinen Modulen, Freigaben neu),
+  Zuordnung als `_BV/umzug.json`, Zugriff auf den neuen Hauptordner (bzw. Rechte-Datei + `_BV` bei Ordner-Freigaben),
+  Vergleich (Anzahl, Größe ohne .json), dann `fertig`. Bei Fehlern bleibt die Sperre: fortsetzen (unvollständige Kopie
+  nach Rückfrage in den Papierkorb) oder abbrechen (Sperre weg, bisherige Ablage gilt weiter).
 - **Zugriffe je Ordner** (seit 3.43): Passend zu den Rechten setzt die App die Freigaben je Ordner (Rechte-Datei
   lesen, Admins bearbeiten; `_BV`, `_Geraete`, `nutzer` bearbeiten; BauDoc/BauMon mit Recht bearbeiten; BauTer
   bearbeiten bzw. lesen mit BauTer- oder BauMon-Recht; BauKon bearbeiten bzw. lesen; Baustelle bearbeiten mit BauTag). Setzen kann das nur der Besitzer der
