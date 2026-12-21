@@ -130,6 +130,17 @@ const tree = (rootId) => { const out = []; const walk = (id) => { for (const k o
   assert(H.roleOf(H.OWNER, H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest")) === "write" && H.roleOf(H.OWNER, H.findByPath("Stahlwork/BauMon", "drv-neufirmatest")) === "write", "A: Zugriffe wieder gesetzt");
   const sh = await pa.evaluate(async () => { const s = await import("/js/sync.js"); const S = (await import("/js/store.js")).S; return { k: s.status.kind, a: S.state.rights.admin }; });
   assert(sh.k === "idle" && sh.a, "A: Abgleich wieder ok, Admin");
+  { // Kennzeichen „Besitzer“: Admin mit verbundenem Besitzer-Konto (eigene Zeile + Gerätemeldung)
+    await syncNow(pa);
+    await pa.click("#menuBtn"); await pa.click('#drawerBv [data-sparte="bv"]'); await pa.waitForTimeout(200);
+    await pa.click("#menuBtn"); await pa.click("#drawerSettings"); await pa.waitForSelector(".rights-card"); await pa.waitForTimeout(800);
+    const own = await pa.$eval("tr[data-me] .r-user", (td) => td.textContent);
+    assert(/Besitzer/.test(own) && !/Admin/.test(own), "A: eigene Zeile „Besitzer“ (statt „Admin“)");
+    const devs = tree(H.findByPath("Stahlwork/_Geraete", "drv-neufirmatest").id).filter((x) => !x.folder).map((x) => JSON.parse(x.content.toString()));
+    assert(devs.some((d) => d.user === H.OWNER && d.owner === true), "Gerätemeldung von A: Besitzer-Konto verbunden");
+    const bRow = await pa.$eval('tr[data-mail="b@firma.test"] .r-user', (td) => td.textContent);
+    assert(!/Besitzer|Admin/.test(bRow), "B: kein Kennzeichen");
+  }
 
   console.log("[Anmeldung des Besitzer-Kontos abgelaufen und kein eigener Zugriff → Hinweis + Knopf, danach wieder ok]");
   strip(newRoot.id);

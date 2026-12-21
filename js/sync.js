@@ -690,11 +690,19 @@ async function syncDevice() {
   if (!st.deviceId || !/^[A-Za-z0-9_-]{6,64}$/.test(st.deviceId)) st.deviceId = newId();
   const user = String(acc.username || "").toLowerCase();
   const dv = st.deviceReport || {};
-  if (dv.v === APP_VERSION && dv.user === user && Date.now() - (dv.at || 0) < DEVICE_EVERY) return;
+  // Besitzer-Konto auf diesem Gerät verbunden (und gültig)? – für das Kennzeichen „Besitzer“ in der Benutzerliste (seit 3.49.1)
+  const own = ownerLinked();
+  if (dv.v === APP_VERSION && dv.user === user && !!dv.own === own && Date.now() - (dv.at || 0) < DEVICE_EVERY) return;
   const dir = await od.appDir("geraete", CONFIG.devicesFolder || "_Geraete");
-  const rec = { format: "stahlwork-geraet", version: 1, user, name: (st.prefs && st.prefs.profile && st.prefs.profile.name) || acc.name || "", device: deviceName(), app: APP_VERSION, at: Date.now() };
+  const rec = { format: "stahlwork-geraet", version: 1, user, name: (st.prefs && st.prefs.profile && st.prefs.profile.name) || acc.name || "", device: deviceName(), app: APP_VERSION, at: Date.now(), ...(own ? { owner: true } : {}) };
   await od.putJson(dir.id, `${st.deviceId}.json`, rec, null);
-  st.deviceReport = { v: APP_VERSION, user, at: rec.at };
+  st.deviceReport = { v: APP_VERSION, user, at: rec.at, own };
+}
+export function ownerLinked() {
+  const st = S.state, ab = od.getAblage();
+  if (!ab) return false; // eigene Ablage: Besitzer ohnehin
+  const o = od.ownerAccount();
+  return !!(o && !st.ownerAuthErr && st.ownerDriveOk === ab.driveId + "|" + String(o.username || "").toLowerCase());
 }
 // Übersicht (nur für Admins, beim Öffnen): alle gemeldeten Geräte
 export async function listDevices() {

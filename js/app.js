@@ -3396,10 +3396,11 @@ function renderRightsCard(app) {
   };
   const row = (mail, own) => {
     const rw = rowRights(mail);
-    const badge = own ? (ab ? "Admin" : "Besitzer") : admins.includes(mail) ? "Admin" : ""; // alle Admins gekennzeichnet (nicht nur die eigene Zeile)
+    // „Besitzer“: Besitzer der Ablage bzw. Admin, der auf einem Gerät das Besitzer-Konto verbunden hat (Admin selbst: Häkchen rechts)
+    const badge = (own ? !ab || sync.ownerLinked() : admins.includes(mail) && devsOf(mail).some((d) => d.owner)) ? "Besitzer" : "";
     const sErr = !own && st.shareErr && st.shareErr[mail];
     const pend = !own && (sErr || sync.sharePending(data, mail)) ? ` <span class="r-pend" title="${h(sErr ? "Freigabe fehlgeschlagen: " + sErr : "Der Zugriff auf die Daten wird beim nächsten Abgleich auf dem Gerät des Besitzers bzw. eines Admins mit verbundenem Besitzer-Konto angepasst.")}">${sErr ? "Freigabe fehlgeschlagen" : "Freigabe ausstehend"}</span>` : "";
-    return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""} tabindex="0" title="Bearbeiten"><td class="r-user"><div class="r-u"><span class="r-rc">${roleTags(mail)}</span><div class="r-ut"><span class="r-mail">${h(nameOf(mail))}</span>${badge ? ` <span class="p-badge">${badge}</span>` : ""}${pend}${devLines(mail, minV)}</div></div></td>
+    return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""} tabindex="0" title="Bearbeiten"><td class="r-user"><div class="r-u"><span class="r-rc">${roleTags(mail)}</span><div class="r-ut"><span class="r-mail">${h(nameOf(mail))}</span>${badge ? ` <span class="p-badge" title="${ab ? "Besitzer-Konto verbunden – setzt die Zugriffe passend zu den Rechten" : "Besitzer der Ablage"}">${badge}</span>` : ""}${pend}${devLines(mail, minV)}</div></div></td>
       ${RIGHT_MODS.map(([k]) => cell(rw, k)).join("")}${rw.admin ? `<td class="r-on">${ICO_OK}</td>` : `<td class="r-off">–</td>`}</tr>`;
   };
   const card = el(`<div class="card rights-card"><div class="r-head"><h3 class="section-title">Benutzer und Rechte</h3><button type="button" class="secondary small" id="rNew">+ Benutzer</button></div>
@@ -3448,7 +3449,7 @@ function renderRightsCard(app) {
     const ON = [["", "aus"], ["on", "an"]];
     const ds = isNew ? [] : devsOf(mail);
     const body = el(`<div class="mon-form r-form">
-        ${isNew ? `<label class="field-label" for="eMail">E-Mail (Anmeldename)</label><input type="email" id="eMail" class="e-mail" placeholder="${h((CONFIG.orgDomains || [])[0] ? "name@" + CONFIG.orgDomains[0] : "vorname.nachname@…")}" autocomplete="off">` : `<p class="r-who"><b>${h(nameOf(mail))}${self ? ` <span class="p-badge">${ab ? "Admin" : "Besitzer"}</span>` : ""}</b><span class="muted">${h(mail)}</span></p>`}
+        ${isNew ? `<label class="field-label" for="eMail">E-Mail (Anmeldename)</label><input type="email" id="eMail" class="e-mail" placeholder="${h((CONFIG.orgDomains || [])[0] ? "name@" + CONFIG.orgDomains[0] : "vorname.nachname@…")}" autocomplete="off">` : `<p class="r-who"><b>${h(nameOf(mail))}${self && (!ab || sync.ownerLinked()) ? ` <span class="p-badge">Besitzer</span>` : ""}</b><span class="muted">${h(mail)}</span></p>`}
         <label class="field-label">Rolle <span class="muted">(nur Kennzeichnung, ändert keine Rechte)</span></label>
         <div class="chips r-roles">${ROLES.map(([k, t]) => `<button type="button" class="chip role-chip role-${k.toLowerCase()} ${!isNew && sync.rolesOf(data, mail).includes(k) ? "on" : ""}" data-r="${k}"><b>${k}</b> ${t}</button>`).join("")}</div>
         <label class="field-label">Module</label>
