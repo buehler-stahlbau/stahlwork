@@ -204,7 +204,10 @@ BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „B
   Entwurf (seit 3.49.3): Das Formular speichert beim Schreiben laufend auf dem Gerät mit (`tagDrafts` je BV/Tag/Trupp bzw.
   je Bericht beim Ändern) – übersteht versehentliches Schließen, abgelaufene Anmeldung und Neuladen; „Weiterschreiben“,
   Hinweis „Entwurf vom … wiederhergestellt · verwerfen“; Abschicken löscht ihn. Trupps ohne verknüpften Richtmeister sind
-  in der Liste des Montageleiters gekennzeichnet („kein Richtmeister verknüpft“). PDF: nur Unterschrift Montage. Admins und Besitzer haben eigene Modul-Häkchen
+  in der Liste des Montageleiters gekennzeichnet („kein Richtmeister verknüpft“). Ist der Richtmeister laut BauMon an dem
+  Tag abwesend (Abwesenheit oder nicht eingeteilt), steht in der Zeile „Richtmeister abwesend (Grund)“; der Tag bleibt
+  beim Richtmeister unter „Fehlt noch“, bis jemand den Bericht schreibt. Im `auszug.json` steht nur `ra: "1"` ohne Grund
+  (Datenschutz). PDF: nur Unterschrift Montage. Admins und Besitzer haben eigene Modul-Häkchen
   (Besitzer: `ownerRights` in `rechte.json`). Die E-Mail-Signatur sehen nur Nutzer mit BauMon.
 - **Ordner-Verzeichnis** (seit 3.43): `ordner` in `rechte.json` (Kennungen von `_BV`, `_Geraete`, `BauDoc`,
   `BauDoc/_daten/nutzer`, `BauMon`, `BauKon`, `BauTer`, `BauTag`; pflegt der Besitzer bzw. ein Admin). Ist der Hauptordner nicht

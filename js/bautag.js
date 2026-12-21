@@ -126,8 +126,9 @@ export const keyOf = (x) => (x.bvNumber ? "#" + x.bvNumber : "n:" + String(x.bau
 export const siteLabel = (x) => [x.bvNumber, x.baustelle].filter(Boolean).join(" ") || "Baustelle";
 
 /* ---------- Planung je Tag (aus BauMon bzw. aus dem Auszug) ----------
-   [{ d, k, bv, n, t, tn, rm, p, g }] – Tag, Baustellen-Schlüssel, BV-Nr., Bezeichnung, Trupp-ID, Trupp-Name,
-   Richtmeister (Anmeldename oder ""), Anzahl Personen, Geräte */
+   [{ d, k, bv, n, t, tn, rm, ra, p, g }] – Tag, Baustellen-Schlüssel, BV-Nr., Bezeichnung, Trupp-ID, Trupp-Name,
+   Richtmeister (Anmeldename oder ""), Richtmeister an dem Tag abwesend (Art der Abwesenheit bzw. „frei“; im Auszug nur „1“,
+   ohne Grund), Anzahl Personen, Geräte. Der Bericht bleibt auch bei Abwesenheit dem Richtmeister zugeordnet. */
 let liveCache = { key: "", rows: [] };
 export function planLive() {
   const t = today();
@@ -138,7 +139,8 @@ export function planLive() {
   // Abwesenheiten je Person (schnell nachschlagen)
   const abw = new Map();
   for (const a of M.list("abwesenheiten")) { if (!a.monteurId) continue; if (!abw.has(a.monteurId)) abw.set(a.monteurId, []); abw.get(a.monteurId).push(a); }
-  const absent = (pid, d) => (abw.get(pid) || []).some((a) => a.von <= d && a.bis >= d);
+  const absOf = (pid, d) => (abw.get(pid) || []).find((a) => a.von <= d && a.bis >= d) || null;
+  const absent = (pid, d) => !!absOf(pid, d);
   const bueh = M.list("buehnen");
   const map = new Map();
   for (const e of M.list("einsaetze")) {
@@ -157,10 +159,13 @@ export function planLive() {
       const g = [];
       for (const b of site) if (b.von && b.bis && b.von <= d && b.bis >= d && !(b.abgemeldetAm && b.abgemeldetAm < d)) g.push(b.typ || "Hebebühne");
       if (e.kran) g.push(e.kran);
+      // Richtmeister an diesem Tag nicht da (krank, Urlaub … bzw. im Einsatz an dem Tag frei)
+      const fa = rm && f ? absOf(f.id, d) : null;
+      const ra = !rm || !f ? "" : fa ? String(fa.typ || "abwesend") : ((e.off || {})[f.id] || []).includes(d) ? "frei" : "";
       const id = `${d}|${k}|${e.truppId || ""}`;
       const cur = map.get(id);
-      if (cur) { cur.p += p; for (const x of g) if (!cur.g.includes(x)) cur.g.push(x); continue; }
-      map.set(id, { d, k, bv: e.bvNumber || "", n: e.baustelle || "", t: e.truppId || "", tn, rm, p, g: [...new Set(g)] });
+      if (cur) { cur.p += p; for (const x of g) if (!cur.g.includes(x)) cur.g.push(x); if (ra && !cur.ra) cur.ra = ra; continue; }
+      map.set(id, { d, k, bv: e.bvNumber || "", n: e.baustelle || "", t: e.truppId || "", tn, rm, ra, p, g: [...new Set(g)] });
     }
   }
   const rows = [...map.values()].sort((a, b) => a.d.localeCompare(b.d) || a.k.localeCompare(b.k) || a.tn.localeCompare(b.tn));
@@ -177,7 +182,7 @@ function cleanPlanRow(x) {
   if (!x || typeof x !== "object" || !DAY_RE.test(String(x.d || ""))) return null;
   const s = (v, n = 200) => (typeof v === "string" ? v.slice(0, n) : "");
   return { d: x.d, k: s(x.k, 220), bv: /^\d{5}$/.test(x.bv || "") ? x.bv : "", n: s(x.n), t: ID_RE.test(String(x.t || "")) ? x.t : "", tn: s(x.tn, 80) || "Trupp",
-    rm: s(x.rm, 120).toLowerCase(), p: Math.max(0, Math.min(99, Number(x.p) || 0)), g: Array.isArray(x.g) ? x.g.map((v) => s(v, 60)).filter(Boolean).slice(0, 10) : [] };
+    rm: s(x.rm, 120).toLowerCase(), ra: x.ra ? "1" : "", p: Math.max(0, Math.min(99, Number(x.p) || 0)), g: Array.isArray(x.g) ? x.g.map((v) => s(v, 60)).filter(Boolean).slice(0, 10) : [] };
 }
 
 /* ---------- Übersicht je Baustelle ---------- */
@@ -365,7 +370,7 @@ function fingerprint(str) {
 async function syncAuszug(dd, full) {
   const m = tag();
   if (useLive() && canAdmin()) { // nur wer BauMon bearbeiten darf, schreibt den Auszug (BauMon lesen: wie alle anderen lesen)
-    const tage = planLive();
+    const tage = planLive().map((r) => (r.ra ? { ...r, ra: "1" } : r)); // Abwesenheit ohne Grund (Datenschutz)
     const fp = fingerprint(JSON.stringify(tage));
     if (!full && m.auszugFp === fp) return;
     const remote = await od.getJson(dd.id, AUSZUG, { ifChanged: m.auszugEtag || null });

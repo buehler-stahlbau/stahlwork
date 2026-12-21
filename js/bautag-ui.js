@@ -122,7 +122,9 @@ function renderList(app) {
   else main.appendChild(U.el(`<div class="card"><p class="muted">Sobald in der Montageplanung Personen auf einem BV eingeteilt sind, erscheint es hier.</p></div>`));
 }
 
-const NO_RM = "Beim Truppführer ist in BauMon unter Personal kein Richtmeister mit Nutzer der App hinterlegt – bis dahin kann nur der Montageleiter den Bericht schreiben.";
+// Richtmeister an dem Tag abwesend (laut BauMon); Grund nur mit BauMon-Recht, im Auszug ohne Grund
+const RA_TXT = { urlaub: "Urlaub", krank: "krank", ausgleich: "Ausgleich", schulung: "Schulung", frei: "nicht eingeteilt" };
+const raText = (ra) => (RA_TXT[ra] ? `Richtmeister abwesend (${RA_TXT[ra]})` : "Richtmeister abwesend");
 function siteCard(x) {
   const t = today();
   const admin = T.canAdmin();
@@ -134,15 +136,15 @@ function siteCard(x) {
     const late = r.d < t;
     // Trupp ohne verknüpften Richtmeister: niemand außer dem Montageleiter kann den Bericht schreiben
     const noRm = !!(r.s && !r.s.rm);
-    const txt = r.s && hasDraft(x.k, r.d, r.s.t) ? "– Entwurf auf diesem Gerät –" : `– ${late ? "Bericht fehlt" : "heute offen"}${noRm ? " · kein Richtmeister verknüpft" : ""} –`;
-    return `<tr class="${late ? "miss" : "open"}" data-i="${i}"${noRm ? ` title="${h(NO_RM)}"` : ""}><td></td><td>${h(dayLabel(r.d))}</td><td>${h(verf(r))}</td><td>${r.s ? r.s.p : ""}</td><td>${h(txt)}</td><td><span class="tg-st ${late ? "miss" : "open"}">${late ? "fehlt" : "offen"}</span></td></tr>`;
+    const ra = r.s && r.s.ra ? ` · ${raText(r.s.ra)}` : "";
+    const txt = r.s && hasDraft(x.k, r.d, r.s.t) ? "– Entwurf auf diesem Gerät –" : `– ${late ? "Bericht fehlt" : "heute offen"}${noRm ? " · kein Richtmeister verknüpft" : ra} –`;
+    return `<tr class="${late ? "miss" : "open"}" data-i="${i}"><td></td><td>${h(dayLabel(r.d))}</td><td>${h(verf(r))}</td><td>${r.s ? r.s.p : ""}</td><td>${h(txt)}</td><td><span class="tg-st ${late ? "miss" : "open"}">${late ? "fehlt" : "offen"}</span></td></tr>`;
   };
   const range = x.first ? `Montage ${shortDate(x.first)}–${shortDate(x.last)}${x.last.slice(0, 4)}` : "";
   const card = U.el(`<div class="card tg-site"><div class="tg-head"><h3>${bvHead(x)}</h3><span class="grow"></span><div class="row">${admin ? `<button class="primary small" type="button" data-a="new">+ Bericht</button>` : ""}${T.canPdf() ? `<button type="button" class="secondary small g-pdf" data-a="pdf">PDF</button>` : ""}</div></div>
     <div class="muted tg-meta">${h([placeOf(x.bv), range].filter(Boolean).join(" · "))}</div>
     ${rows.length ? `<div class="tg-scroll"><table class="tg-tab"><colgroup><col class="c-nr"><col class="c-d"><col class="c-v"><col class="c-p"><col><col class="c-s"></colgroup>
     <thead><tr><th>Nr.</th><th>Datum</th><th>Verfasser</th><th>Pers.</th><th>Ausgeführte Arbeiten</th><th>Status</th></tr></thead><tbody>${rows.map(tr).join("")}</tbody></table></div>` : `<p class="muted">Noch keine Berichte.</p>`}
-    ${rows.some((r) => !r.r && r.s && !r.s.rm) ? `<p class="muted small-note">„kein Richtmeister verknüpft“: ${h(NO_RM)}</p>` : ""}
     <p class="muted small-note">${admin ? "Zeile antippen: Bericht ansehen, ändern oder löschen – auch abgeschickte." : "Zeile antippen: Bericht ansehen."}</p></div>`);
   for (const trEl of card.querySelectorAll("tr[data-i]")) trEl.onclick = () => {
     const r = rows[Number(trEl.dataset.i)];
