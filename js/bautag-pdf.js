@@ -9,7 +9,7 @@ import { pdfSafe, ensureLogo, logoRatio } from "./pdf.js";
 import { formatDateTimeDE, sanitizeName, personName } from "./util.js";
 import { creatorName } from "./store.js";
 import { getAccount } from "./onedrive.js";
-import { userName } from "./pl.js";
+import { userName, nameKnown } from "./pl.js";
 import { WX } from "./bautag.js";
 
 const RED = [202, 50, 45], DARK = [40, 40, 38], GRAY = [71, 70, 66], MUTED = [125, 124, 119], LINE = [222, 222, 219];
@@ -77,7 +77,7 @@ export async function buildTagPdf({ site, reps, labels, from, to, gesamt = false
     y += 5; hair(ML, y, MR, LINE, 0.8); y += 12;
   };
   th();
-  const who = (r) => (r.byName && personName(r.byName)) || userName(r.by) || "";
+  const who = (r) => (r.by && (nameKnown(r.by) || !r.byName) ? userName(r.by) : personName(r.byName || "")) || "";
   for (const r of reps) {
     if (y > BOTTOM) { pdf.addPage(); y = header(false, "Übersicht (Fortsetzung)"); th(); }
     let x = ML;
@@ -131,7 +131,7 @@ export async function buildTagPdf({ site, reps, labels, from, to, gesamt = false
   /* ---------- Fußzeile ---------- */
   const total = pdf.getNumberOfPages();
   const created = formatDateTimeDE(new Date());
-  const by = creatorName(getAccount());
+  const by = userName((getAccount() || {}).username) || creatorName(getAccount());
   for (let n = 1; n <= total; n++) {
     pdf.setPage(n);
     hair(ML, FOOT_Y - 9, MR);

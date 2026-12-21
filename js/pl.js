@@ -22,7 +22,7 @@ export function nameFromMail(mail) {
 // Namen von Personen überall einheitlich „Nachname, V.“ (seit 3.49, vorher „Nachname, Vorname“)
 export const lastFirst = personName;
 // angezeigter PL eines BV: Nutzer der App als „Nachname, V.“; ältere freie Namen wie eingetragen (mit Komma ebenfalls kurz)
-export function plName(p) { return p && p.pl ? (p.plMail || String(p.pl).includes(",") ? personName(p.pl) : p.pl) : ""; }
+export function plName(p) { return p && p.pl ? (p.plMail ? userName(p.plMail, nameKnown(p.plMail) ? "" : p.pl) : String(p.pl).includes(",") ? personName(p.pl) : p.pl) : ""; }
 // Terminplan (PDF): wie überall
 export const plShort = plName;
 function me() { return String((od.getAccount && od.getAccount() || {}).username || "").toLowerCase(); }
@@ -43,11 +43,53 @@ export function loadPlNames(listDevices, onDone) {
   }).catch((e) => console.warn("PL-Namen", e)).finally(() => { loading = false; });
 }
 
-// Name eines Nutzers der App als „Nachname, V.“: vom Gerät gemeldet, eigenes Profil, sonst aus dem Anmeldenamen
-export function userName(mail, devName = "") {
-  const st = S.state, m = String(mail || "").toLowerCase();
+// voller Name eines Nutzers der App: vom Gerät gemeldet, eigenes Profil, sonst aus dem Anmeldenamen
+function fullName(m, hint = "") {
+  const st = S.state;
   const known = (st.plNames && st.plNames.names) || {};
-  return lastFirst(devName || known[m] || (m === me() && st.prefs && st.prefs.profile && st.prefs.profile.name) || nameFromMail(m));
+  return String(hint || known[m] || (m === me() && st.prefs && st.prefs.profile && st.prefs.profile.name) || nameFromMail(m)).trim().replace(/\s+/g, " ");
+}
+// voller Name bekannt (nicht nur aus dem Anmeldenamen geraten)?
+export function nameKnown(mail) {
+  const st = S.state, m = String(mail || "").toLowerCase();
+  return !!(((st.plNames && st.plNames.names) || {})[m] || (m === me() && st.prefs && st.prefs.profile && st.prefs.profile.name));
+}
+const split = (n) => { const i = n.indexOf(","); if (i >= 0) return [n.slice(0, i).trim(), n.slice(i + 1).trim()]; const w = n.split(" "); return w.length < 2 ? [n, ""] : [w[w.length - 1], w[0]]; };
+// alle bekannten Nutzer der App (Rechte-Datei, Geräteliste, eigenes Konto, eingetragene PL)
+function knownMails() {
+  const st = S.state, d = st.rightsData || {}, out = new Set();
+  for (const m of [...Object.keys(d.users || {}), ...(d.admins || []), ...Object.keys((st.plNames && st.plNames.names) || {}), me()]) if (m) out.add(String(m).toLowerCase());
+  for (const p of allProjects()) if (p.plMail) out.add(String(p.plMail).toLowerCase());
+  return [...out].filter((m) => mailRe.test(m));
+}
+// „Nachname, V.“ – bei gleichem Nachnamen so viele Buchstaben des Vornamens wie nötig („Müller, Ma.“ / „Müller, Mo.“)
+let memo = null, memoAt = 0;
+function labels() {
+  if (memo && Date.now() - memoAt < 1500) return memo;
+  const ps = knownMails().map((m) => { const [l, f] = split(fullName(m)); return { m, l, f }; });
+  memo = new Map(ps.map((x) => [x.m, label(x, ps)]));
+  memoAt = Date.now();
+  return memo;
+}
+function label(x, ps) {
+  const f = x.f.replace(/^[^A-Za-zÀ-ÖØ-öø-ÿ]+/, "");
+  if (!f) return x.l;
+  const lk = x.l.toLowerCase(), fk = f.toLowerCase();
+  const others = ps.filter((o) => o.m !== x.m && o.l.toLowerCase() === lk).map((o) => o.f.replace(/^[^A-Za-zÀ-ÖØ-öø-ÿ]+/, "").toLowerCase());
+  let k = 1;
+  while (k < f.length && others.some((o) => o.startsWith(fk.slice(0, k)))) k++;
+  const pre = f.charAt(0).toUpperCase() + f.slice(1, k).toLowerCase();
+  return x.l + ", " + pre + (k < f.length || f.length === 1 ? "." : "");
+}
+// Name eines Nutzers der App als „Nachname, V.“ (eindeutig unter allen bekannten Nutzern)
+export function userName(mail, devName = "") {
+  const m = String(mail || "").toLowerCase();
+  if (!m) return "";
+  const hit = !devName && labels().get(m);
+  if (hit) return hit;
+  const x = (() => { const [l, f] = split(fullName(m, devName)); return { m, l, f }; })();
+  const ps = [...knownMails().filter((o) => o !== m).map((o) => { const [l, f] = split(fullName(o)); return { m: o, l, f }; }), x];
+  return label(x, ps);
 }
 // kurz „Nachname, V.“ (Benutzerliste) – seit 3.49 ohnehin überall so
 export const shortName = personName;

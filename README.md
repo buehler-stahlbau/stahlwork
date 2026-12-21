@@ -162,7 +162,9 @@ BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „B
   Bühnen-Reiter (seit 3.45.7): „Im Einsatz“ (Mietbeginn erreicht), „Geplant“ (späterer Mietbeginn, mit Mietbeginn in der Zeile)
   und „Abgemeldet (letzte 14 Tage)“ als Klapp-Karten, standardmäßig zu. Klapp-Karten sind app-weit einheitlich
   (`.fold`/`.fold-head`/`.fold-body`, `FOLD_ICO`/`foldToggle` in util.js; z. B. auch BauTer-Auswertung „Je Woche“).
-- **Namen** (seit 3.49): Nutzer der App erscheinen überall als „Nachname, V.“ (Listen, Auswahl, „von …“, PDFs; `personName` in util.js).
+- **Namen** (seit 3.49): Nutzer der App erscheinen überall als „Nachname, V.“ (Listen, Auswahl, „von …“, PDFs; `userName` in pl.js).
+  Gleicher Nachname: so viele Buchstaben des Vornamens wie nötig („Müller, Ma.“ / „Müller, Mo.“). Monteure, Maler,
+  Konstrukteure, Leiharbeiter bleiben freier Text; mit einem Konto verknüpfte Richtmeister heißen wie das Konto.
   Die E-Mail-Signatur behält den vollen Namen.
 - **Projektleiter** (seit 3.37): Grunddatum des BV in `_BV/bauvorhaben.json` (`pl`, `plMail`, `plAt` mit eigenem
   Zeitpunkt), änderbar im BV-Fenster und in BauTer. Wer als PL eingetragen wird, bekommt das BV als Favorit und einen Hinweis.

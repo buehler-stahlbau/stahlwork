@@ -11,7 +11,7 @@ import { buildPlanPdf } from "./baumon-pdf.js";
 import { HOL_SHORT, schoolHoliday } from "./plan-core.js";
 import { abwListHtml, wireAbwList } from "./abw-list.js";
 import * as T from "./bauter.js";
-import { plName, userName, plField } from "./pl.js";
+import { plName, userName, plField, nameKnown } from "./pl.js";
 import * as od from "./onedrive.js";
 let monAbwAll = false; // Personal → Abwesenheit: alle statt der nächsten 14 Tage
 
@@ -2092,7 +2092,8 @@ function editAppUser(p) {
       const other = mail && M.list("monteure").find((x) => x.id !== p.id && x.user === mail);
       if (other && !confirm(`${userName(mail)} ist schon mit ${other.name} verknüpft.\n\nVerknüpfung zu ${p.name} wechseln?`)) return false;
       if (other) M.put("monteure", { ...other, user: "" });
-      if ((p.user || "") !== mail) M.put("monteure", { ...p, user: mail });
+      // verknüpft: Name wie überall bei Nutzern der App („Nachname, V.“); ohne Verknüpfung bleibt der freie Name
+      if ((p.user || "") !== mail || (mail && p.name !== userName(mail))) M.put("monteure", { ...p, user: mail, ...(mail ? { name: userName(mail) } : {}) });
       changed();
     } },
   ]);
@@ -2122,7 +2123,12 @@ export function renderMonPersonal(app) {
   const tn = tCard.querySelector("#truppNew"); if (tn) tn.onclick = () => editTrupp(null);
   U.$$("[data-tid]", tCard).forEach((b) => { b.onclick = () => editTrupp(M.get("trupps", b.dataset.tid)); });
 
-  // Personen
+  // Personen – verknüpfte Richtmeister heißen wie das Konto („Nachname, V.“); nachziehen, wenn der volle Name bekannt ist
+  if (!ro) {
+    let upd = false;
+    for (const m of M.list("monteure")) if (m.user && M.kind(m) === "rm" && nameKnown(m.user) && m.name !== userName(m.user)) { M.put("monteure", { ...m, name: userName(m.user) }); upd = true; }
+    if (upd) U.schedule();
+  }
   const all = M.sortedMonteure(true);
   const isRm = (m) => M.kind(m) === "rm";
   const row = (m) => `<div class="mon-mrow ${m.aktiv === false ? "off" : ""}" data-person="${h(m.id)}"><span>${h(m.name)}${m.aktiv === false ? ' <span class="muted">(inaktiv)</span>' : ""}${isRm(m) ? `<small class="m-user">${m.user ? "Nutzer der App: " + h(userName(m.user)) : "kein Nutzer der App"}</small>` : ""}</span>

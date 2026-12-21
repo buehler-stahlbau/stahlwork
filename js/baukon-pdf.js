@@ -9,6 +9,7 @@ import { addDays, mondayOf, isoWeek, wdName, shortDate, holiday, today, schoolHo
 import { pdfSafe, ensureLogo, logoRatio } from "./pdf.js";
 import { formatDateTimeDE } from "./util.js";
 import { creatorName } from "./store.js";
+import { userName } from "./pl.js";
 import { getAccount } from "./onedrive.js";
 
 const RED = [202, 50, 45], DARK = [40, 40, 38], GRAY = [71, 70, 66], MUTED = [125, 124, 119], LINE = [222, 222, 219], WEEK = [120, 118, 112];
@@ -224,7 +225,7 @@ export async function buildKonPdf({ start: from, weeks = 5 }) {
   /* ---------- Fußzeile ---------- */
   const total = pdf.getNumberOfPages();
   const created = formatDateTimeDE(new Date());
-  const by = creatorName(getAccount());
+  const by = userName((getAccount() || {}).username) || creatorName(getAccount());
   for (let n = 1; n <= total; n++) {
     pdf.setPage(n);
     hair(ML, FOOT_Y - 9, W - ML);

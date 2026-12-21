@@ -18,7 +18,7 @@ import {
 } from "./store.js";
 import { loadPdfJs, inspectPdf, isPdfFile } from "./anlage.js";
 import { captureSignature } from "./signature.js";
-import { plField, setPl, loadPlNames, plName, userName, shortName } from "./pl.js";
+import { plField, setPl, loadPlNames, plName, userName } from "./pl.js";
 import { captureFromWebcam, hasWebcam, isMobileDevice } from "./camera.js";
 import { contentCode, sigValid, validSignatures, normalizeCode, isSafeSig } from "./integrity.js";
 import { searchPlaces, geoValid, loadLeaflet, TILE_URL, TILE_ATTRIBUTION } from "./geo.js";
@@ -3342,7 +3342,7 @@ function renderRightsCard(app) {
   const me = String((od.getAccount() || {}).username || "").toLowerCase();
   const admins = (data.admins || []).map((x) => String(x).toLowerCase());
   // Name „Nachname, V.“ (vom Gerät, sonst aus der Mail); die Mail steht erst im Fenster
-  const nameOf = (mail) => userName(mail, (devsOf(mail)[0] || {}).name || "");
+  const nameOf = (mail) => userName(mail);
   const users = Object.entries(data.users || {}).filter(([mail]) => mail !== me).sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0]), "de", { sensitivity: "base" })); // eigene Zeile steht oben
   const ROLES = [["GL", "Geschäftsleitung"], ["PL", "Projektleiter"], ["ML", "Montageleiter"], ["RM", "Richtmeister"]];
   const roleTags = (mail) => sync.rolesOf(data, mail).map((k) => `<span class="role-tag role-${k.toLowerCase()}" title="${h(ROLES.find((x) => x[0] === k)[1])}">${k}</span>`).join("");
@@ -3363,7 +3363,7 @@ function renderRightsCard(app) {
     const badge = own ? (ab ? "Admin" : "Besitzer") : "";
     const sErr = !own && st.shareErr && st.shareErr[mail];
     const pend = !own && (sErr || sync.sharePending(data, mail)) ? ` <span class="r-pend" title="${h(sErr ? "Freigabe fehlgeschlagen: " + sErr : "Der Zugriff auf die Daten wird beim nächsten Abgleich auf dem Gerät des Besitzers bzw. eines Admins mit verbundenem Besitzer-Konto angepasst.")}">${sErr ? "Freigabe fehlgeschlagen" : "Freigabe ausstehend"}</span>` : "";
-    return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""} tabindex="0" title="Bearbeiten"><td class="r-user"><span class="r-mail">${h(shortName(nameOf(mail)))}</span>${roleTags(mail)}${badge ? ` <span class="p-badge">${badge}</span>` : ""}${pend}${devLines(mail, minV)}</td>
+    return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""} tabindex="0" title="Bearbeiten"><td class="r-user"><span class="r-mail">${h((nameOf(mail)))}</span>${roleTags(mail)}${badge ? ` <span class="p-badge">${badge}</span>` : ""}${pend}${devLines(mail, minV)}</td>
       ${RIGHT_MODS.map(([k]) => cell(rw, k)).join("")}${rw.admin ? `<td class="r-on">${ICO_OK}</td>` : `<td class="r-off">–</td>`}</tr>`;
   };
   const card = el(`<div class="card rights-card"><div class="r-head"><h3 class="section-title">Benutzer und Rechte</h3><button type="button" class="secondary small" id="rNew">+ Benutzer</button></div>
@@ -3563,7 +3563,7 @@ function renderSettings(app) {
   } else {
     const acc = od.getAccount();
     odHtml = `
-      <p>Angemeldet als <strong>${h(personName(acc.name) || acc.username)}</strong><br><span class="muted">${h(acc.username || "")}</span></p>
+      <p>Angemeldet als <strong>${h(userName(acc.username) || personName(acc.name) || acc.username)}</strong><br><span class="muted">${h(acc.username || "")}</span></p>
       ${s.kind === "signedout" ? `<div class="auth-expired"><p><strong>Anmeldung abgelaufen.</strong> Es wird gerade nicht synchronisiert – Änderungen bleiben auf dem Gerät und werden nach dem Anmelden hochgeladen.</p>
         <button class="primary" id="relogin" type="button">Neu anmelden</button></div>` : ""}
       <p class="muted">Ablage: ${od.getAblage() ? `gemeinsame Ablage von ${h(od.getAblage().owner || "Kollege")} › ${h(CONFIG.appFolder)}` : `eigene Ablage › ${h(CONFIG.appFolder)}`}<br>
