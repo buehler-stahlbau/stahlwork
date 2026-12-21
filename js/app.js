@@ -3481,7 +3481,8 @@ function renderRightsCard(app) {
 let umzugRunning = false, umzugOpen = false;
 function renderUmzugCard(app) {
   const st = S.state;
-  if (!bvMod.isPc() || (od.getAblage() && !(st.rights && st.rights.admin))) return;
+  // nur in der eigenen Ablage (Besitzer); in einer gemeinsamen Ablage nur, solange ein Umzug unterbrochen ist (Abbrechen)
+  if (!bvMod.isPc() || (od.getAblage() && !(st.umzug === "sperre" && st.rights && st.rights.admin))) return;
   const t = od.target.account();
   const gesperrt = st.umzug === "sperre";
   const open = gesperrt || umzugOpen;

@@ -108,7 +108,7 @@ const tree = (rootId) => { const out = []; const walk = (id) => { for (const k o
   assert(sa.kind === "idle" && sa.admin && sa.mon, "A: Abgleich ok, Admin, BauMon (" + sa.kind + " " + (sa.msg || "") + ")");
   assert(sa.p && sa.p.remote && sa.p.remote.folderId === folderNew && (sa.p.docs || []).some((d) => d.title === "Rohbau OG"), "A: BV mit Doku in der neuen Ablage");
   await pa.click("#menuBtn"); await pa.click("#drawerSettings"); await pa.waitForSelector(".rights-card");
-  assert(await pa.locator(".umzug-card #uzStop").count() === 0, "keine Sperre mehr angezeigt");
+  assert(await pa.locator(".umzug-card").count() === 0, "Umzug-Karte weg (gemeinsame Ablage)");
 
   console.log("[B wechselt beim nächsten Abgleich, lokale Eingabe kommt mit]");
   await syncNow(pb); await syncNow(pb);

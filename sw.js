@@ -5,7 +5,7 @@
    bei fehlendem Netz der zwischengespeicherte Stand.
    Bei jeder neuen Version CACHE hochzählen.
 ========================================================= */
-const CACHE = "stahlwork-3.47.2-1";
+const CACHE = "stahlwork-3.47.2-2";
 const ASSETS = [
   "./",
   "./index.html",
