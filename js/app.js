@@ -3396,7 +3396,7 @@ function renderRightsCard(app) {
   };
   const row = (mail, own) => {
     const rw = rowRights(mail);
-    const badge = own ? (ab ? "Admin" : "Besitzer") : "";
+    const badge = own ? (ab ? "Admin" : "Besitzer") : admins.includes(mail) ? "Admin" : ""; // alle Admins gekennzeichnet (nicht nur die eigene Zeile)
     const sErr = !own && st.shareErr && st.shareErr[mail];
     const pend = !own && (sErr || sync.sharePending(data, mail)) ? ` <span class="r-pend" title="${h(sErr ? "Freigabe fehlgeschlagen: " + sErr : "Der Zugriff auf die Daten wird beim nächsten Abgleich auf dem Gerät des Besitzers bzw. eines Admins mit verbundenem Besitzer-Konto angepasst.")}">${sErr ? "Freigabe fehlgeschlagen" : "Freigabe ausstehend"}</span>` : "";
     return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""} tabindex="0" title="Bearbeiten"><td class="r-user"><div class="r-u"><span class="r-rc">${roleTags(mail)}</span><div class="r-ut"><span class="r-mail">${h(nameOf(mail))}</span>${badge ? ` <span class="p-badge">${badge}</span>` : ""}${pend}${devLines(mail, minV)}</div></div></td>
