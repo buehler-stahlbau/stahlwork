@@ -173,10 +173,10 @@ const FAKE_MSAL = `window.msal = (function(){
     getAllAccounts() { const o = localStorage.getItem("__owner"); return o ? [acc(), { username: o, name: localStorage.getItem("__ownerName") || o, homeAccountId: o, localAccountId: o }] : [acc()]; }
     setActiveAccount() {}
     getActiveAccount() { return acc(); }
-    async acquireTokenSilent(o) { const u = (o && o.account && o.account.username) || acc().username; if (localStorage.getItem("__ownerFail") === "1" && u === localStorage.getItem("__owner")) throw new InteractionRequiredAuthError("abgelaufen"); return { accessToken: u }; }
+    async acquireTokenSilent(o) { window.__silentOpts = o; if (localStorage.getItem("__hangSilent") === "1") return new Promise(() => {}); const u = (o && o.account && o.account.username) || acc().username; if (localStorage.getItem("__ownerFail") === "1" && u === localStorage.getItem("__owner")) throw new InteractionRequiredAuthError("abgelaufen"); return { accessToken: u }; }
     loginRedirect() {} logoutRedirect() {}
   }
-  return { PublicClientApplication, InteractionRequiredAuthError };
+  return { PublicClientApplication, InteractionRequiredAuthError, CacheLookupPolicy: { Default: 0, AccessToken: 1, AccessTokenAndRefreshToken: 2 } };
 })();`;
 
 async function newDevice(browser, { user = OWNER, name = "Nutzer, Test", viewport = { width: 1300, height: 900 }, mobile = false } = {}) {

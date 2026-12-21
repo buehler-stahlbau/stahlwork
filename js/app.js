@@ -3928,7 +3928,10 @@ function versionMismatch() {
   return true;
 }
 
+let slowInit = false;
 (async function init() {
+  // im versteckten Anmeldefenster von Microsoft (iframe) nie die App starten – sonst startet sie dort ein zweites Mal
+  if (window.self !== window.top) { window.__appReady = true; return; }
   if (versionMismatch()) return;
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
   // zuerst: Offline-Speicher/Updates – damit ein Update auch dann ankommt, wenn der Start hängt
@@ -3971,7 +3974,10 @@ function versionMismatch() {
   try {
     window.__bootStep = "Anmeldung vorbereiten";
     // Anmeldung vorbereiten – höchstens 10 s warten, damit die App nie an dieser Stelle hängen bleibt
-    await Promise.race([od.init(), new Promise((_, rej) => setTimeout(() => rej(new Error("Zeitüberschreitung")), 10000))]);
+    const ip = od.init();
+    // langsames Netz nach der Anmeldung: kommt die Antwort von Microsoft später doch noch, mit Konto neu starten
+    ip.then((acc) => { if (acc && slowInit) location.replace(location.pathname + location.search); }, () => {});
+    await Promise.race([ip, new Promise((_, rej) => setTimeout(() => { slowInit = true; rej(new Error("Zeitüberschreitung")); }, 10000))]);
   } catch (e) {
     console.warn("Anmeldung", e);
     loginError = "Anmeldung fehlgeschlagen: " + (e.message || e);

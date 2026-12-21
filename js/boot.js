@@ -4,6 +4,7 @@
    erscheint nach kurzer Zeit ein Hinweis mit "Neu laden". Dabei wird nur der
    Offline-Speicher der App-Dateien erneuert – die eigenen Daten bleiben erhalten. */
 (function () {
+  try { if (window.self !== window.top) return; } catch (e) { return; } // verstecktes Anmeldefenster: kein Startwächter
   var shown = false;
   function repair() {
     var done = function () { location.replace(location.pathname + location.search); }; // ohne alten Anmelde-Code in der Adresse

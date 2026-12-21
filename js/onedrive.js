@@ -106,24 +106,46 @@ let ownerAcc = null;
 export function ownerAccount() { return ownerAcc; }
 export function connectOwner() {
   try { localStorage.setItem(CONNECT_KEY, "1"); if (account) localStorage.setItem(MAIN_KEY, account.username); } catch {}
-  return pca.loginRedirect({ scopes: CONFIG.scopes, prompt: "select_account" });
+  return redirectLogin({ scopes: CONFIG.scopes, prompt: "select_account" });
 }
 export function disconnectOwner() { ownerAcc = null; try { localStorage.removeItem(OWNER_KEY); } catch {} }
 async function getOwnerToken(forceRefresh = false) {
   if (!pca || !ownerAcc) throw new AuthRequired();
-  try { return (await pca.acquireTokenSilent({ scopes: CONFIG.scopes, account: ownerAcc, forceRefresh })).accessToken; }
+  try { return (await silent({ scopes: CONFIG.scopes, account: ownerAcc, forceRefresh })).accessToken; }
   catch (e) { const a = new AuthRequired(); a.owner = true; throw a; }
+}
+/* Anmeldedaten still erneuern – nur aus dem Speicher bzw. über das Erneuerungs-Token, NIE über ein verstecktes Fenster:
+   Microsoft lädt dafür die Stahlwork-Seite unsichtbar im Hintergrund, die dort selbst wieder startet (Handy: Dauerschleife).
+   Läuft die Anmeldung ab (Firmenvorgabe: täglich), kommt direkt „Neu anmelden“. Höchstens 20 s warten. */
+const SILENT_WAIT = 20000;
+function silent(req) {
+  const pol = window.msal && window.msal.CacheLookupPolicy;
+  const r = pol && pol.AccessTokenAndRefreshToken !== undefined ? { ...req, cacheLookupPolicy: pol.AccessTokenAndRefreshToken } : req;
+  let t;
+  return Promise.race([
+    pca.acquireTokenSilent(r),
+    new Promise((_, rej) => { t = setTimeout(() => rej(new GraphError(0, "Keine Verbindung zum Server")), SILENT_WAIT); }),
+  ]).finally(() => clearTimeout(t));
+}
+// Anmeldung starten; hängt noch eine abgebrochene Anmeldung (z. B. App während der Anmeldung geschlossen), diese verwerfen
+async function redirectLogin(req) {
+  try { return await pca.loginRedirect(req); }
+  catch (e) {
+    if (!/interaction_in_progress/.test((e && e.errorCode) || "")) throw e;
+    try { for (const s of [sessionStorage, localStorage]) for (const k of Object.keys(s)) if (/interaction\.status/.test(k)) s.removeItem(k); } catch {}
+    return pca.loginRedirect(req);
+  }
 }
 // darf dieses Gerät die Zugriffe setzen? eigenes OneDrive (Besitzer) oder verbundenes Besitzer-Konto
 export function canManageShares() { return !ablage || !!ownerAcc; }
 
 export function login() {
-  return pca.loginRedirect({ scopes: scopes(), prompt: "select_account" });
+  return redirectLogin({ scopes: scopes(), prompt: "select_account" });
 }
 // Anmeldung abgelaufen (z. B. iPhone nach einiger Zeit): mit demselben Konto neu anmelden,
 // meist ohne Passwort, weil Microsoft die Sitzung noch kennt
 export function relogin() {
-  return pca.loginRedirect({ scopes: scopes(), loginHint: account ? account.username : undefined });
+  return redirectLogin({ scopes: scopes(), loginHint: account ? account.username : undefined });
 }
 export function logout() {
   disconnectOwner();
@@ -134,9 +156,10 @@ export function logout() {
 async function getToken(forceRefresh = false) {
   if (!pca || !account) throw new AuthRequired();
   try {
-    const r = await pca.acquireTokenSilent({ scopes: scopes(), account, forceRefresh });
+    const r = await silent({ scopes: scopes(), account, forceRefresh });
     return r.accessToken;
   } catch (e) {
+    if (e instanceof GraphError) throw e; // keine Antwort: später erneut versuchen
     if (
       (window.msal.InteractionRequiredAuthError && e instanceof window.msal.InteractionRequiredAuthError) ||
       /interaction_required|login_required|consent_required|no_tokens_found/.test(e && e.errorCode || "")
