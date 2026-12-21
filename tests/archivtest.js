@@ -96,14 +96,24 @@ const syncNow = (pg) => pg.evaluate(async () => (await import("/js/sync.js")).ru
   assert(await pa.locator('.list-card:not(.arch-old) .archive-item:has-text("26042")').count() === 0, "… und nicht doppelt in der Liste");
   assert(/archiviert am \d\d\.\d\d\.\d{4}(?! von)/.test(await pa.locator('.arch-old .archive-item').textContent()), "ohne „von“ bei älteren Daten");
   await pa.screenshot({ path: H.OUT + "/shots/archiv-a.png", fullPage: true });
-  console.log("[Archivdatum unbekannt: aus BV-Nr. geschätzt]");
-  const est = await pa.evaluate(async () => { const B = await import("/js/bv-module.js"); const d = (n) => new Date(B.estArchived({ number: n })); return { a: d("19001"), b: d("19115"), c: d("26042").getTime(), old: B.isOld({ number: "19050", statusAt: 0 }), young: B.isOld({ number: "24050", statusAt: 0 }), known: B.isOld({ number: "15001", statusAt: Date.now() }) }; });
-  assert(est.a.getFullYear() === 2020 && est.a.getMonth() === 6 && est.b.getFullYear() === 2021 && est.b.getMonth() >= 5 && est.b.getMonth() <= 6 && est.c === new Date(0).getTime(), "Schätzung: Jahr + laufende Nr. + 1,5 Jahre (" + est.a.toISOString().slice(0, 7) + ", " + est.b.toISOString().slice(0, 7) + ")");
-  assert(est.old && !est.young && !est.known, "5-Jahres-Filter mit geschätztem Datum, bekanntes Datum hat Vorrang");
-  await pa.evaluate(async () => { const st = await import("/js/store.js"); st.findByNumber("26042").statusAt = 0; });
+  console.log("[Archivdatum unbekannt: aus BV-Nr. nachempfunden und gespeichert]");
+  const est = await pa.evaluate(async () => { const U = await import("/js/util.js"); const d = (n) => new Date(U.estArchived({ number: n })); return { a: d("19001"), b: d("19115"), c: U.estArchived({ number: "26042" }) }; });
+  assert(est.a.getFullYear() === 2020 && est.a.getMonth() === 6 && est.b.getFullYear() === 2021 && est.b.getMonth() >= 5 && est.b.getMonth() <= 6 && est.c === 0, "Schätzung: Jahr + laufende Nr. + 1,5 Jahre, nie in der Zukunft (" + est.a.toISOString().slice(0, 7) + ", " + est.b.toISOString().slice(0, 7) + ")");
+  await pa.evaluate((a) => window.__quickCreateBV(a), { num: "19050", client: "Altbau KG", place: "Musterstadt", geo: null });
+  await pa.evaluate(async () => { const st = await import("/js/store.js"); const p = st.findByNumber("19050"); st.moveLocal(p, "archive"); p.statusAt = Date.now(); st.touchProject(p); });
+  await syncNow(pa);
+  // Altdaten: archiviert ohne Datum
+  const bvIt = H.findByPath("Stahlwork/_BV/bauvorhaben.json"); const bj = JSON.parse(bvIt.content.toString());
+  const k19 = Object.keys(bj.bv).find((k) => bj.bv[k].number === "19050"); bj.bv[k19].statusAt = 0; bj.bv[k19].statusBy = "";
+  bvIt.content = Buffer.from(JSON.stringify(bj)); bvIt.eTag = "e-alt19";
+  await pa.evaluate(async () => { const st = await import("/js/store.js"); const p = st.findByNumber("19050"); p.statusAt = 0; p.statusBy = ""; });
+  await syncNow(pa); await syncNow(pa);
+  const e19 = bvFile().bv[k19];
+  const exp19 = await pa.evaluate(async () => (await import("/js/util.js")).estArchived({ number: "19050" }));
+  assert(e19.statusAt === exp19 && exp19 > 0, "Archivdatum nachempfunden und in der BV-Liste gespeichert (" + new Date(e19.statusAt).toISOString().slice(0, 10) + ")");
   await pa.click("#tabProjects"); await pa.click("#tabArchive"); await pa.waitForTimeout(300);
-  assert(/archiviert am: unbekannt(?!.*geschätzt)/.test(await pa.locator('.archive-item:has-text("26042")').first().textContent()), "junges BV ohne Datum: keine Schätzung in der Zukunft");
-  await pa.evaluate(async () => { const st = await import("/js/store.js"); st.findByNumber("26042").statusAt = Date.now() - 6 * 365 * 24 * 3600e3; });
+  const t19 = await pa.locator('.arch-old .archive-item:has-text("19050")').textContent().catch(() => "");
+  assert(/archiviert am \d\d\.\d\d\.2020/.test(t19) && !/unbekannt|geschätzt/.test(t19), "Anzeige mit richtigem Datum, im 5-Jahres-Filter (" + t19.replace(/\s+/g, " ").slice(0, 80) + ")");
 
   console.log("[P (Projektleiter, nur BauDoc) tritt bei]");
   const P = await H.newDevice(browser, { user: "p@firma.test", name: "Planer, Paul" }); const pp = P.page; errs.push(P.errors);

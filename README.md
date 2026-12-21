@@ -164,9 +164,10 @@ BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „B
   (`.fold`/`.fold-head`/`.fold-body`, `FOLD_ICO`/`foldToggle` in util.js; z. B. auch BauTer-Auswertung „Je Woche“).
 - **Kennzeichen „Besitzer“** (seit 3.49.1): in der Benutzerliste beim Besitzer der Ablage bzw. bei Admins, die auf einem Gerät das
   Besitzer-Konto verbunden haben (Gerätemeldung `owner: true`). Admin selbst: nur Häkchen in der Spalte „Admin“.
-- **Archivdatum geschätzt** (seit 3.49.2): BV, die vor der Aufzeichnung archiviert wurden („archiviert am: unbekannt“), bekommen
-  ein geschätztes Datum aus der BV-Nr.: Ziffern 1–2 = Jahr, Ziffern 3–5 = laufende Nummer (ca. 115 BV je Jahr, gleichmäßig übers Jahr),
-  plus 1,5 Jahre Bauzeit. Anzeige „· geschätzt MM.JJJJ“; damit erscheinen sie im 5-Jahres-Filter. Nur berechnet, nicht gespeichert.
+- **Archivdatum nachempfunden** (seit 3.49.2): BV, die vor der Aufzeichnung archiviert wurden (Archivdatum fehlt), bekommen beim
+  Abgleich ein Archivdatum aus der BV-Nr. und es wird in `_BV/bauvorhaben.json` gespeichert: Ziffern 1–2 = Jahr, Ziffern 3–5 =
+  laufende Nummer (ca. 115 BV je Jahr, gleichmäßig übers Jahr), plus 1,5 Jahre Bauzeit. Danach normale Anzeige „archiviert am …“
+  und 5-Jahres-Filter. Liegt das Ergebnis in der Zukunft, bleibt es bei „unbekannt“.
 - **Tägliche Anmeldung** (seit 3.49.1): Anmeldedaten werden still nur aus dem Speicher bzw. über das Erneuerungs-Token erneuert,
   nie über ein verstecktes Anmeldefenster (Microsoft lud dort die ganze App erneut → Handy lud nach der täglichen Anmeldung endlos).
   Im versteckten Fenster startet die App nicht; eine hängende Erneuerung bricht nach 20 s ab; kommt die Antwort von Microsoft nach dem

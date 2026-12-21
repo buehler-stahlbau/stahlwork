@@ -31,7 +31,7 @@ import {
   S, saveNow, allProjects, ownProject, findByNumber, isActive, moveLocal, uniqueProjectId, setTitleParts, bvSnap,
   removeProjectLocal, normalizeProject, splitTitle, imagesOfDoc, imagesOfProject, anlagenOfDoc, origsOfDoc, filesOfDoc, filesOfProject,
 } from "./store.js";
-import { sanitizeName, projectLabel, sleep, isoDay, newId } from "./util.js";
+import { sanitizeName, projectLabel, sleep, isoDay, newId, estArchived } from "./util.js";
 import { makeThumb } from "./images.js";
 import { cleanGeo, geoValid } from "./geo.js";
 import { contentCode } from "./integrity.js";
@@ -1060,8 +1060,13 @@ async function syncBvIndex(full) {
         const localWins = lS > rS || (lS === rS && !!B && L.status !== B.status && R.status === B.status);
         if (localWins) { next.status = L.status; next.statusAt = lS; next.statusBy = L.statusBy; }
         else { moveLocal(p, R.status); p.statusAt = rS; p.statusBy = R.statusBy; } // den Ordner verschiebt das Gerät, das geändert hat
-      } else if (L.statusBy !== R.statusBy) { // gleicher Status: „von“ nur ergänzen
-        if (R.statusBy && R.statusAt >= L.statusAt) p.statusBy = R.statusBy; else if (L.statusBy) next.statusBy = L.statusBy;
+      } else {
+        if (L.statusBy !== R.statusBy) { // gleicher Status: „von“ nur ergänzen
+          if (R.statusBy && R.statusAt >= L.statusAt) p.statusBy = R.statusBy; else if (L.statusBy) next.statusBy = L.statusBy;
+        }
+        // Archivdatum: fehlt es (vor der Aufzeichnung archiviert), aus der BV-Nr. nachempfinden und speichern
+        if (R.status === "archive" && !(R.statusAt > 0)) { const est = L.statusAt > 0 ? L.statusAt : estArchived(p); if (est) { next.statusAt = est; p.statusAt = est; } }
+        else if (R.statusAt > 0 && !(L.statusAt > 0)) p.statusAt = R.statusAt;
       }
       // 3) Projektleiter: die neuere Änderung gilt
       if (L.plAt > R.plAt) { next.pl = L.pl; next.plMail = L.plMail; next.plAt = L.plAt; }
@@ -1088,7 +1093,7 @@ async function syncBvIndex(full) {
       delete del[k]; // gelöscht, aber hier liegen noch Dokus/Fotos -> BV bleibt
       const L = bvRecord(p);
       const e0 = (st.bvEdits || {})[p.id];
-      bv[k] = { ...L, changedAt: (e0 && e0.at) || now, statusAt: L.statusAt || now, updatedAt: now };
+      bv[k] = { ...L, changedAt: (e0 && e0.at) || now, statusAt: L.statusAt || (L.status === "archive" && estArchived(p)) || now, updatedAt: now };
       nb[k] = pick(bv[k]);
       seen.add(k);
       write = true;
