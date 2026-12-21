@@ -80,7 +80,19 @@ export const isPc = () => {
   return !mobileOs && window.innerWidth >= 900;
 };
 export const FIVE_YEARS = 5 * 365.25 * 24 * 3600e3;
-export const isOld = (p, now = Date.now()) => !!(p && Number(p.statusAt) > 0 && now - Number(p.statusAt) > FIVE_YEARS);
+// Archivdatum unbekannt (vor der Aufzeichnung archiviert): aus der BV-Nr. schätzen – Ziffern 1–2 = Jahr,
+// Ziffern 3–5 = laufende Nummer (ca. 115 BV je Jahr, gleichmäßig übers Jahr), dazu 1,5 Jahre Bauzeit bis zur Archivierung
+const BV_PER_YEAR = 115, BAUZEIT = 1.5;
+export function estArchived(p) {
+  const m = String((p && p.number) || "").match(/^(\d{2})(\d{3})/);
+  if (!m) return 0;
+  const y = 2000 + Number(m[1]), frac = Math.min(Math.max(Number(m[2]) - 1, 0) / BV_PER_YEAR, 1);
+  const t = new Date(y, 0, 1).getTime() + (frac + BAUZEIT) * 365.25 * 24 * 3600e3;
+  return t < Date.now() ? t : 0;
+}
+// Zeitpunkt der Archivierung: bekannt, sonst geschätzt (est: true)
+export function archivedAt(p) { const a = Number(p && p.statusAt) || 0; return a > 0 ? { at: a, est: false } : { at: estArchived(p), est: true }; }
+export const isOld = (p, now = Date.now()) => { const a = archivedAt(p).at; return !!(p && a > 0 && now - a > FIVE_YEARS); };
 
 /* ---------- Löschen ---------- */
 // lädt vorher alle Archiv-Jahre (sonst blieben ältere Einträge stehen); null = nicht möglich (Grund in .error)

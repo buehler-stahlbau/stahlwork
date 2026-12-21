@@ -1817,7 +1817,8 @@ function renderArchive(app) {
   const list = el(`<div class="card list-card"></div>`);
   app.appendChild(list);
   const archLine = (p) => {
-    const a = Number(p.statusAt) > 0 ? `archiviert am ${formatDateDE(p.statusAt)}${p.statusBy ? ` von ${h(userName(p.statusBy))}` : ""}` : "archiviert am: unbekannt";
+    const est = bvMod.estArchived(p);
+    const a = Number(p.statusAt) > 0 ? `archiviert am ${formatDateDE(p.statusAt)}${p.statusBy ? ` von ${h(userName(p.statusBy))}` : ""}` : `archiviert am: unbekannt${est ? ` <span title="Geschätzt aus der BV-Nr. (Jahr, laufende Nummer) plus 1,5 Jahre Bauzeit">· geschätzt ${formatDateDE(est).replace(/^\d+\./, "")}</span>` : ""}`;
     const x = Number(p.expAt) > 0 ? ` · exportiert am ${formatDateDE(p.expAt)}` : "";
     return `<div class="muted p-arch">${a}${x}</div>`;
   };

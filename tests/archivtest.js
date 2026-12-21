@@ -96,6 +96,14 @@ const syncNow = (pg) => pg.evaluate(async () => (await import("/js/sync.js")).ru
   assert(await pa.locator('.list-card:not(.arch-old) .archive-item:has-text("26042")').count() === 0, "… und nicht doppelt in der Liste");
   assert(/archiviert am \d\d\.\d\d\.\d{4}(?! von)/.test(await pa.locator('.arch-old .archive-item').textContent()), "ohne „von“ bei älteren Daten");
   await pa.screenshot({ path: H.OUT + "/shots/archiv-a.png", fullPage: true });
+  console.log("[Archivdatum unbekannt: aus BV-Nr. geschätzt]");
+  const est = await pa.evaluate(async () => { const B = await import("/js/bv-module.js"); const d = (n) => new Date(B.estArchived({ number: n })); return { a: d("19001"), b: d("19115"), c: d("26042").getTime(), old: B.isOld({ number: "19050", statusAt: 0 }), young: B.isOld({ number: "24050", statusAt: 0 }), known: B.isOld({ number: "15001", statusAt: Date.now() }) }; });
+  assert(est.a.getFullYear() === 2020 && est.a.getMonth() === 6 && est.b.getFullYear() === 2021 && est.b.getMonth() >= 5 && est.b.getMonth() <= 6 && est.c === new Date(0).getTime(), "Schätzung: Jahr + laufende Nr. + 1,5 Jahre (" + est.a.toISOString().slice(0, 7) + ", " + est.b.toISOString().slice(0, 7) + ")");
+  assert(est.old && !est.young && !est.known, "5-Jahres-Filter mit geschätztem Datum, bekanntes Datum hat Vorrang");
+  await pa.evaluate(async () => { const st = await import("/js/store.js"); st.findByNumber("26042").statusAt = 0; });
+  await pa.click("#tabProjects"); await pa.click("#tabArchive"); await pa.waitForTimeout(300);
+  assert(/archiviert am: unbekannt(?!.*geschätzt)/.test(await pa.locator('.archive-item:has-text("26042")').first().textContent()), "junges BV ohne Datum: keine Schätzung in der Zukunft");
+  await pa.evaluate(async () => { const st = await import("/js/store.js"); st.findByNumber("26042").statusAt = Date.now() - 6 * 365 * 24 * 3600e3; });
 
   console.log("[P (Projektleiter, nur BauDoc) tritt bei]");
   const P = await H.newDevice(browser, { user: "p@firma.test", name: "Planer, Paul" }); const pp = P.page; errs.push(P.errors);
