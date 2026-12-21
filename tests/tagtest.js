@@ -64,8 +64,8 @@ async function brightsky(route) {
   const addUser = async (mail, fn) => { await pa.click("#rNew"); await pa.waitForSelector(".mon-modal .e-mail"); await pa.fill(".mon-modal .e-mail", mail); await fn(); await pa.click('.mon-modal .mon-modal-foot >> text="Hinzufügen"'); await pa.waitForTimeout(400); };
   await addUser("r@firma.test", async () => { await pa.click('.mon-modal .e-doc [data-t=""]'); await pa.click('.mon-modal .e-tag [data-t="write"]'); });
   await addUser("l@firma.test", async () => {
-    await pa.click('.mon-modal .e-doc [data-t=""]'); await pa.click('.mon-modal .e-mon [data-t="on"]');
-    assert(await pa.$eval(".mon-modal .e-tag button", (b) => b.disabled) && await pa.isVisible(".mon-modal .r-tag-hint"), "Fenster: mit BauMon ist BauTag gesperrt (verwalten)");
+    await pa.click('.mon-modal .e-doc [data-t=""]'); await pa.click('.mon-modal .e-mon [data-t="edit"]');
+    assert(await pa.$eval(".mon-modal .e-tag button", (b) => b.disabled) && !(await pa.$(".mon-modal .r-tag-hint")), "Fenster: mit BauMon bearbeiten ist BauTag gesperrt (verwalten), ohne Zusatzhinweis");
     await pa.click('.mon-modal .e-mon [data-t=""]'); await pa.click('.mon-modal .e-tag [data-t="read"]');
   });
   await pa.waitForTimeout(600); await syncNow(pa); await syncNow(pa);

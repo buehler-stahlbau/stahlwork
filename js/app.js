@@ -483,7 +483,7 @@ let loginError = "";
    Eigenes OneDrive = alles. Gemeinsame Ablage = Rechte aus rechte.json (beim Abgleich geladen). */
 function currentRights() {
   // eigenes OneDrive: Besitzer – Module nach eigenen Häkchen (beim Abgleich geladen), vorher alle
-  if (!od.isConfigured() || !od.getAblage()) return (od.isConfigured() && S.state.rights && S.state.rights.owner) ? S.state.rights : { doc: true, mon: true, kon: true, konEdit: true, ter: true, terEdit: true, tag: true, tagWrite: true, tagAdmin: true, admin: true, owner: true };
+  if (!od.isConfigured() || !od.getAblage()) return (od.isConfigured() && S.state.rights && S.state.rights.owner) ? S.state.rights : { doc: true, mon: true, monEdit: true, kon: true, konEdit: true, ter: true, terEdit: true, tag: true, tagWrite: true, tagAdmin: true, admin: true, owner: true };
   return S.state.rights || null;
 }
 function renderAccessPage(app, kind) {
@@ -3318,9 +3318,9 @@ const ICO_PEN = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d
 const ICO_OK = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 // Text der eigenen Rechte (z. B. „BauDoc, BauTer (lesen)“)
 function rightsText(r) {
-  const rw = (k) => k === "ter" ? r.terEdit : r.konEdit !== undefined ? r.konEdit : r.kon;
+  const rw = (k) => k === "ter" ? r.terEdit : k === "mon" ? (r.monEdit !== undefined ? r.monEdit : r.mon) : r.konEdit !== undefined ? r.konEdit : r.kon;
   const tagT = () => (r.tagAdmin ? "verwalten" : r.tagWrite ? "schreiben" : "lesen");
-  return RIGHT_MODS.filter(([k]) => r[k]).map(([k, l]) => (k === "ter" || k === "kon" ? `${l} (${rw(k) ? "bearbeiten" : "lesen"})` : k === "tag" ? `${l} (${tagT()})` : l)).join(", ");
+  return RIGHT_MODS.filter(([k]) => r[k]).map(([k, l]) => (k === "ter" || k === "kon" || k === "mon" ? `${l} (${rw(k) ? "bearbeiten" : "lesen"})` : k === "tag" ? `${l} (${tagT()})` : l)).join(", ");
 }
 
 /* ---------- Einstellungen: Benutzer und Rechte (nur Besitzer und Admins) ---------- */
@@ -3354,7 +3354,7 @@ function renderRightsCard(app) {
   loadDevices();
   const minV = data.minVersion || "";
   const cell = (rw, k) => {
-    if (k === "ter" || k === "kon") { const ed = k === "ter" ? rw.terEdit : rw.konEdit; return ed ? `<td class="r-on" title="bearbeiten">${ICO_PEN}</td>` : rw[k] ? `<td class="r-on" title="lesen">${ICO_EYE}</td>` : `<td class="r-off">–</td>`; }
+    if (k === "ter" || k === "kon" || k === "mon") { const ed = k === "ter" ? rw.terEdit : k === "mon" ? rw.monEdit : rw.konEdit; return ed ? `<td class="r-on" title="bearbeiten">${ICO_PEN}</td>` : rw[k] ? `<td class="r-on" title="lesen">${ICO_EYE}</td>` : `<td class="r-off">–</td>`; }
     if (k === "tag") return rw.tagAdmin ? `<td class="r-on" title="verwalten (mit BauMon)">${ICO_OK}</td>` : rw.tagWrite ? `<td class="r-on" title="schreiben">${ICO_PEN}</td>` : rw.tag ? `<td class="r-on" title="lesen">${ICO_EYE}</td>` : `<td class="r-off">–</td>`;
     return rw[k] ? `<td class="r-on">${ICO_OK}</td>` : `<td class="r-off">–</td>`;
   };
@@ -3371,7 +3371,6 @@ function renderRightsCard(app) {
     ${tam ? `<div class="r-tamper"><p class="error-text small-note">Die Rechte-Datei wurde außerhalb der App geändert${tam.by ? ` (von ${h(tam.by)})` : ""}${tam.at ? `, ${h(formatDateTimeDE(new Date(tam.at)))}` : ""}. Diese Änderung gilt nicht – es gilt weiter die letzte Fassung des Besitzers bzw. eines Admins${tam.restored ? "; sie wurde wiederhergestellt" : ""}.</p><button type="button" class="secondary small" id="rTamOk">OK</button></div>` : ""}
     <div class="r-scroll"><table class="r-table"><thead><tr><th>Benutzer</th>${RIGHT_MODS.map(([, l]) => `<th>${l}</th>`).join("")}<th>Admin</th></tr></thead>
       <tbody>${row(me, true)}${users.map(([mail]) => row(mail, false)).join("")}</tbody></table></div>
-    <p class="muted small-note r-legend">BauTag (Bautagesbericht): ${ICO_OK} verwalten – mit BauMon · ${ICO_PEN} schreiben – eigene eingeteilte Tage · ${ICO_EYE} lesen – alle BV, PDF</p>
     <div class="r-invite"><p class="muted">Einladen: Person mit „+ Benutzer“ eintragen, dann diesen Link schicken. Sie öffnet ihn einmal und meldet sich an.</p>
       <button type="button" class="secondary" id="rLink">Einladungslink kopieren</button></div>
     <p class="muted small-note">Admins dürfen Benutzer und Rechte verwalten; ihre Module bekommen sie wie alle anderen über die Schalter. Die Rechte-Datei können nur der Besitzer der Ablage und Admins ändern – Änderungen von anderen (z. B. außerhalb der App) werden nicht übernommen.</p>
@@ -3407,8 +3406,8 @@ function renderRightsCard(app) {
     const isNew = !mail, self = mail === me;
     const rw = isNew ? { doc: true } : rowRights(mail);
     const adm0 = !isNew && admins.includes(mail);
-    // je Modul ein Schalter: aus / an (BauTer und BauKon: aus / lesen / bearbeiten), Admin ebenso
-    const val = { ...Object.fromEntries(RIGHT_MODS.map(([k]) => [k, rw[k] ? "on" : ""])), ter: rw.terEdit ? "edit" : rw.ter ? "read" : "", kon: rw.konEdit ? "edit" : rw.kon ? "read" : "", tag: rawTag(mail), admin: adm0 ? "on" : "" };
+    // je Modul ein Schalter: aus / an (BauTer, BauKon, BauMon: aus / lesen / bearbeiten), Admin ebenso
+    const val = { ...Object.fromEntries(RIGHT_MODS.map(([k]) => [k, rw[k] ? "on" : ""])), ter: rw.terEdit ? "edit" : rw.ter ? "read" : "", kon: rw.konEdit ? "edit" : rw.kon ? "read" : "", mon: rw.monEdit ? "edit" : rw.mon ? "read" : "", tag: rawTag(mail), admin: adm0 ? "on" : "" };
     const segRow = (k, label, opts, sub = "") => `<div class="r-row"><span class="r-l">${label}${sub ? `<small>${sub}</small>` : ""}</span><div class="seg e-${k}" role="group" aria-label="${h(label)}">${opts.map(([v, t]) => `<button type="button" data-t="${v}">${t}</button>`).join("")}</div></div>`;
     const ON = [["", "aus"], ["on", "an"]];
     const ds = isNew ? [] : devsOf(mail);
@@ -3417,16 +3416,15 @@ function renderRightsCard(app) {
         <label class="field-label">Rolle <span class="muted">(nur Kennzeichnung, ändert keine Rechte)</span></label>
         <div class="chips r-roles">${ROLES.map(([k, t]) => `<button type="button" class="chip role-chip role-${k.toLowerCase()} ${!isNew && sync.rolesOf(data, mail).includes(k) ? "on" : ""}" data-r="${k}"><b>${k}</b> ${t}</button>`).join("")}</div>
         <label class="field-label">Module</label>
-        <div class="r-rows">${RIGHT_MODS.map(([k, l]) => k === "ter" || k === "kon" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["edit", "bearbeiten"]]) : k === "tag" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["write", "schreiben"]], "Bautagesbericht") : segRow(k, l, ON)).join("")}</div>
-        <p class="muted small-note r-tag-hint">Mit BauMon: Bautagesbericht verwalten (alle BV, auch abgeschickte ändern, löschen, PDF).</p>
+        <div class="r-rows">${RIGHT_MODS.map(([k, l]) => k === "ter" || k === "kon" || k === "mon" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["edit", "bearbeiten"]]) : k === "tag" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["write", "schreiben"]], "Bautagesbericht") : segRow(k, l, ON)).join("")}</div>
         ${self ? "" : `<label class="field-label">Verwaltung</label><div class="r-rows">${segRow("admin", "Admin", ON, "darf Benutzer und Rechte verwalten")}</div>`}
         ${ds.length ? `<label class="field-label">Geräte</label><div class="r-devs">${ds.map((d, i) => `<div class="r-devrow"><span class="${devOld(d, minV) ? "old" : ""}">${devText(d, minV)}</span><button type="button" class="icon-btn r-devdel" data-i="${i}" title="Gerät aus der Liste entfernen" aria-label="Gerät entfernen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("")}</div>
           <p class="muted small-note">Entfernen nur aus dieser Liste – meldet sich das Gerät wieder, erscheint es neu. Geräte ohne Meldung seit 30 Tagen werden ausgeblendet.</p>` : ""}</div>`);
-    // BauTag: mit BauMon immer „verwalten“ (Schalter dann gesperrt)
+    // BauTag: mit BauMon bearbeiten immer „verwalten“ (Schalter dann gesperrt)
     const draw = () => {
-      $$(".seg[class*='e-']", body).forEach((sg) => { const k = [...sg.classList].find((c) => c.startsWith("e-")).slice(2); $$("[data-t]", sg).forEach((b) => b.classList.toggle("on", k === "tag" && val.mon === "on" ? false : b.dataset.t === val[k])); });
-      const tg = $(".seg.e-tag", body); if (tg) { tg.classList.toggle("r-locked", val.mon === "on"); $$("[data-t]", tg).forEach((b) => { b.disabled = val.mon === "on"; }); }
-      const th = $(".r-tag-hint", body); if (th) th.hidden = val.mon !== "on";
+      const lock = val.mon === "edit";
+      $$(".seg[class*='e-']", body).forEach((sg) => { const k = [...sg.classList].find((c) => c.startsWith("e-")).slice(2); $$("[data-t]", sg).forEach((b) => b.classList.toggle("on", k === "tag" && lock ? false : b.dataset.t === val[k])); });
+      const tg = $(".seg.e-tag", body); if (tg) { tg.classList.toggle("r-locked", lock); $$("[data-t]", tg).forEach((b) => { b.disabled = lock; }); }
     };
     $$(".seg[class*='e-'] [data-t]", body).forEach((b) => { b.onclick = () => { const k = [...b.parentElement.classList].find((c) => c.startsWith("e-")).slice(2); val[k] = b.dataset.t; draw(); }; });
     draw();
@@ -3442,9 +3440,9 @@ function renderRightsCard(app) {
     if (!isNew && !self) acts.push({ label: "Entfernen", cls: "danger-outline", fn: () => { remove(mail); } });
     acts.push({ label: "Abbrechen", fn: () => {} });
     acts.push({ label: isNew ? "Hinzufügen" : "Speichern", cls: "primary", fn: () => {
-      const mods = { doc: val.doc === "on", mon: val.mon === "on", kon: val.kon === "edit", konRead: val.kon === "read", ter: !!val.ter, terEdit: val.ter === "edit", tag: val.tag === "write", tagRead: val.tag === "read" };
+      const mods = { doc: val.doc === "on", mon: val.mon === "edit", monRead: val.mon === "read", kon: val.kon === "edit", konRead: val.kon === "read", ter: !!val.ter, terEdit: val.ter === "edit", tag: val.tag === "write", tagRead: val.tag === "read" };
       const adm = self ? true : val.admin === "on";
-      const any = RIGHT_KEYS_UI.some((k) => mods[k]) || mods.konRead || mods.tagRead;
+      const any = RIGHT_KEYS_UI.some((k) => mods[k]) || mods.konRead || mods.monRead || mods.tagRead;
       if (!any && !adm && isNew) { toast("Bitte mindestens ein Modul wählen.", "warn"); return false; }
       // alle Module aus (z. B. vorübergehend während einer Umstellung): Person bleibt in der Liste, kann aber nichts eingeben
       if (!any && !adm && rowRights(mail) && sync.anyModule(rowRights(mail)) && !confirm(`Alle Rechte von ${nameOf(mail)} ausschalten?\n\nDie Person bleibt in der Liste, kann Stahlwork aber nicht mehr nutzen, bis wieder ein Modul eingeschaltet ist. Eingaben, die noch auf dem Gerät liegen, bleiben dort erhalten.`)) return false;
@@ -3583,7 +3581,7 @@ function renderSettings(app) {
   // E-Mail-Signatur für Mails aus der App (z. B. Bühnen abmelden) – je Konto, auf allen Geräten
   // Das Feld zeigt immer die Signatur, die verwendet wird: automatisch (aus dem Microsoft-Profil) oder die selbst geänderte.
   const auto = autoSignature();
-  const showSig = !!(currentRights() || {}).mon; // nur BauMon schreibt E-Mails (Bühnen abmelden)
+  const showSig = !!(currentRights() || {}).mon && monCanEdit(); // nur BauMon (bearbeiten) schreibt E-Mails (Bühnen abmelden)
   const prof = S.state.prefs.profile || {};
   const noPhone = auto && !prof.phone && !prof.mobile && !/\bTel\b/i.test(S.state.prefs.mailSignature || "");
   const sigCard = el(`<div class="card"><h3 class="section-title">E-Mail-Signatur</h3>

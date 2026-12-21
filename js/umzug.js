@@ -24,7 +24,7 @@ import { sleep } from "./util.js";
 const RIGHTS = "rechte.json";
 const MAP_FILE = "umzug.json";
 const SKIP_ROOT = new Set([RIGHTS, "gemeinsame-ablage.json"]); // Rechte-Datei wird eigens übernommen, Merkzettel gehört zum Konto
-const ALL_MODS = { doc: true, mon: true, kon: true, konRead: false, ter: true, terEdit: true, tag: true, tagRead: false };
+const ALL_MODS = { doc: true, mon: true, monRead: false, kon: true, konRead: false, ter: true, terEdit: true, tag: true, tagRead: false };
 export const opts = { wait: 15000 }; // Wartezeit nach dem Sperren (laufende Abgleiche anderer Geräte)
 
 const me = () => String((od.getAccount() || {}).username || "").toLowerCase();

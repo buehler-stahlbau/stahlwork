@@ -39,13 +39,33 @@ const { assert } = H;
 
   console.log("[A schaltet BauMon wieder ein]");
   await pa.click('tr[data-mail="p@firma.test"]'); await pa.waitForSelector(".mon-modal .e-mon");
-  await pa.click('.mon-modal .e-mon [data-t="on"]');
+  await pa.click('.mon-modal .e-mon [data-t="edit"]');
   await pa.click('.mon-modal .mon-modal-foot >> text="Speichern"'); await pa.waitForTimeout(400);
   await syncNow(pa);
   await pp.click("#accRetry"); await pp.waitForTimeout(1500);
   assert(!(await pp.$(".boot-fail")), "P: wieder Zugriff");
   const rp = await pp.evaluate(async () => (await import("/js/store.js")).S.state.rights);
-  assert(rp.mon && !rp.doc, "P: BauMon an");
+  assert(rp.mon && rp.monEdit && !rp.doc, "P: BauMon an");
+
+  console.log("[BauMon nur lesen – Fenster springt beim Umschalten nicht]");
+  await pa.click('tr[data-mail="p@firma.test"]'); await pa.waitForSelector(".mon-modal .e-mon");
+  const hgt = () => pa.$eval(".mon-modal .r-form", (f) => f.getBoundingClientRect().height);
+  const h0 = await hgt();
+  await pa.click('.mon-modal .e-mon [data-t="read"]'); const h1 = await hgt();
+  await pa.click('.mon-modal .e-mon [data-t="edit"]'); const h2 = await hgt();
+  await pa.click('.mon-modal .e-mon [data-t="read"]');
+  assert(h0 === h1 && h1 === h2, `Fensterhöhe bleibt gleich (${h0}/${h1}/${h2})`);
+  assert(!(await pa.$eval(".mon-modal .e-tag button", (b) => b.disabled)), "BauMon lesen: BauTag frei wählbar");
+  await pa.click('.mon-modal .mon-modal-foot >> text="Speichern"'); await pa.waitForTimeout(400);
+  await syncNow(pa);
+  assert(await pa.$eval('tr[data-mail="p@firma.test"]', (tr) => /lesen/.test(tr.innerHTML)), "Liste: BauMon lesen (Auge)");
+  const share2 = await pa.evaluate(async () => { const s = await import("/js/sync.js"); const S = (await import("/js/store.js")).S; return s.shareSig(S.state.rightsData, "p@firma.test", "x"); });
+  assert(/mon:r/.test(share2) && !/mon:w/.test(share2), "Freigabe: BauMon lesen (" + share2 + ")");
+  await syncNow(pp); await syncNow(pp);
+  const rp2 = await pp.evaluate(async () => { const S = (await import("/js/store.js")).S; const M = await import("/js/baumon.js"); return { r: S.state.rights, ed: M.canEdit() }; });
+  assert(rp2.r.mon && !rp2.r.monEdit && !rp2.ed && !rp2.r.tagAdmin, "P: BauMon nur lesen (nicht bearbeiten, BauTag nicht verwalten)");
+  await pp.click("#menuBtn"); await pp.click('#drawerBv [data-sparte="mon"]').catch(() => {}); await pp.waitForTimeout(500);
+  assert(!(await pp.$("#monNew")), "P: kein „+ Einsatz“");
 
   console.log("[neue Person ohne Modul geht weiterhin nicht]");
   await pa.click("#rNew"); await pa.waitForSelector(".mon-modal .e-mail"); await pa.fill(".mon-modal .e-mail", "q@firma.test");

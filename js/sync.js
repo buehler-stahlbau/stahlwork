@@ -233,9 +233,10 @@ export function rightsFor(data, me, owner) {
   const u = owner ? ownR : ((d.users || {})[me] || null);
   const all = owner ? !ownR : admin && !(u && u.own); // älterer Stand: Besitzer/Admin hat alle Module
   const has = (k) => all || !!(u && u[k]);
-  const mon = has("mon");
-  return { doc: has("doc"), mon, kon: has("kon") || has("konRead"), konEdit: has("kon"), ter: has("ter") || has("terEdit"), terEdit: has("terEdit"),
-    tag: mon || has("tag") || has("tagRead"), tagWrite: mon || has("tag"), tagAdmin: mon, admin, owner: !!owner };
+  // BauMon seit 3.49: mon = bearbeiten (wie bisher), monRead = lesen
+  const monEdit = has("mon"), mon = monEdit || has("monRead");
+  return { doc: has("doc"), mon, monEdit, kon: has("kon") || has("konRead"), konEdit: has("kon"), ter: has("ter") || has("terEdit"), terEdit: has("terEdit"),
+    tag: mon || has("tag") || has("tagRead"), tagWrite: monEdit || has("tag"), tagAdmin: monEdit, admin, owner: !!owner };
 }
 // irgendein Modul freigeschaltet? (BauTag allein reicht – Reiter Bautagesbericht in BauMon)
 export function anyModule(r) { return !!(r && (RIGHT_KEYS.some((k) => r[k]) || r.tag)); }
@@ -246,7 +247,7 @@ export function anyModule(r) { return !!(r && (RIGHT_KEYS.some((k) => r[k]) || r
    Fehlt die Angabe (nicht prüfbar), gilt die Datei wie bisher – es wird niemand ausgesperrt. */
 // Änderungen an den Rechten als einzelne Schritte – beim Speichern auf den aktuellen Stand der Datei angewendet,
 // damit gleichzeitige Änderungen zweier Admins sich nicht gegenseitig überschreiben
-//   { mail, user: { doc, mon, kon, konRead, ter, terEdit, own } } | { mail, del: true } | { mail, admin: true/false } | { ownerRights: { … } }
+//   { mail, user: { doc, mon, monRead, kon, konRead, ter, terEdit, own } } | { mail, del: true } | { mail, admin: true/false } | { ownerRights: { … } }
 //   | { mail, roles: ["GL","PL","ML","RM"] } – Rollen nur als Kennzeichnung (seit 3.42, ohne Einfluss auf die Rechte)
 export function applyRightsOps(d, ops) {
   const out = { format: "stahlwork-rechte", version: 1, ...(d || {}), users: { ...((d && d.users) || {}) }, admins: [...((d && d.admins) || [])].map((x) => String(x).toLowerCase()) };
@@ -372,7 +373,7 @@ function shareRolesOf(d, m) {
   if (!anyModule(r) && !r.admin) return d && d.users && d.users[m] ? { rechte: "read" } : null;
   const o = { rechte: r.admin ? "write" : "read", bv: "write", geraete: "write", nutzer: "write" };
   if (r.doc) o.doc = "write";
-  if (r.mon) o.mon = "write";
+  if (r.monEdit) o.mon = "write"; else if (r.mon) o.mon = "read";
   if (r.terEdit) o.ter = "write"; else if (r.ter || r.mon) o.ter = "read"; // BauMon zeigt anstehende Montagen aus BauTer
   if (r.konEdit) o.kon = "write"; else if (r.kon) o.kon = "read";
   if (r.tag) o.tag = "write"; // Baustelle: Berichte (schreiben) bzw. PDFs ablegen (lesen) – was erlaubt ist, regelt die App
@@ -574,7 +575,7 @@ async function syncRights(depth = 0) {
   const me = String((od.getAccount() || {}).username || "").toLowerCase();
   const owner = !od.getAblage();
   const ab = od.getAblage();
-  const noShare = () => { st.rights = { doc: false, mon: false, kon: false, konEdit: false, ter: false, terEdit: false, tag: false, tagWrite: false, tagAdmin: false, admin: false, owner: false, noShare: true, at: Date.now() }; };
+  const noShare = () => { st.rights = { doc: false, mon: false, monEdit: false, kon: false, konEdit: false, ter: false, terEdit: false, tag: false, tagWrite: false, tagAdmin: false, admin: false, owner: false, noShare: true, at: Date.now() }; };
   // Hauptordner freigegeben: wie bisher; sonst (nur einzelne Ordner freigegeben) die Rechte-Datei über ihre Kennung
   let app = null;
   try { app = await od.getAppFolder({ fresh: true }); }

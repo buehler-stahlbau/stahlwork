@@ -40,7 +40,7 @@ const P = (path) => H.findByPath("Stahlwork" + (path ? "/" + path : ""));
     await pa.click('.mon-modal .mon-modal-foot >> text="Hinzufügen"'); await pa.waitForTimeout(250);
   };
   await add("p@firma.test", {}); // nur BauDoc (Vorgabe)
-  await add("b@firma.test", { doc: "", mon: "on" });
+  await add("b@firma.test", { doc: "", mon: "edit" });
   await add("r@firma.test", { doc: "", tag: "write" });
   await add("l@firma.test", { doc: "", kon: "read", ter: "read" });
   await add("x@firma.test", {}, true);
@@ -98,7 +98,7 @@ const P = (path) => H.findByPath("Stahlwork" + (path ? "/" + path : ""));
   console.log("[x (Admin, ohne Besitzer-Konto) gibt p BauMon – A gleicht die Freigaben ab]");
   await px.click("#menuBtn"); await px.click("#drawerSettings"); await px.waitForSelector(".rights-card");
   await px.click('tr[data-mail="p@firma.test"]'); await px.waitForSelector(".mon-modal .e-mon");
-  await px.click('.mon-modal .e-mon [data-t="on"]');
+  await px.click('.mon-modal .e-mon [data-t="edit"]');
   await px.click('.mon-modal .mon-modal-foot >> text="Speichern"'); await px.waitForTimeout(300);
   await syncNow(px);
   assert(JSON.parse(P("rechte.json").content.toString()).users["p@firma.test"].mon, "x hat die Rechte-Datei geändert");

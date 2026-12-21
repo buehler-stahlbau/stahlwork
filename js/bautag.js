@@ -364,7 +364,7 @@ function fingerprint(str) {
 // Auszug der Planung: BauMon-Geräte schreiben ihn, wenn er sich geändert hat (auch einmal am Tag, da er ab heute zählt)
 async function syncAuszug(dd, full) {
   const m = tag();
-  if (useLive()) {
+  if (useLive() && canAdmin()) { // nur wer BauMon bearbeiten darf, schreibt den Auszug (BauMon lesen: wie alle anderen lesen)
     const tage = planLive();
     const fp = fingerprint(JSON.stringify(tage));
     if (!full && m.auszugFp === fp) return;

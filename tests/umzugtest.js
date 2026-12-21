@@ -41,7 +41,7 @@ const tree = (rootId) => { const out = []; const walk = (id) => { for (const k o
   await pa.click(".umzug-card .fold-head");
   assert(await pa.locator(".umzug-card #uzOn").isVisible(), "Umzug-Karte: Konto der neuen Ablage verbinden");
   await pa.click("#rNew"); await pa.waitForSelector(".mon-modal .e-mail"); await pa.fill(".mon-modal .e-mail", "b@firma.test");
-  await pa.click('.mon-modal .e-mon [data-t="on"]');
+  await pa.click('.mon-modal .e-mon [data-t="edit"]');
   await pa.click('.mon-modal .mon-modal-foot >> text="Hinzufügen"'); await pa.waitForTimeout(400);
   await syncNow(pa);
   const B = await H.newDevice(browser, { user: "b@firma.test", name: "Bauer, Ben" }); const pb = B.page; errs.push(B.errors);

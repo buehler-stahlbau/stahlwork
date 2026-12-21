@@ -207,7 +207,7 @@ BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „B
   Vergleich (Anzahl, Größe ohne .json), dann `fertig`. Bei Fehlern bleibt die Sperre: fortsetzen (unvollständige Kopie
   nach Rückfrage in den Papierkorb) oder abbrechen (Sperre weg, bisherige Ablage gilt weiter).
 - **Zugriffe je Ordner** (seit 3.43): Passend zu den Rechten setzt die App die Freigaben je Ordner (Rechte-Datei
-  lesen, Admins bearbeiten; `_BV`, `_Geraete`, `nutzer` bearbeiten; BauDoc/BauMon mit Recht bearbeiten; BauTer
+  lesen, Admins bearbeiten; `_BV`, `_Geraete`, `nutzer` bearbeiten; BauDoc mit Recht bearbeiten; BauMon bearbeiten bzw. lesen (seit 3.49); BauTer
   bearbeiten bzw. lesen mit BauTer- oder BauMon-Recht; BauKon bearbeiten bzw. lesen; Baustelle bearbeiten mit BauTag). Setzen kann das nur der Besitzer der
   Ablage: auf seinem Gerät automatisch, sonst auf dem Gerät eines Admins, der unter „Benutzer und Rechte“ zusätzlich das
   **Besitzer-Konto verbunden** hat (gearbeitet wird weiter mit dem eigenen Konto). Was gesetzt ist, steht je Person in

@@ -210,7 +210,9 @@ export function mon() {
 // Bearbeiten: später nur die Montageleiter (Liste in config.js), bis dahin alle
 export function canEdit() {
   // gemeinsame Ablage: Recht „BauMon“ aus der Rechte-Verwaltung
-  if (od.getAblage && od.getAblage()) return !!(S.state.rights && S.state.rights.mon);
+  const r = S.state.rights;
+  if (od.getAblage && od.getAblage()) return !!(r && (r.monEdit !== undefined ? r.monEdit : r.mon)); // gespeicherte Rechte von vor 3.49: mon = bearbeiten
+  if (r && r.owner && r.monEdit === false) return false;
   const list = (CONFIG.monEditors || []).map((x) => String(x).toLowerCase());
   if (!list.length) return true;
   const acc = od.getAccount && od.getAccount();

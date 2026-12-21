@@ -66,7 +66,7 @@ export function removeFuture(num, rr, fut) {
 
 /* ---------- Rechte ---------- */
 // alle Modulrechte: BauDoc, BauTer und BauKon bearbeiten, BauMon (damit auch Bautagesbericht verwalten)
-export const allRights = (rr) => !!(rr && rr.doc && rr.terEdit && rr.konEdit && rr.mon);
+export const allRights = (rr) => !!(rr && rr.doc && rr.terEdit && rr.konEdit && (rr.monEdit !== undefined ? rr.monEdit : rr.mon));
 export const meMail = () => String(((od.getAccount && od.getAccount()) || {}).username || "").toLowerCase();
 export const isPl = (p) => !!(p && p.plMail && p.plMail === meMail());
 export const canArchive = (rr, p) => !!(rr && (rr.admin || allRights(rr) || isPl(p)));
