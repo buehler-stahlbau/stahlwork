@@ -73,7 +73,8 @@ export const canArchive = (rr, p) => !!(rr && (rr.admin || allRights(rr) || isPl
 // Löschen: Admin mit allen Modulrechten, die Module müssen auf diesem Gerät auch bearbeitbar sein
 export const canDelete = (rr) => !!(rr && rr.admin && allRights(rr) && Ter.canEdit() && Mon.canEdit() && Kon.canEdit() && Tag.canAdmin());
 // Export als ZIP nur am PC (große Datenmengen)
-export const isPc = () => typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches && window.innerWidth >= 900;
+// PC: breites Fenster und eine Maus/ein Touchpad vorhanden (auch Laptops mit Touchscreen – dort meldet der Browser oft „Finger“ als Hauptzeiger)
+export const isPc = () => typeof matchMedia === "function" && window.innerWidth >= 900 && (matchMedia("(any-pointer: fine)").matches || matchMedia("(pointer: fine)").matches);
 export const FIVE_YEARS = 5 * 365.25 * 24 * 3600e3;
 export const isOld = (p, now = Date.now()) => !!(p && Number(p.statusAt) > 0 && now - Number(p.statusAt) > FIVE_YEARS);
 
