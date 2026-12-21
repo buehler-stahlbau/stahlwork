@@ -1139,6 +1139,20 @@ function listFilterBox(app, placeholder, onInput) {
   return inp;
 }
 
+// kleines Auswahlmenü an einer Stelle (rechtsbündig an x), schließt bei Klick daneben
+function listMenu(x, y, html, onPick) {
+  document.querySelector(".quick-menu")?.remove();
+  const menu = el(`<div class="quick-menu" role="menu">${html}</div>`);
+  document.body.appendChild(menu);
+  const r = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(x - r.width, innerWidth - r.width - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(y, innerHeight - r.height - 8))}px`;
+  menu.style.maxHeight = `${innerHeight - 16}px`; menu.style.overflowY = "auto";
+  const close = () => { menu.remove(); document.removeEventListener("pointerdown", outside, true); window.removeEventListener("scroll", outside, true); };
+  const outside = (ev) => { if (!menu.contains(ev.target)) close(); };
+  setTimeout(() => { document.addEventListener("pointerdown", outside, true); window.addEventListener("scroll", outside, true); }, 0);
+  $$("[data-q]", menu).forEach((b) => { b.onclick = () => { close(); onPick(b.dataset.q); }; });
+}
 function renderBvList(app) {
   const st = S.state;
   const rr = currentRights() || {};
@@ -1199,7 +1213,26 @@ function renderBvList(app) {
 
   const isCode = renderCodeCheck(app);
   if (isCode && !sorted.some(matches)) return;
-  if (sorted.length) listFilterBox(app, "BV-Nr., Bauherr oder Ort", () => fill());
+  // Filter nach Projektleiter (Knopf rechts neben der Suche; Auswahl bleibt auf dem Gerät gemerkt)
+  const plKey = (p) => (p.plMail ? "m:" + String(p.plMail).toLowerCase() : p.pl ? "n:" + p.pl : "-");
+  const pls = new Map();
+  for (const p of sorted) { const k = plKey(p); if (!pls.has(k)) pls.set(k, { k, name: k === "-" ? "ohne Projektleiter" : plName(p), n: 0 }); pls.get(k).n++; }
+  if (st.bvPl && !pls.has(st.bvPl)) st.bvPl = null;
+  const plOpts = [...pls.values()].filter((x) => x.k !== "-").sort((a, b) => a.name.localeCompare(b.name, "de", { sensitivity: "base" }));
+  if (pls.has("-")) plOpts.push(pls.get("-"));
+  if (sorted.length) {
+    const row = el(`<div class="lf-row"></div>`);
+    app.appendChild(row);
+    listFilterBox(row, "BV-Nr., Bauherr oder Ort", () => fill());
+    const cur = st.bvPl ? pls.get(st.bvPl) : null;
+    const fb = el(`<button type="button" class="lf-btn${cur ? " on" : ""}" id="bvPlBtn" title="Nach Projektleiter filtern" aria-haspopup="menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/></svg><span>${cur ? h(cur.name) : "PL"}</span></button>`);
+    row.appendChild(fb);
+    fb.onclick = () => {
+      const html = `<div class="qm-head">Projektleiter</div><button type="button" data-q=""${!st.bvPl ? ' class="qm-on"' : ""}>Alle</button>` + plOpts.map((x) => `<button type="button" data-q="${h(x.k)}"${st.bvPl === x.k ? ' class="qm-on"' : ""}>${h(x.name)} <span class="muted">(${x.n})</span></button>`).join("");
+      const r = fb.getBoundingClientRect();
+      listMenu(r.right, r.bottom + 4, html, (q) => { st.bvPl = q || null; saveSoon(); render(); });
+    };
+  }
   const list = el(`<div class="card list-card"></div>`);
   app.appendChild(list);
   const fill = () => {
@@ -1209,7 +1242,7 @@ function renderBvList(app) {
       info.querySelector("#clearFilter").onclick = () => { filterText = ""; render(); };
       list.appendChild(info);
     }
-    const shown = sorted.filter((p) => matches(p) && listMatch(p, listFilter));
+    const shown = sorted.filter((p) => matches(p) && listMatch(p, listFilter) && (!st.bvPl || plKey(p) === st.bvPl));
     if (!sorted.length) {
       list.appendChild(el(`<div class="empty"><div class="empty-icon">▦</div><p><strong>Noch keine Bauvorhaben.</strong></p>
          <p class="muted">Mit „+ Neu“ das erste Bauvorhaben anlegen.</p></div>`));
@@ -3313,6 +3346,7 @@ function devLines(mail, minV) {
 // Module mit eigenem Recht (neue Module hier ergänzen – Tabelle und Fenster passen sich an)
 const RIGHT_MODS = [["doc", "BauDoc"], ["ter", "BauTer"], ["kon", "BauKon"], ["mon", "BauMon"], ["tag", "BauTag"]];
 const RIGHT_KEYS_UI = RIGHT_MODS.map(([k]) => k);
+const MOD_SUB = { doc: "Baudokumentation", ter: "Terminplanung", kon: "Konstruktionsplanung", mon: "Montageplanung", tag: "Bautagesbericht" };
 const ICO_EYE = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
 const ICO_PEN = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4.5l3 3L8 17l-4 1 1-4z"/></svg>`;
 const ICO_OK = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
@@ -3345,6 +3379,8 @@ function renderRightsCard(app) {
   const nameOf = (mail) => userName(mail);
   const users = Object.entries(data.users || {}).filter(([mail]) => mail !== me).sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0]), "de", { sensitivity: "base" })); // eigene Zeile steht oben
   const ROLES = [["GL", "Geschäftsleitung"], ["PL", "Projektleiter"], ["ML", "Montageleiter"], ["RM", "Richtmeister"]];
+  // Kennzeichen (Rollen) als eigene Spalte vor dem Namen – gleich breit für alle, damit die Namen untereinander stehen
+  const roleMax = Math.max(0, ...[me, ...Object.keys(data.users || {})].map((m) => sync.rolesOf(data, m).length));
   const roleTags = (mail) => sync.rolesOf(data, mail).map((k) => `<span class="role-tag role-${k.toLowerCase()}" title="${h(ROLES.find((x) => x[0] === k)[1])}">${k}</span>`).join("");
   // Rechte einer Zeile – wie sie gelten (Besitzer/Admin ohne eigene Häkchen: alle Module)
   const rowRights = (mail) => sync.rightsFor(data, mail, !ab && mail === me);
@@ -3363,13 +3399,13 @@ function renderRightsCard(app) {
     const badge = own ? (ab ? "Admin" : "Besitzer") : "";
     const sErr = !own && st.shareErr && st.shareErr[mail];
     const pend = !own && (sErr || sync.sharePending(data, mail)) ? ` <span class="r-pend" title="${h(sErr ? "Freigabe fehlgeschlagen: " + sErr : "Der Zugriff auf die Daten wird beim nächsten Abgleich auf dem Gerät des Besitzers bzw. eines Admins mit verbundenem Besitzer-Konto angepasst.")}">${sErr ? "Freigabe fehlgeschlagen" : "Freigabe ausstehend"}</span>` : "";
-    return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""} tabindex="0" title="Bearbeiten"><td class="r-user"><span class="r-mail">${h((nameOf(mail)))}</span>${roleTags(mail)}${badge ? ` <span class="p-badge">${badge}</span>` : ""}${pend}${devLines(mail, minV)}</td>
+    return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""} tabindex="0" title="Bearbeiten"><td class="r-user"><div class="r-u"><span class="r-rc">${roleTags(mail)}</span><div class="r-ut"><span class="r-mail">${h(nameOf(mail))}</span>${badge ? ` <span class="p-badge">${badge}</span>` : ""}${pend}${devLines(mail, minV)}</div></div></td>
       ${RIGHT_MODS.map(([k]) => cell(rw, k)).join("")}${rw.admin ? `<td class="r-on">${ICO_OK}</td>` : `<td class="r-off">–</td>`}</tr>`;
   };
   const card = el(`<div class="card rights-card"><div class="r-head"><h3 class="section-title">Benutzer und Rechte</h3><button type="button" class="secondary small" id="rNew">+ Benutzer</button></div>
     <p class="muted">${ab ? `Gemeinsame Ablage von ${h(ab.owner || "")}.` : "Die Daten liegen in der eigenen Ablage. Hier wird festgelegt, wer sie mit Stahlwork nutzen darf."} Wer hier nicht steht, hat keinen Zugriff.</p>
     ${tam ? `<div class="r-tamper"><p class="error-text small-note">Die Rechte-Datei wurde außerhalb der App geändert${tam.by ? ` (von ${h(tam.by)})` : ""}${tam.at ? `, ${h(formatDateTimeDE(new Date(tam.at)))}` : ""}. Diese Änderung gilt nicht – es gilt weiter die letzte Fassung des Besitzers bzw. eines Admins${tam.restored ? "; sie wurde wiederhergestellt" : ""}.</p><button type="button" class="secondary small" id="rTamOk">OK</button></div>` : ""}
-    <div class="r-scroll"><table class="r-table"><thead><tr><th>Benutzer</th>${RIGHT_MODS.map(([, l]) => `<th>${l}</th>`).join("")}<th>Admin</th></tr></thead>
+    <div class="r-scroll" style="--rcn:${roleMax}"><table class="r-table"><thead><tr><th>Benutzer</th>${RIGHT_MODS.map(([, l]) => `<th>${l}</th>`).join("")}<th>Admin</th></tr></thead>
       <tbody>${row(me, true)}${users.map(([mail]) => row(mail, false)).join("")}</tbody></table></div>
     <div class="r-invite"><p class="muted">Einladen: Person mit „+ Benutzer“ eintragen, dann diesen Link schicken. Sie öffnet ihn einmal und meldet sich an.</p>
       <button type="button" class="secondary" id="rLink">Einladungslink kopieren</button></div>
@@ -3416,7 +3452,7 @@ function renderRightsCard(app) {
         <label class="field-label">Rolle <span class="muted">(nur Kennzeichnung, ändert keine Rechte)</span></label>
         <div class="chips r-roles">${ROLES.map(([k, t]) => `<button type="button" class="chip role-chip role-${k.toLowerCase()} ${!isNew && sync.rolesOf(data, mail).includes(k) ? "on" : ""}" data-r="${k}"><b>${k}</b> ${t}</button>`).join("")}</div>
         <label class="field-label">Module</label>
-        <div class="r-rows">${RIGHT_MODS.map(([k, l]) => k === "ter" || k === "kon" || k === "mon" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["edit", "bearbeiten"]]) : k === "tag" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["write", "schreiben"]], "Bautagesbericht") : segRow(k, l, ON)).join("")}</div>
+        <div class="r-rows">${RIGHT_MODS.map(([k, l]) => k === "ter" || k === "kon" || k === "mon" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["edit", "bearbeiten"]], MOD_SUB[k]) : k === "tag" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["write", "schreiben"]], MOD_SUB[k]) : segRow(k, l, ON, MOD_SUB[k])).join("")}</div>
         ${self ? "" : `<label class="field-label">Verwaltung</label><div class="r-rows">${segRow("admin", "Admin", ON, "darf Benutzer und Rechte verwalten")}</div>`}
         ${ds.length ? `<label class="field-label">Geräte</label><div class="r-devs">${ds.map((d, i) => `<div class="r-devrow"><span class="${devOld(d, minV) ? "old" : ""}">${devText(d, minV)}</span><button type="button" class="icon-btn r-devdel" data-i="${i}" title="Gerät aus der Liste entfernen" aria-label="Gerät entfernen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("")}</div>
           <p class="muted small-note">Entfernen nur aus dieser Liste – meldet sich das Gerät wieder, erscheint es neu. Geräte ohne Meldung seit 30 Tagen werden ausgeblendet.</p>` : ""}</div>`);

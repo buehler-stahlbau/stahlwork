@@ -104,6 +104,11 @@
     body.sparte-bv #tabProjects, body.sparte-bv #tabBvMap, body.sparte-bv #tabArchive { display: inline-flex; }
     /* Suchfeld über Listen (BV-Liste, BauDoc-Favoriten) */
     .list-filter { position: relative; display: flex; align-items: center; margin: 0 0 12px; }
+    .lf-row { display: flex; gap: 8px; align-items: flex-start; } .lf-row .list-filter { flex: 1; min-width: 0; }
+    .lf-btn { flex: none; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--brand-gray-200); background: #fff; color: var(--brand-gray-700); font-weight: 600; max-width: 45vw; }
+    .lf-btn .ico { width: 18px; height: 18px; flex: none; } .lf-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lf-btn.on { background: var(--brand-primary); border-color: var(--brand-primary); color: #fff; }
+    .quick-menu .qm-on { background: var(--brand-gray-100); }
     .list-filter > .ico { position: absolute; left: 12px; width: 18px; height: 18px; color: var(--brand-gray-500); pointer-events: none; }
     .list-filter input { width: 100%; min-height: 44px; padding: 8px 12px 8px 38px; border-radius: 999px; border: 1px solid var(--brand-gray-200); background: #fff; font: inherit; color: inherit; }
     .list-filter input:focus { outline: none; border-color: var(--brand-gray-500); }
@@ -528,7 +533,7 @@
     .hint-pl > .ico { flex: 0 0 auto; width: 22px; height: 22px; color: var(--brand-primary); }
     .hint-pl .bv-num { color: var(--brand-red); font-weight: 700; }
     @media (max-width: 600px) { .hint-pl { flex-wrap: wrap; } .hint-pl .grow { flex: 1 1 calc(100% - 40px); } }
-    .rights-card .r-dev { display: block; font-size: .75rem; color: var(--brand-gray-500); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62vw; } /* je Benutzer genau eine Gerätezeile: alle Zeilen gleich hoch */
+    .rights-card .r-dev { display: block; font-size: .72rem; color: var(--brand-gray-500); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62vw; } /* je Benutzer genau eine Gerätezeile: alle Zeilen gleich hoch */
     .rights-card .r-dev .old, .r-devs .old { color: var(--brand-red); font-weight: 600; }
     .r-form .r-rows { display: flex; flex-direction: column; border: 1px solid var(--brand-gray-200); border-radius: 10px; overflow: hidden; margin-bottom: 6px; }
     .r-form .r-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; min-height: 52px; }
@@ -545,14 +550,18 @@
     .rights-card .r-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
     .rights-card .r-table th { font-size: .72rem; font-weight: 700; color: var(--brand-gray-500); text-align: center; padding: 6px 4px; border-bottom: 1px solid var(--brand-gray-200); white-space: nowrap; }
     .rights-card .r-table th:first-child { text-align: left; padding-left: 0; }
-    .rights-card .r-table td { padding: 9px 4px; border-bottom: 1px solid var(--brand-gray-100); text-align: center; vertical-align: top; }
+    .rights-card .r-table td { padding: 5px 4px; border-bottom: 1px solid var(--brand-gray-100); text-align: center; vertical-align: middle; }
+    .rights-card .r-u { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .rights-card .r-rc { flex: none; display: flex; gap: 3px; width: calc(var(--rcn, 0) * 2.3em + (var(--rcn, 1) - 1) * 3px); font-size: .68rem; }
+    .rights-card .r-rc .role-tag { margin-left: 0; font-size: 1em; }
+    .rights-card .r-ut { min-width: 0; line-height: 1.3; }
     .rights-card .r-table tbody tr { cursor: pointer; } .rights-card .r-table tbody tr:hover { background: var(--brand-gray-50, #f7f6f3); }
     .rights-card .r-table td.r-user { text-align: left; padding-left: 0; min-width: 0; width: 100%; }
     .rights-card .r-table td.r-on { color: var(--brand-primary); } .rights-card .r-table td.r-off { color: var(--brand-gray-300, #c9c6c0); }
     .rights-card .r-table td .ico { width: 18px; height: 18px; }
     .rights-card .r-mail { overflow-wrap: anywhere; font-weight: 600; }
     /* Rollen (nur Kennzeichnung): GL, PL, ML, RM */
-    .role-gl { --rc: var(--brand-gray-900); } .role-pl { --rc: var(--brand-red); } .role-ml { --rc: var(--brand-primary); } .role-rm { --rc: rgb(47,125,79); }
+    .role-gl { --rc: var(--brand-gray-900); } .role-pl { --rc: #b98a86; } .role-ml { --rc: var(--brand-primary); } .role-rm { --rc: rgb(47,125,79); }
     .role-tag { display: inline-block; margin-left: 5px; padding: 0; width: 2.3em; text-align: center; box-sizing: border-box; border-radius: 4px; font-size: .68rem; font-weight: 700; line-height: 1.5; vertical-align: 1px; color: #fff; background: var(--rc); }
     .r-pend { display: inline-block; margin-left: 5px; padding: 0 5px; border-radius: 4px; font-size: .66rem; font-weight: 600; line-height: 1.5; vertical-align: 1px; color: var(--warn); border: 1px solid rgba(180,110,0,.45); }
     .r-roles .role-chip.on { background: var(--rc); border-color: var(--rc); color: #fff; }
@@ -667,8 +676,8 @@
     .abw-seg button { flex: 1 1 auto; padding: 0 10px; white-space: nowrap; }
     @media (max-width: 420px){ .abw-seg button { font-size: .88rem; padding: 0 8px; } }
     @media (max-width: 360px){ .abw-seg button { font-size: .8rem; padding: 0 4px; } }
-    .g-sep { grid-column: 1 / -1; display: flex; align-items: flex-end; border-top: 2px solid var(--brand-gray-300, #c9c9c9); border-bottom: 1px solid var(--brand-gray-200); background: var(--brand-gray-100); }
-    .g-sep span { position: sticky; left: 0; padding: 0 10px 4px; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--brand-gray-500); }
+    .g-sep { grid-column: 1 / -1; display: flex; align-items: center; border-top: 2px solid var(--brand-gray-300, #c9c9c9); border-bottom: 1px solid var(--brand-gray-200); background: var(--brand-gray-100); }
+    .g-sep > span { display: inline-flex; align-items: center; } .g-sep span { position: sticky; left: 0; padding: 0 10px; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--brand-gray-500); }
     .kind-sel { min-height: 34px; padding: 0 8px; font-size: .85rem; width: 118px; flex: 0 0 auto; border-radius: 8px; }
     .mon-mrow > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     @media (max-width: 600px) { .kind-sel { width: 112px; padding: 0 4px; font-size: .8rem; } .mon-mrow > span:first-child { font-size: .95rem; } }
