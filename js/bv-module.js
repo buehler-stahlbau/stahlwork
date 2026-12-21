@@ -72,6 +72,16 @@ export const isPl = (p) => !!(p && p.plMail && p.plMail === meMail());
 export const canArchive = (rr, p) => !!(rr && (rr.admin || allRights(rr) || isPl(p)));
 // Löschen: Admin mit allen Modulrechten, die Module müssen auf diesem Gerät auch bearbeitbar sein
 export const canDelete = (rr) => !!(rr && rr.admin && allRights(rr) && Ter.canEdit() && Mon.canEdit() && Kon.canEdit() && Tag.canAdmin());
+// Löschen anbieten: allen Admins; fehlen Modulrechte, sagt das Fenster welche (sonst bliebe in diesen Modulen etwas übrig)
+export const mayOfferDelete = (rr) => !!(rr && rr.admin);
+export function missingRights(rr) {
+  const m = [];
+  if (!(rr && rr.doc)) m.push("BauDoc");
+  if (!(rr && rr.terEdit && Ter.canEdit())) m.push("BauTer bearbeiten");
+  if (!(rr && rr.konEdit && Kon.canEdit())) m.push("BauKon bearbeiten");
+  if (!(rr && (rr.monEdit !== undefined ? rr.monEdit : rr.mon) && Mon.canEdit() && Tag.canAdmin())) m.push("BauMon bearbeiten");
+  return m;
+}
 // Export als ZIP nur am PC (große Datenmengen)
 // PC: Windows/Mac/Linux (auch Surface und andere Geräte mit Touchscreen), kein Handy/Tablet-Betriebssystem, Fenster breit genug
 export const isPc = () => {
@@ -86,7 +96,8 @@ export const isOld = (p, now = Date.now()) => !!(p && Number(p.statusAt) > 0 && 
 /* ---------- Löschen ---------- */
 // lädt vorher alle Archiv-Jahre (sonst blieben ältere Einträge stehen); null = nicht möglich (Grund in .error)
 export async function allOf(num, rr) {
-  if (!canDelete(rr)) return { error: "Löschen dürfen nur Admins mit allen Modulrechten – damit nichts zu diesem BV übrig bleibt." };
+  if (!(rr && rr.admin)) return { error: "Löschen dürfen nur Admins." };
+  if (!canDelete(rr)) { const m = missingRights(rr); return { error: `Zum Löschen fehlt noch: ${m.join(", ") || "Modulrechte"} – sonst bliebe dort etwas zu diesem BV übrig. Unter „Benutzer und Rechte“ bei sich selbst ergänzen.` }; }
   if (!navigator.onLine) return { error: "Löschen geht nur mit Internet (auch ältere Jahre aller Module werden geprüft)." };
   try { await Promise.all([Ter.archive.loadAll(), Mon.archive.loadAll(), Kon.archive.loadAll(), Tag.archive.loadAll()]); } catch (e) { console.warn(e); return { error: "Ältere Jahre konnten nicht geladen werden – bitte später noch einmal versuchen." }; }
   const groups = collect(num, rr, () => true);

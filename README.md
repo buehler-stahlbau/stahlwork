@@ -81,7 +81,8 @@ BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „B
     `05 Konstruktion.pdf`, `daten/<BV> Daten.json` (alle Rohdaten, zum späteren Wieder-Einlesen) und `Liesmich.txt`.
     Module ohne Daten fallen weg, Module ohne Recht stehen als „nicht enthalten“ in der Übersicht. Beim Archivieren
     fragt die App gleich nach dem Export; im Archiv jederzeit über „Export“. `expAt`/`expBy` in `_BV` = zuletzt exportiert.
-  - Löschen (im Archiv): nur Admins mit allen Modulrechten, nur online. Das Fenster zeigt den Exportstand und bietet
+  - Löschen (im Archiv): Admins sehen „Löschen“ und die Karte „Länger als 5 Jahre im Archiv“ (seit 3.49.2); gelöscht wird
+    nur mit allen Modulrechten – fehlen welche, nennt die App sie (sonst bliebe dort etwas übrig), nur online. Das Fenster zeigt den Exportstand und bietet
     „Jetzt exportieren“. Entfernt wird alles in der Ablage: Doku-Ordner (OneDrive-Papierkorb) und Datendatei, alle
     Einträge in BauTer (auch Auswertung), BauMon, BauKon und Bautagesbericht – auch ältere Jahre – und die
     gespeicherten PDFs der Tagesberichte (`BauTag/PDF/<BV> Bautagesbericht …`). PDFs mit mehreren BV (Terminplan,

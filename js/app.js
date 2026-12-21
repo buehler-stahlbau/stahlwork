@@ -1809,7 +1809,7 @@ function renderArchive(app) {
   if (filterText.trim() && !searchCode()) { listFilter = filterText.trim(); filterText = ""; }
   if (renderCodeCheck(app) && !S.state.archivedProjects.some(matches)) return;
   const all = S.state.archivedProjects.slice().sort((a, b) => a.number.localeCompare(b.number));
-  const canDel = bvMod.canDelete(rr);
+  const canDel = bvMod.mayOfferDelete(rr); // Admins; fehlende Modulrechte nennt das Löschen-Fenster
   // Aufbewahrungsfrist (5 Jahre) abgelaufen: oben als Erinnerung – nur für die, die löschen dürfen
   const oldBox = el(`<div></div>`);
   app.appendChild(oldBox);
@@ -1910,7 +1910,7 @@ async function runExport(p) {
   } finally { exporting = false; }
 }
 
-/* ---------- BV endgültig löschen (Admin mit allen Modulrechten) ---------- */
+/* ---------- BV endgültig löschen (Admin; alle Modulrechte nötig, sonst Hinweis welche fehlen) ---------- */
 async function openDeleteBv(p) {
   const rr = currentRights() || {};
   // alles zu diesem BV in allen Modulen (auch ältere Jahre)
