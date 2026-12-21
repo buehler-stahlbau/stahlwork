@@ -58,10 +58,10 @@ const P = (path) => H.findByPath("Stahlwork" + (path ? "/" + path : ""));
   const users = ["p", "b", "r", "l", "x", "z"].map((x) => x + "@firma.test");
   assert(!(P("").perms || []).length, "Hauptordner: keine Freigabe mehr (auch die bisherigen entfernt)");
   const exp = {
-    "p@firma.test": { BauDoc: "write", BauMon: null, BauKon: null, BauTer: null, Baustelle: null, _BV: "write", _Geraete: "write", "rechte.json": "read" },
-    "b@firma.test": { BauDoc: null, BauMon: "write", BauKon: null, BauTer: "read", Baustelle: "write", _BV: "write", "rechte.json": "read" },
-    "r@firma.test": { BauDoc: null, BauMon: null, BauKon: null, BauTer: null, Baustelle: "write", _BV: "write", "rechte.json": "read" },
-    "l@firma.test": { BauDoc: null, BauMon: null, BauKon: "read", BauTer: "read", Baustelle: null, _BV: "write", "rechte.json": "read" },
+    "p@firma.test": { BauDoc: "write", BauMon: null, BauKon: null, BauTer: null, BauTag: null, _BV: "write", _Geraete: "write", "rechte.json": "read" },
+    "b@firma.test": { BauDoc: null, BauMon: "write", BauKon: null, BauTer: "read", BauTag: "write", _BV: "write", "rechte.json": "read" },
+    "r@firma.test": { BauDoc: null, BauMon: null, BauKon: null, BauTer: null, BauTag: "write", _BV: "write", "rechte.json": "read" },
+    "l@firma.test": { BauDoc: null, BauMon: null, BauKon: "read", BauTer: "read", BauTag: null, _BV: "write", "rechte.json": "read" },
     "x@firma.test": { BauDoc: "write", BauMon: null, "rechte.json": "write" },
   };
   for (const [u, e] of Object.entries(exp)) {

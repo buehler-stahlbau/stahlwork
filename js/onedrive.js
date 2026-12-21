@@ -489,6 +489,20 @@ export async function listChildren(itemId) {
   return out;
 }
 
+// Element über seine Kennung (z. B. Ordner aus dem Verzeichnis, über das Besitzer-Konto)
+export async function itemById(itemId, { owner = false } = {}) {
+  const res = await gfetch(`${D()}/items/${iid(itemId)}?$select=id,name`, { owner });
+  if (res.status === 404) return null;
+  if (!res.ok) throw await toError(res);
+  return res.json();
+}
+// genau diesen Namen setzen (kein Ausweichen auf „Name (2)“)
+export async function renameExact(itemId, name, { owner = false } = {}) {
+  touched(null); folderMemo.clear();
+  const res = await gfetch(`${D()}/items/${iid(itemId)}`, { method: "PATCH", headers: JSON_HDR, body: JSON.stringify({ name }), owner });
+  if (!res.ok) throw await toError(res);
+  return res.json();
+}
 export async function renameItem(itemId, name) {
   touched(null);
   for (let i = 0; i < 5; i++) {

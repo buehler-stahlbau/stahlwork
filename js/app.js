@@ -3946,7 +3946,7 @@ function versionMismatch() {
   }, schedule: () => sync.schedule(2000), account: () => od.getAccount(), createBV: quickCreateBV, openMail, findBV: (n) => { const p = findByNumber(n); return p ? { p, archived: S.state.archivedProjects.includes(p) } : null; }, placeSuggest: (input, list, cb) => attachPlaceSuggest(input, list, cb), projects: () => S.state.projects.slice().sort((a, b) => a.number.localeCompare(b.number)) });
   initAuswUI({ el, $, $$, go, render, busy: setBusy, openPdf: openPdfPreview, schedule: () => sync.schedule(2000) });
   initTagUI({ el, $, $$, go, render, busy: setBusy, openPdf: openPdfPreview, storeTagPdf: async (blob, name) => {
-    // Bautagesbericht-PDF in OneDrive ablegen (Baustelle/PDF); verwalten und lesen
+    // Bautagesbericht-PDF in OneDrive ablegen (BauTag/PDF); verwalten und lesen
     if (!od.isConfigured() || !od.getAccount() || !(currentRights() || {}).tag) return false;
     try { await db.outboxPut({ id: "tagpdf:" + name, tag: true, name, blob }); } catch { return false; }
     await sync.updateOutboxCount(); sync.schedule(800); return true;

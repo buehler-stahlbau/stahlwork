@@ -290,10 +290,27 @@ async function dirMapOp(app, data) {
   await f("mon", app.id, CONFIG.monFolder || "BauMon");
   await f("kon", app.id, CONFIG.konFolder || "BauKon");
   await f("ter", app.id, CONFIG.terFolder || "BauTer");
-  await f("tag", app.id, CONFIG.tagFolder || "Baustelle");
+  await renameOldTag(app.id);
+  await f("tag", app.id, CONFIG.tagFolder || "BauTag");
   const cur = data.ordner || {};
   if (od.DIR_KEYS.every((k) => cur[k] === want[k])) { dirChecked = true; return null; }
   return { ordner: want };
+}
+/* Ordner des Bautagesberichts hieß bis 3.48.3 „Baustelle“ – jetzt „BauTag“. Umbenannt (Kennung bleibt, Freigaben bleiben)
+   vom Besitzer bzw. einem Admin mit Zugriff auf den Hauptordner, sonst vom Gerät eines Admins mit Besitzer-Konto. */
+const OLD_TAG = "Baustelle";
+async function renameOldTag(appId) {
+  const name = CONFIG.tagFolder || "BauTag";
+  const old = await od.getChild(appId, OLD_TAG);
+  if (old && old.folder && !(await od.getChild(appId, name))) await od.renameExact(old.id, name);
+}
+let tagNameOk = false;
+async function renameTagViaOwner() {
+  const d = S.state.rightsData, r = S.state.rights || {};
+  if (tagNameOk || !od.getAblage() || !od.ownerAccount() || !r.admin || !d || !d.ordner || !d.ordner.tag) return;
+  const it = await od.itemById(d.ordner.tag, { owner: true });
+  if (it && it.name === OLD_TAG) await od.renameExact(it.id, CONFIG.tagFolder || "BauTag", { owner: true });
+  tagNameOk = true;
 }
 /* Umzug zu einer neuen Ablage (seit 3.43). In rechte.json der alten Ablage steht
      umzug: { state: "sperre" }                         – Umzug läuft: niemand schreibt (Eingaben bleiben auf dem Gerät)
@@ -366,7 +383,7 @@ export function shareSig(d, mail, rightsId) {
   const o = shareRolesOf(d || {}, String(mail || "").toLowerCase());
   if (!o) return "";
   const ord = (d && d.ordner) || {};
-  // Ordner „Baustelle“ (seit 3.46) zählt nur bei Personen mit BauTag mit – für alle anderen bleibt die Kennung gleich
+  // Ordner „BauTag“ (seit 3.46, bis 3.48.3 „Baustelle“) zählt nur bei Personen mit BauTag mit – für alle anderen bleibt die Kennung gleich
   const keys = SHARE_KEYS.filter((k) => k !== "tag" || o.tag);
   return keys.filter((k) => o[k]).map((k) => k + ":" + o[k][0]).join(",") + "#" + hashStr(keys.map((k) => (k === "rechte" ? rightsId : ord[k]) || "").join("|") + "|o");
 }
@@ -724,6 +741,7 @@ async function syncAll(full) {
     console.warn("Freigaben", e);
     st.shareErr = { _owner: e && e.owner ? "Anmeldung des Besitzer-Kontos abgelaufen – bitte neu verbinden." : "Freigaben konnten nicht gesetzt werden: " + String((e && e.message) || e).slice(0, 200) };
   }
+  try { await renameTagViaOwner(); } catch (e) { if (e && e.authRequired && !e.owner) throw e; console.warn("BauTag-Ordner", e); }
   const rights = st.rights || {};
   let firstError = null;
   // Bauvorhaben-Liste (Nummer, Bauherr, Ort, Kartenposition) ist die gemeinsame Grundlage aller Module;
@@ -748,8 +766,8 @@ async function syncAll(full) {
   if (rights.mon) { try { await syncMon({ full, names }); await syncMonPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauMon", e); if (!firstError) firstError = e; } }
   // BauTer (eigene Datei) – auch für BauMon (Hinweis „Demnächst laut Terminplanung“, nur lesen)
   if (rights.ter || rights.mon) { try { await syncTer({ full, names }); if (terCanEdit()) await syncAusw({ full }); await syncTerPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauTer", e); if (!firstError) firstError = e; } }
-  // Bautagesbericht (Ordner Baustelle) – nach BauMon, damit der Auszug der Planung aktuell ist
-  // BauTag: fehlt die Freigabe für „Baustelle“ noch (Übergang, bis der Besitzer sie gesetzt hat), still überspringen –
+  // Bautagesbericht (Ordner BauTag) – nach BauMon, damit der Auszug der Planung aktuell ist
+  // BauTag: fehlt die Freigabe für „BauTag“ noch (Übergang, bis der Besitzer sie gesetzt hat), still überspringen –
   // Eingaben bleiben auf dem Gerät, der übrige Abgleich zeigt keinen Fehler
   if (rights.tag) { try { await syncTag({ full }); await syncTagPdfs(); } catch (e) { if (e && e.authRequired) throw e; console.warn("BauTag", e); if (!firstError && !(e && (e.status === 403 || e.status === 404))) firstError = e; } }
   // BauKon (eigene Datei)
@@ -771,7 +789,7 @@ async function syncKonPdfs() {
   }
 }
 
-// Bautagesbericht-PDFs -> <App-Ordner>/Baustelle/PDF/
+// Bautagesbericht-PDFs -> <App-Ordner>/BauTag/PDF/
 async function syncTagPdfs() {
   const list = (await outboxSafe()).filter((o) => o.tag);
   if (!list.length) return;

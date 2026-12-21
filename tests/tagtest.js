@@ -73,9 +73,9 @@ async function brightsky(route) {
   assert(rj.users["r@firma.test"].tag === true && !rj.users["r@firma.test"].tagRead && rj.users["l@firma.test"].tagRead === true && !rj.users["l@firma.test"].tag, "rechte.json: R tag, L tagRead");
   await pa.waitForSelector('tr[data-mail="r@firma.test"]');
   assert(await pa.$('tr[data-mail="r@firma.test"] td[title="schreiben"]') && await pa.$('tr[data-mail="l@firma.test"] td[title="lesen"]') && await pa.$('tr[data-me] td[title="verwalten (mit BauMon)"]'), "Tabelle: schreiben, lesen, verwalten (Besitzer)");
-  const az = H.findByPath("Stahlwork/Baustelle/_daten/auszug.json");
+  const az = H.findByPath("Stahlwork/BauTag/_daten/auszug.json");
   const azj = az && JSON.parse(az.content.toString());
-  assert(azj && azj.format === "stahlwork-bautag-auszug" && azj.tage.some((x) => x.rm === "r@firma.test" && x.d === T0 && x.p === 2), "auszug.json in Baustelle/_daten mit Richtmeister + Personen");
+  assert(azj && azj.format === "stahlwork-bautag-auszug" && azj.tage.some((x) => x.rm === "r@firma.test" && x.d === T0 && x.p === 2), "auszug.json in BauTag/_daten mit Richtmeister + Personen");
   assert(azj.tage.find((x) => x.d === Tm2 && x.rm).p === 1, "Auszug: Kranke zählen nicht (Tm2: 1 Person)");
   assert(!/"Muster"/.test(az.content.toString()), "Auszug ohne Monteur-Namen (nur Truppname)");
 
@@ -122,7 +122,7 @@ async function brightsky(route) {
   assert(rs.length === 3 && rs.find((r) => r.day === Tm2).entfallen === "Schlechtwetter" && rs.find((r) => r.day === Tm2).entText === "Sturm", "3 Einträge, Tm2 entfallen (Schlechtwetter – Sturm)");
   assert((await pr.$$("[data-m]")).length === 1, "R: noch 1 Tag offen");
   await syncNow(pr);
-  const bj = JSON.parse(H.findByPath("Stahlwork/Baustelle/_daten/bautag.json").content.toString());
+  const bj = JSON.parse(H.findByPath("Stahlwork/BauTag/_daten/bautag.json").content.toString());
   assert(bj.format === "stahlwork-bautag" && Object.keys(bj.data.berichte).length === 3, "bautag.json in der Ablage mit 3 Einträgen");
   await pr.click("[data-b]"); await pr.waitForSelector(".tg-sitelist");
   const nList = (await pr.$$(".mon-modal")).length;
@@ -171,9 +171,9 @@ async function brightsky(route) {
   await pa.waitForFunction(async () => (await (await import("/js/db.js")).outboxAll()).filter((o) => o.tag).length >= 2, null, { timeout: 30000 });
   await pa.waitForTimeout(400); await pa.keyboard.press("Escape"); await pa.waitForTimeout(200);
   await syncNow(pa);
-  const pdir = H.findByPath("Stahlwork/Baustelle/PDF");
+  const pdir = H.findByPath("Stahlwork/BauTag/PDF");
   const pdfs = pdir ? H.children(pdir.id).map((x) => x.name).sort() : [];
-  assert(pdfs.length === 2 && pdfs.some((n) => /^26031 Bautagesbericht KW\d+(-\d+)? \d{4}\.pdf$/.test(n)) && pdfs.includes("26031 Bautagesbericht gesamt.pdf"), "PDFs in Baustelle/PDF: " + pdfs.join(", "));
+  assert(pdfs.length === 2 && pdfs.some((n) => /^26031 Bautagesbericht KW\d+(-\d+)? \d{4}\.pdf$/.test(n)) && pdfs.includes("26031 Bautagesbericht gesamt.pdf"), "PDFs in BauTag/PDF: " + pdfs.join(", "));
   fs.writeFileSync(H.OUT + "/shots/tag.pdf", H.children(pdir.id).find((x) => /gesamt/.test(x.name)).content);
   await pa.click(".tg-tab tbody tr.miss"); await pa.waitForSelector(".mon-modal .tg-form");
   await pa.fill(".tg-arb", "Binder"); await sign(pa);

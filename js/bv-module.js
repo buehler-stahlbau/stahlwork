@@ -94,7 +94,7 @@ export async function allOf(num, rr) {
 export function removeAll(groups) {
   for (const g of groups) for (const x of g.items) x.api.remove(x.kind, x.rec.id);
 }
-// gespeicherte PDFs des Bautagesberichts zu diesem BV (Baustelle/PDF, Name beginnt mit der BV-Nummer)
+// gespeicherte PDFs des Bautagesberichts zu diesem BV (BauTag/PDF, Name beginnt mit der BV-Nummer)
 const tagPdfPrefix = (num) => sanitizeName(num) + " Bautagesbericht";
 export async function tagPdfsOf(num) {
   if (!num) return [];

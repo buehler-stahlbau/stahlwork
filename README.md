@@ -58,7 +58,7 @@ BauTer/
     bauter.json                      Pläne, Fertigungsabschnitte, Montagen, Betriebsurlaub
     bauter-archiv-<Jahr>.json        vorbei seit mehr als 12 Monaten (wie BauKon)
   Terminplan/                        erstellte PDFs („<Datum> Terminplanung KW…“)
-Baustelle/                           Bautagesbericht (seit 3.46), eigene Freigabe
+BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „Baustelle“), eigene Freigabe
   _daten/
     bautag.json                      Berichte und entfallene Tage
     bautag-archiv-<Jahr>.json        älter als 120 Tage
@@ -84,7 +84,7 @@ Baustelle/                           Bautagesbericht (seit 3.46), eigene Freigab
   - Löschen (im Archiv): nur Admins mit allen Modulrechten, nur online. Das Fenster zeigt den Exportstand und bietet
     „Jetzt exportieren“. Entfernt wird alles in der Ablage: Doku-Ordner (OneDrive-Papierkorb) und Datendatei, alle
     Einträge in BauTer (auch Auswertung), BauMon, BauKon und Bautagesbericht – auch ältere Jahre – und die
-    gespeicherten PDFs der Tagesberichte (`Baustelle/PDF/<BV> Bautagesbericht …`). PDFs mit mehreren BV (Terminplan,
+    gespeicherten PDFs der Tagesberichte (`BauTag/PDF/<BV> Bautagesbericht …`). PDFs mit mehreren BV (Terminplan,
     Einteilung, Montageplanung) bleiben. In `_BV` bleibt nur der Löschvermerk (400 Tage).
   - Aufbewahrung 5 Jahre: BV, die länger archiviert sind, stehen im Archiv oben in der Karte „Länger als 5 Jahre im
     Archiv“ (nur für die, die löschen dürfen).
@@ -182,7 +182,7 @@ Baustelle/                           Bautagesbericht (seit 3.46), eigene Freigab
   Wetter: vormittags/nachmittags vom Deutschen Wetterdienst (Bright Sky, Kartenposition des BV), antippen zum Ändern. Admins und Besitzer haben eigene Modul-Häkchen
   (Besitzer: `ownerRights` in `rechte.json`). Die E-Mail-Signatur sehen nur Nutzer mit BauMon.
 - **Ordner-Verzeichnis** (seit 3.43): `ordner` in `rechte.json` (Kennungen von `_BV`, `_Geraete`, `BauDoc`,
-  `BauDoc/_daten/nutzer`, `BauMon`, `BauKon`, `BauTer`, `Baustelle`; pflegt der Besitzer bzw. ein Admin). Ist der Hauptordner nicht
+  `BauDoc/_daten/nutzer`, `BauMon`, `BauKon`, `BauTer`, `BauTag`; pflegt der Besitzer bzw. ein Admin). Ist der Hauptordner nicht
   freigegeben (nur einzelne Ordner), findet die App die Ordner darüber und die Rechte-Datei über ihre Kennung
   (Einladungslink `…?ablage=<driveId>~<itemId>~<Name>~<Kennung rechte.json>`, ältere Links ohne 4. Teil gehen weiter).
   Ohne BauDoc-Recht werden dann nur die persönlichen Einstellungen (Ordner `nutzer`) abgeglichen.

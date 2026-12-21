@@ -2,12 +2,12 @@
 /* =========================================================
    Bautagesbericht (Recht „BauTag“, Reiter in BauMon): Daten und Abgleich
 
-   Ablage in OneDrive (Ordner „Baustelle“ mit eigener Freigabe):
-     Stahlwork/Baustelle/_daten/bautag.json   <- Berichte (Datensätze mit ID, Änderungszeit, Grabsteinen – wie BauMon)
-     Stahlwork/Baustelle/_daten/auszug.json   <- Auszug der Montageplanung ohne Monteur-Namen: je Tag, BV und Trupp
+   Ablage in OneDrive (Ordner „BauTag“, bis 3.48.3 „Baustelle“, mit eigener Freigabe):
+     Stahlwork/BauTag/_daten/bautag.json   <- Berichte (Datensätze mit ID, Änderungszeit, Grabsteinen – wie BauMon)
+     Stahlwork/BauTag/_daten/auszug.json   <- Auszug der Montageplanung ohne Monteur-Namen: je Tag, BV und Trupp
                                                  Anzahl Personen, Geräte und der Richtmeister (Anmeldename). Schreiben
                                                  Geräte mit BauMon-Recht bei jeder Änderung; Nutzer ohne BauMon lesen ihn.
-     Stahlwork/Baustelle/PDF/<BV> Bautagesbericht KW…pdf
+     Stahlwork/BauTag/PDF/<BV> Bautagesbericht KW…pdf
    Berichte, deren Tag länger als 120 Tage zurückliegt, liegen je Jahr in bautag-archiv-JJJJ.json (siehe plan-archive.js).
 
    Fällig ist ein Bericht je BV, Tag und Trupp, wenn laut Planung mindestens eine Person anwesend ist.
@@ -72,7 +72,7 @@ const ARCH = makeArchive({
   clean: (kind, r) => cleanRecord(kind, r), state: () => tag(), canEdit: () => canWrite(), folder: () => dataDir(),
 });
 export const archive = ARCH;
-export async function tagDir() { return od.appDir("tag", CONFIG.tagFolder || "Baustelle"); }
+export async function tagDir() { return od.appDir("tag", CONFIG.tagFolder || "BauTag"); }
 export async function dataDir() { return od.ensureFolder((await tagDir()).id, CONFIG.dataFolder); }
 
 export function list(kind = "berichte") {
@@ -419,7 +419,7 @@ async function syncMain(m, dd) {
     break;
   }
 }
-// PDF in OneDrive ablegen: Baustelle/PDF (gleicher Name = neuere Fassung ersetzt die ältere)
+// PDF in OneDrive ablegen: BauTag/PDF (gleicher Name = neuere Fassung ersetzt die ältere)
 export async function pdfDir() { return od.ensureFolder((await tagDir()).id, "PDF"); }
 
 export { cleanRecord as _cleanRecord, cleanPlanRow as _cleanPlanRow };

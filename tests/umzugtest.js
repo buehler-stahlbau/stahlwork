@@ -153,6 +153,13 @@ const tree = (rootId) => { const out = []; const walk = (id) => { for (const k o
   const abA2 = await pa.evaluate(() => JSON.parse(localStorage.getItem("stahlwork-ablage")));
   assert(abA2.rightsId === rid && !(await pa.$(".boot-fail")) && H.roleOf(H.OWNER, H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest")) === "write", "Kennung korrigiert, wieder Zugriff");
 
+  console.log("[Ordner „Baustelle“ (alt) wird über das Besitzer-Konto zu „BauTag“ – Kennung bleibt]");
+  const tagIt = H.findByPath("Stahlwork/BauTag", "drv-neufirmatest");
+  assert(tagIt, "BauTag-Ordner vorhanden");
+  tagIt.name = "Baustelle";
+  await pa.reload(); await pa.waitForFunction(() => window.__appReady, null, { timeout: 20000 }); await syncNow(pa);
+  assert(H.findByPath("Stahlwork/BauTag", "drv-neufirmatest") === tagIt && !H.findByPath("Stahlwork/Baustelle", "drv-neufirmatest"), "umbenannt in BauTag (gleiche Kennung)");
+
   const all = errs.flat().filter((e) => !/Failed to load resource|favicon/.test(e));
   assert(!all.length, "keine Fehler " + all.join(" | "));
   await browser.close();

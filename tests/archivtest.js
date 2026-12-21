@@ -39,9 +39,13 @@ const syncNow = (pg) => pg.evaluate(async () => (await import("/js/sync.js")).ru
   assert(e41 && e41.folder && e41.plMail === "p@firma.test", "26041: Doku-Ordner angelegt, PL p@");
   const folder = H.items.get(e41.folder);
   H.putFile(H.ensurePath(H.pathOf(folder) + "/Bilder").id, "Foto 1.jpg", Buffer.alloc(5000, 7));
-  const pdfDir = H.ensurePath("Stahlwork/Baustelle/PDF");
+  const pdfDir = H.ensurePath("Stahlwork/BauTag/PDF");
   H.putFile(pdfDir.id, "26041 Bautagesbericht KW50 2026.pdf", "%PDF-1.4 alt");
   H.putFile(pdfDir.id, "26042 Bautagesbericht KW50 2026.pdf", "%PDF-1.4 anderes BV");
+  // Ordner hieß bis 3.48.3 „Baustelle“: der Besitzer benennt ihn um (gleiche Kennung)
+  const tagIt = H.findByPath("Stahlwork/BauTag"); tagIt.name = "Baustelle";
+  await pa.reload(); await pa.waitForFunction(() => window.__appReady, null, { timeout: 20000 }); await syncNow(pa);
+  assert(H.findByPath("Stahlwork/BauTag") === tagIt && !H.findByPath("Stahlwork/Baustelle"), "Ordner „Baustelle“ → „BauTag“");
 
   console.log("[A legt P an: nur BauDoc, kein Admin]");
   await pa.click("#menuBtn"); await pa.click("#drawerSettings"); await pa.waitForSelector(".rights-card");
@@ -137,11 +141,11 @@ const syncNow = (pg) => pg.evaluate(async () => (await import("/js/sync.js")).ru
   const fb = bvFile();
   assert(!entry("26041") && Object.keys(fb.del).includes(e41.key), "BV-Liste: 26041 entfernt, Löschvermerk");
   assert(!H.items.get(e41.folder), "Doku-Ordner gelöscht");
-  assert(!H.findByPath("Stahlwork/Baustelle/PDF/26041 Bautagesbericht KW50 2026.pdf") && H.findByPath("Stahlwork/Baustelle/PDF/26042 Bautagesbericht KW50 2026.pdf"), "PDF des BV gelöscht, anderes BV bleibt");
+  assert(!H.findByPath("Stahlwork/BauTag/PDF/26041 Bautagesbericht KW50 2026.pdf") && H.findByPath("Stahlwork/BauTag/PDF/26042 Bautagesbericht KW50 2026.pdf"), "PDF des BV gelöscht, anderes BV bleibt");
   const js = (p) => H.findByPath(p).content.toString();
   assert(!js("Stahlwork/BauMon/_daten/baumon.json").includes('"26041"') && js("Stahlwork/BauMon/_daten/baumon.json").includes('"26042"'), "BauMon ohne 26041");
   assert(!js("Stahlwork/BauTer/_daten/bauter.json").includes('"26041"') && !js("Stahlwork/BauKon/_daten/baukon.json").includes('"26041"'), "BauTer, BauKon ohne 26041");
-  assert(!js("Stahlwork/Baustelle/_daten/bautag.json").includes('"26041"') && js("Stahlwork/Baustelle/_daten/bautag.json").includes('"26042"'), "Bautagesbericht ohne 26041");
+  assert(!js("Stahlwork/BauTag/_daten/bautag.json").includes('"26041"') && js("Stahlwork/BauTag/_daten/bautag.json").includes('"26042"'), "Bautagesbericht ohne 26041");
   const bad = errs.flat().filter((e) => !/Failed to load resource|favicon/.test(e));
   assert(!bad.length, "keine Fehler " + bad.join(" | "));
   await browser.close();
