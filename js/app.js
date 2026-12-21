@@ -3395,6 +3395,13 @@ function renderRightsCard(app) {
   // eingetragenes BauTag-Recht (ohne das „verwalten“ aus BauMon): "write" | "read" | ""
   const rawTag = (mail) => { const u = !ab && mail === me ? data.ownerRights : (data.users || {})[mail]; return u && u.tag ? "write" : u && u.tagRead ? "read" : ""; };
   const tam = st.rightsTampered;
+  // gemeinsame Ablage: Admin-Rechte erst ausüben, wenn auf diesem Gerät das Besitzer-Konto verbunden und geprüft ist
+  const mayEdit = !ab || sync.ownerLinked();
+  const ownA = od.ownerAccount();
+  const lockMsg = mayEdit ? "" : !ownA ? "Benutzer und Rechte lassen sich erst ändern, wenn auf diesem Gerät das Besitzer-Konto verbunden ist."
+    : st.ownerAuthErr ? "Die Anmeldung des Besitzer-Kontos ist abgelaufen – bis zum neuen Verbinden lassen sich Benutzer und Rechte nicht ändern."
+    : st.shareErr && st.shareErr._owner ? "Das verbundene Konto passt nicht zur Ablage – Benutzer und Rechte lassen sich erst mit dem richtigen Besitzer-Konto ändern."
+    : "Besitzer-Konto verbunden – wird beim Abgleich geprüft. Danach lassen sich Benutzer und Rechte ändern.";
   loadDevices();
   const minV = data.minVersion || "";
   const cell = (rw, k) => {
@@ -3408,23 +3415,24 @@ function renderRightsCard(app) {
     const badge = (own ? !ab || sync.ownerLinked() : admins.includes(mail) && devsOf(mail).some((d) => d.owner)) ? "Besitzer" : "";
     const sErr = !own && st.shareErr && st.shareErr[mail];
     const pend = !own && (sErr || sync.sharePending(data, mail)) ? ` <span class="r-pend" title="${h(sErr ? "Freigabe fehlgeschlagen: " + sErr : "Der Zugriff auf die Daten wird beim nächsten Abgleich auf dem Gerät des Besitzers bzw. eines Admins mit verbundenem Besitzer-Konto angepasst.")}">${sErr ? "Freigabe fehlgeschlagen" : "Freigabe ausstehend"}</span>` : "";
-    return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""} tabindex="0" title="Bearbeiten"><td class="r-user"><div class="r-u"><span class="r-rc">${roleTags(mail)}</span><div class="r-ut"><span class="r-mail">${h(nameOf(mail))}</span>${badge ? ` <span class="p-badge" title="${ab ? "Besitzer-Konto verbunden – setzt die Zugriffe passend zu den Rechten" : "Besitzer der Ablage"}">${badge}</span>` : ""}${pend}${devLines(mail, minV)}</div></div></td>
+    return `<tr data-mail="${h(mail)}"${own ? ' data-me="1"' : ""}${mayEdit ? ' tabindex="0" title="Bearbeiten"' : ' class="r-ro"'}><td class="r-user"><div class="r-u"><span class="r-rc">${roleTags(mail)}</span><div class="r-ut"><span class="r-mail">${h(nameOf(mail))}</span>${badge ? ` <span class="p-badge" title="${ab ? "Besitzer-Konto verbunden – setzt die Zugriffe passend zu den Rechten" : "Besitzer der Ablage"}">${badge}</span>` : ""}${pend}${devLines(mail, minV)}</div></div></td>
       ${RIGHT_MODS.map(([k]) => cell(rw, k)).join("")}${rw.admin ? `<td class="r-on">${ICO_OK}</td>` : `<td class="r-off">–</td>`}</tr>`;
   };
-  const card = el(`<div class="card rights-card"><div class="r-head"><h3 class="section-title">Benutzer und Rechte</h3><button type="button" class="secondary small" id="rNew">+ Benutzer</button></div>
+  const card = el(`<div class="card rights-card"><div class="r-head"><h3 class="section-title">Benutzer und Rechte</h3>${mayEdit ? `<button type="button" class="secondary small" id="rNew">+ Benutzer</button>` : ""}</div>
     <p class="muted">${ab ? `Gemeinsame Ablage von ${h(ab.owner || "")}.` : "Die Daten liegen in der eigenen Ablage. Hier wird festgelegt, wer sie mit Stahlwork nutzen darf."} Wer hier nicht steht, hat keinen Zugriff.</p>
+    ${lockMsg ? `<div class="r-lock"><p class="small-note">${h(lockMsg)}</p>${!ownA ? `<button type="button" class="primary small" id="rOwnOn">Besitzer-Konto verbinden</button>` : st.ownerAuthErr || (st.shareErr && st.shareErr._owner) ? `<button type="button" class="primary small" id="rOwnOn">Besitzer-Konto neu verbinden</button>` : ""}</div>` : ""}
     ${tam ? `<div class="r-tamper"><p class="error-text small-note">Die Rechte-Datei wurde außerhalb der App geändert${tam.by ? ` (von ${h(tam.by)})` : ""}${tam.at ? `, ${h(formatDateTimeDE(new Date(tam.at)))}` : ""}. Diese Änderung gilt nicht – es gilt weiter die letzte Fassung des Besitzers bzw. eines Admins${tam.restored ? "; sie wurde wiederhergestellt" : ""}.</p><button type="button" class="secondary small" id="rTamOk">OK</button></div>` : ""}
     <div class="r-scroll" style="--rcn:${roleMax}"><table class="r-table"><thead><tr><th>Benutzer</th>${RIGHT_MODS.map(([, l]) => `<th>${l}</th>`).join("")}<th>Admin</th></tr></thead>
       <tbody>${row(me, true)}${users.map(([mail]) => row(mail, false)).join("")}</tbody></table></div>
     <div class="r-invite"><p class="muted">Einladen: Person mit „+ Benutzer“ eintragen, dann diesen Link schicken. Sie öffnet ihn einmal und meldet sich an.</p>
       <button type="button" class="secondary" id="rLink">Einladungslink kopieren</button></div>
-    <p class="muted small-note">Admins dürfen Benutzer und Rechte verwalten; ihre Module bekommen sie wie alle anderen über die Schalter. Die Rechte-Datei können nur der Besitzer der Ablage und Admins ändern – Änderungen von anderen (z. B. außerhalb der App) werden nicht übernommen.</p>
+    <p class="muted small-note">Admins dürfen Benutzer und Rechte verwalten${ab ? " – auf dem eigenen Gerät erst mit verbundenem Besitzer-Konto" : ""}; ihre Module bekommen sie wie alle anderen über die Schalter. Die Rechte-Datei können nur der Besitzer der Ablage und Admins ändern – Änderungen von anderen (z. B. außerhalb der App) werden nicht übernommen.</p>
     ${!ab ? `<details class="r-join"><summary>Einladung von einem Kollegen erhalten?</summary>
         <p class="muted">Einladungslink hier einfügen – z. B. in der App auf dem Home-Bildschirm, wenn sich der Link dort nicht öffnen lässt.</p>
         <div class="row"><input type="url" id="rJoin" placeholder="https://…?ablage=…" autocomplete="off"><button type="button" class="primary small" id="rJoinBtn">Beitreten</button></div></details>` : ""}
     ${st.rightsDirty ? `<p class="muted small-note">Änderungen werden beim nächsten Abgleich gespeichert.</p>` : ""}
-    <p class="muted small-note r-minv">Mindestversion: ${minV ? h(minV.replace(/-.*/, "")) : "keine"}${sync.verCmp(APP_VERSION, minV) > 0 ? ` · <button type="button" class="link-btn" id="devMin">auf ${h(APP_VERSION.replace(/-.*/, ""))} setzen</button>` : ""} <span title="Ältere Apps gleichen dann nicht mehr ab (sie schreiben nichts) und zeigen „Bitte aktualisieren“; Eingaben bleiben auf dem Gerät.">ⓘ</span></p>
-    ${ab ? `<p class="muted small-note r-owner">${od.ownerAccount() ? `Zugriffe werden über das Besitzer-Konto ${h(od.ownerAccount().username)} gesetzt · <button type="button" class="link-btn" id="rOwnOff">trennen</button>` : `<button type="button" class="link-btn" id="rOwnOn">Besitzer-Konto verbinden</button>`} <span title="Damit die Zugriffe auf die Daten automatisch zu den Rechten passen, einmal zusätzlich mit dem Konto des Besitzers der Ablage anmelden. Gearbeitet wird weiter mit dem eigenen Konto.">ⓘ</span></p>` : ""}
+    <p class="muted small-note r-minv">Mindestversion: ${minV ? h(minV.replace(/-.*/, "")) : "keine"}${mayEdit && sync.verCmp(APP_VERSION, minV) > 0 ? ` · <button type="button" class="link-btn" id="devMin">auf ${h(APP_VERSION.replace(/-.*/, ""))} setzen</button>` : ""} <span title="Ältere Apps gleichen dann nicht mehr ab (sie schreiben nichts) und zeigen „Bitte aktualisieren“; Eingaben bleiben auf dem Gerät.">ⓘ</span></p>
+    ${ab && ownA ? `<p class="muted small-note r-owner">Rechte und Zugriffe werden über das Besitzer-Konto ${h(ownA.username)} gespeichert · <button type="button" class="link-btn" id="rOwnOff">trennen</button> <span title="Damit die Zugriffe auf die Daten automatisch zu den Rechten passen, einmal zusätzlich mit dem Konto des Besitzers der Ablage anmelden. Gearbeitet wird weiter mit dem eigenen Konto.">ⓘ</span></p>` : ""}
     ${st.shareErr && st.shareErr._owner ? `<p class="error-text small-note">${h(st.shareErr._owner)}</p>` : ""}</div>`);
   app.appendChild(card);
   const mb = $("#devMin", card);
@@ -3438,7 +3446,7 @@ function renderRightsCard(app) {
   const oOn = $("#rOwnOn", card);
   if (oOn) oOn.onclick = () => { if (confirm("Besitzer-Konto verbinden?\n\nEs folgt die Anmeldung mit dem Konto des Besitzers der Ablage. Gearbeitet wird danach weiter mit dem eigenen Konto.")) od.connectOwner(); };
   const oOff = $("#rOwnOff", card);
-  if (oOff) oOff.onclick = () => { if (!confirm("Besitzer-Konto trennen?\n\nZugriffe werden dann auf diesem Gerät nicht mehr angepasst.")) return; od.disconnectOwner(); st.shareErr = null; saveSoon(); render(); };
+  if (oOff) oOff.onclick = () => { if (!confirm("Besitzer-Konto trennen?\n\nBenutzer und Rechte lassen sich dann auf diesem Gerät nicht mehr ändern, Zugriffe werden nicht mehr angepasst.")) return; od.disconnectOwner(); st.shareErr = null; saveSoon(); render(); };
   const tok = $("#rTamOk", card); if (tok) tok.onclick = () => { st.rightsTampered = null; saveSoon(); render(); };
   // Änderung als Schritt merken; beim Abgleich auf den aktuellen Stand der Rechte-Datei angewendet
   const save = (...ops) => { st.rightsOps = [...(st.rightsDirty ? st.rightsOps || [] : []), ...ops]; st.rightsDirty = true; saveSoon(); sync.schedule(500); render(); };
@@ -3463,7 +3471,7 @@ function renderRightsCard(app) {
         <label class="field-label">Module</label>
         <div class="r-rows">${RIGHT_MODS.map(([k, l]) => k === "ter" || k === "kon" || k === "mon" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["edit", "bearbeiten"]], MOD_SUB[k]) : k === "tag" ? segRow(k, l, [["", "aus"], ["read", "lesen"], ["write", "schreiben"]], MOD_SUB[k]) : segRow(k, l, ON, MOD_SUB[k])).join("")}</div>
         ${self ? "" : `<label class="field-label">Verwaltung</label><div class="r-rows">${segRow("admin", "Admin", ON, "darf Benutzer und Rechte verwalten")}</div>
-          <p class="muted small-note r-adm-note">Damit Rechte-Änderungen eines Admins auch beim Zugriff auf die Daten wirksam werden, auf dessen Gerät unter „Benutzer und Rechte“ einmal das Besitzer-Konto verbinden.</p>`}
+          <p class="muted small-note r-adm-note">Ein Admin kann Benutzer und Rechte erst ändern, wenn auf dem eigenen Gerät unter „Benutzer und Rechte“ das Besitzer-Konto verbunden ist.</p>`}
         ${ds.length ? `<label class="field-label">Geräte</label><div class="r-devs">${ds.map((d, i) => `<div class="r-devrow"><span class="${devOld(d, minV) ? "old" : ""}">${devText(d, minV)}</span><button type="button" class="icon-btn r-devdel" data-i="${i}" title="Gerät aus der Liste entfernen" aria-label="Gerät entfernen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join("")}</div>
           <p class="muted small-note">Entfernen nur aus dieser Liste – meldet sich das Gerät wieder, erscheint es neu. Geräte ohne Meldung seit 30 Tagen werden ausgeblendet.</p>` : ""}</div>`);
     // BauTag: mit BauMon bearbeiten immer „verwalten“ (Schalter gesperrt); mit BauMon lesen mindestens „lesen“ („aus“ gesperrt)
@@ -3512,11 +3520,11 @@ function renderRightsCard(app) {
     monModal(isNew ? "Benutzer hinzufügen" : self ? "Eigene Rechte" : "Rechte bearbeiten", body, acts);
     if (isNew) setTimeout(() => { const i = $(".e-mail", body); if (i) i.focus(); }, 50);
   };
-  for (const tr of $$("tr[data-mail]", card)) {
+  for (const tr of mayEdit ? $$("tr[data-mail]", card) : []) {
     tr.onclick = (e) => { if (e.target.closest("a, button")) return; editWin(tr.dataset.mail); };
     tr.onkeydown = (e) => { if (e.key === "Enter") editWin(tr.dataset.mail); };
   }
-  $("#rNew", card).onclick = () => editWin(null);
+  const nb = $("#rNew", card); if (nb) nb.onclick = () => editWin(null);
   const jb = $("#rJoinBtn", card);
   if (jb) jb.onclick = () => { const t = $("#rJoin", card).value.trim(); const m = t.match(/[?&]ablage=([^&#\s]+)/); joinAblage(m ? m[1] : t); };
   const lk = $("#rLink", card);

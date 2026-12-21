@@ -62,7 +62,7 @@ const P = (path) => H.findByPath("Stahlwork" + (path ? "/" + path : ""));
     "b@firma.test": { BauDoc: null, BauMon: "write", BauKon: null, BauTer: "read", BauTag: "write", _BV: "write", "rechte.json": "read" },
     "r@firma.test": { BauDoc: null, BauMon: null, BauKon: null, BauTer: null, BauTag: "write", _BV: "write", "rechte.json": "read" },
     "l@firma.test": { BauDoc: null, BauMon: null, BauKon: "read", BauTer: "read", BauTag: null, _BV: "write", "rechte.json": "read" },
-    "x@firma.test": { BauDoc: "write", BauMon: null, "rechte.json": "write" },
+    "x@firma.test": { BauDoc: "write", BauMon: null, "rechte.json": "read" }, // Admin: Rechte-Datei nur lesen – geändert wird über das Besitzer-Konto
   };
   for (const [u, e] of Object.entries(exp)) {
     const bad = Object.entries(e).filter(([pth, r]) => role(u, pth) !== r).map(([pth, r]) => `${pth}: ${role(u, pth)} statt ${r}`);
@@ -95,16 +95,31 @@ const P = (path) => H.findByPath("Stahlwork" + (path ? "/" + path : ""));
   const px = await join("x@firma.test");
   assert(/^idle/.test(await stat(px)) && await px.evaluate(async () => (await import("/js/store.js")).S.state.rights.admin), "x (Admin): Abgleich ok");
 
-  console.log("[x (Admin, ohne Besitzer-Konto) gibt p BauMon – A gleicht die Freigaben ab]");
+  console.log("[x (Admin, ohne Besitzer-Konto): Rechte gesperrt]");
   await px.click("#menuBtn"); await px.click("#drawerSettings"); await px.waitForSelector(".rights-card");
+  assert(await px.$(".rights-card .r-lock #rOwnOn") && !(await px.$("#rNew")), "x: Hinweis mit „Besitzer-Konto verbinden“, kein „+ Benutzer“");
+  await px.click('tr[data-mail="p@firma.test"]'); await px.waitForTimeout(300);
+  assert(!(await px.$(".mon-modal")), "x: Zeilen ohne Besitzer-Konto nicht bearbeitbar");
+  // auch direkt (an der App vorbei) kann x die Rechte-Datei nicht schreiben
+  const before = P("rechte.json").content.toString();
+  await px.evaluate(async () => { const st = (await import("/js/store.js")).S.state; st.rightsOps = [{ mail: "p@firma.test", user: { doc: true, mon: true } }]; st.rightsDirty = true; await (await import("/js/sync.js")).run({ full: true }); });
+  assert(P("rechte.json").content.toString() === before, "x: ohne Besitzer-Konto keine Änderung an der Rechte-Datei");
+  await px.evaluate(async () => { const st = (await import("/js/store.js")).S.state; st.rightsOps = []; st.rightsDirty = false; });
+
+  console.log("[x verbindet das Besitzer-Konto und gibt p BauMon]");
+  await px.evaluate((o) => { localStorage.setItem("__owner", o); localStorage.setItem("__ownerName", "Besitzer, Test"); localStorage.setItem("stahlwork-besitzer-konto", o); }, H.OWNER);
+  await px.reload(); await H.waitSync(px).catch(() => {}); await syncNow(px); await syncNow(px);
+  await px.click("#menuBtn"); await px.click("#drawerSettings"); await px.waitForSelector(".rights-card #rNew");
+  assert(!(await px.$(".rights-card .r-lock")), "x: mit Besitzer-Konto kein Sperr-Hinweis");
   await px.click('tr[data-mail="p@firma.test"]'); await px.waitForSelector(".mon-modal .e-mon");
   await px.click('.mon-modal .e-mon [data-t="edit"]');
   await px.click('.mon-modal .mon-modal-foot >> text="Speichern"'); await px.waitForTimeout(300);
+  await syncNow(px); await syncNow(px);
+  assert(JSON.parse(P("rechte.json").content.toString()).users["p@firma.test"].mon, "x hat die Rechte-Datei (über das Besitzer-Konto) geändert");
+  assert(P("rechte.json").by === H.OWNER, "geschrieben vom Besitzer-Konto (" + P("rechte.json").by + ")");
   await syncNow(px);
-  assert(JSON.parse(P("rechte.json").content.toString()).users["p@firma.test"].mon, "x hat die Rechte-Datei geändert");
-  assert(role("p@firma.test", "BauMon") === null, "Freigabe noch ausstehend (x kann sie nicht setzen)");
-  await syncNow(pa); await syncNow(pa);
-  assert(role("p@firma.test", "BauMon") === "write", "A (Besitzer) hat die Freigabe gesetzt");
+  assert(role("p@firma.test", "BauMon") === "write", "x hat die Freigabe gesetzt");
+  await syncNow(pa); assert(JSON.parse(P("rechte.json").content.toString()).users["p@firma.test"].mon && await pa.evaluate(async () => !(await import("/js/store.js")).S.state.rightsTampered), "A übernimmt die Änderung (gültig)");
   await syncNow(pp);
   assert(/^idle/.test(await stat(pp)) && await pp.evaluate(async () => (await import("/js/baumon.js")).list("einsaetze").length) > 0, "p: BauMon jetzt da");
 

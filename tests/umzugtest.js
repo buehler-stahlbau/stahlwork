@@ -127,7 +127,7 @@ const tree = (rootId) => { const out = []; const walk = (id) => { for (const k o
   strip(newRoot.id);
   assert(H.roleOf(H.OWNER, H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest")) === null, "A: kein Zugriff mehr (simuliert)");
   await syncNow(pa); await syncNow(pa); await pa.waitForTimeout(3500); await syncNow(pa);
-  assert(H.roleOf(H.OWNER, H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest")) === "write" && H.roleOf(H.OWNER, H.findByPath("Stahlwork/BauMon", "drv-neufirmatest")) === "write", "A: Zugriffe wieder gesetzt");
+  assert(H.roleOf(H.OWNER, H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest")) === "read" && H.roleOf(H.OWNER, H.findByPath("Stahlwork/BauMon", "drv-neufirmatest")) === "write", "A: Zugriffe wieder gesetzt");
   const sh = await pa.evaluate(async () => { const s = await import("/js/sync.js"); const S = (await import("/js/store.js")).S; return { k: s.status.kind, a: S.state.rights.admin }; });
   assert(sh.k === "idle" && sh.a, "A: Abgleich wieder ok, Admin");
   { // Kennzeichen „Besitzer“: Admin mit verbundenem Besitzer-Konto (eigene Zeile + Gerätemeldung)
@@ -153,7 +153,7 @@ const tree = (rootId) => { const out = []; const walk = (id) => { for (const k o
   assert(await pa.locator("#accLeave").count() === 0, "kein „Ablage verlassen“");
   await pa.evaluate(() => localStorage.removeItem("__ownerFail")); // = neu verbunden
   await pa.click("#accRetry"); await pa.waitForTimeout(1500); await syncNow(pa); await pa.waitForTimeout(3500); await syncNow(pa);
-  assert(!(await pa.$(".boot-fail")) && H.roleOf(H.OWNER, H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest")) === "write", "nach dem Verbinden: wieder Zugriff");
+  assert(!(await pa.$(".boot-fail")) && H.roleOf(H.OWNER, H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest")) === "read", "nach dem Verbinden: wieder Zugriff");
   assert(H.roleOf("b@firma.test", H.findByPath("Stahlwork/BauMon", "drv-neufirmatest")) === "write", "B: Zugriff auf BauMon");
 
   console.log("[kein eigener Zugriff und Kennung der Rechte-Datei veraltet → über das Besitzer-Konto per Name gefunden]");
@@ -162,7 +162,7 @@ const tree = (rootId) => { const out = []; const walk = (id) => { for (const k o
   await pa.reload(); await pa.waitForFunction(() => window.__appReady, null, { timeout: 20000 }); await syncNow(pa); await pa.waitForTimeout(3500); await syncNow(pa); await syncNow(pa);
   const rid = H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest").id;
   const abA2 = await pa.evaluate(() => JSON.parse(localStorage.getItem("stahlwork-ablage")));
-  assert(abA2.rightsId === rid && !(await pa.$(".boot-fail")) && H.roleOf(H.OWNER, H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest")) === "write", "Kennung korrigiert, wieder Zugriff");
+  assert(abA2.rightsId === rid && !(await pa.$(".boot-fail")) && H.roleOf(H.OWNER, H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest")) === "read", "Kennung korrigiert, wieder Zugriff");
 
   console.log("[Ordner „Baustelle“ (alt) wird über das Besitzer-Konto zu „BauTag“ – Kennung bleibt]");
   const tagIt = H.findByPath("Stahlwork/BauTag", "drv-neufirmatest");

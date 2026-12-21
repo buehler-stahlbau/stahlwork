@@ -164,6 +164,10 @@ BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „B
   (`.fold`/`.fold-head`/`.fold-body`, `FOLD_ICO`/`foldToggle` in util.js; z. B. auch BauTer-Auswertung „Je Woche“).
 - **Kennzeichen „Besitzer“** (seit 3.49.1): in der Benutzerliste beim Besitzer der Ablage bzw. bei Admins, die auf einem Gerät das
   Besitzer-Konto verbunden haben (Gerätemeldung `owner: true`). Admin selbst: nur Häkchen in der Spalte „Admin“.
+- **Admin erst mit Besitzer-Konto** (seit 3.49.1): In der gemeinsamen Ablage kann ein Admin Benutzer, Rechte und Mindestversion erst
+  ändern, wenn auf seinem Gerät das Besitzer-Konto verbunden und geprüft ist (sonst Hinweis mit „Besitzer-Konto verbinden“, Liste nur
+  zur Ansicht). Die Rechte-Datei wird nur noch über das Besitzer-Konto geschrieben; alle Konten (auch Admins) haben auf `rechte.json`
+  in OneDrive nur Lesezugriff – ohne die Anmeldung des Besitzer-Kontos ist eine Änderung also auch außerhalb der App nicht möglich.
 - **Neue BV in der Terminplanung** (seit 3.49): Ein neu angelegtes BV steht von selbst oben „noch ohne Termine“ (Eintrag `auto-<BV>`,
   angelegt vom nächsten Gerät mit BauTer-Bearbeiten-Recht, nur BV der letzten 60 Tage). Herausgenommen bleibt herausgenommen.
 - **Namen** (seit 3.49): Nutzer der App erscheinen überall als „Nachname, V.“ (Listen, Auswahl, „von …“, PDFs; `userName` in pl.js).

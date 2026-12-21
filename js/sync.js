@@ -371,7 +371,8 @@ function shareRolesOf(d, m) {
   const r = rightsFor(d, m, false);
   // eingetragen, alle Module aus (vorübergehend gesperrt): nur die Rechte-Datei lesen – so merkt die App die Freischaltung sofort
   if (!anyModule(r) && !r.admin) return d && d.users && d.users[m] ? { rechte: "read" } : null;
-  const o = { rechte: r.admin ? "write" : "read", bv: "write", geraete: "write", nutzer: "write" };
+  // Rechte-Datei für alle nur lesen (seit 3.49.1): Admins ändern sie über das Besitzer-Konto – ohne dessen Anmeldung keine Änderung
+  const o = { rechte: "read", bv: "write", geraete: "write", nutzer: "write" };
   if (r.doc) o.doc = "write";
   if (r.monEdit) o.mon = "write"; else if (r.mon) o.mon = "read";
   if (r.terEdit) o.ter = "write"; else if (r.ter || r.mon) o.ter = "read"; // BauMon zeigt anstehende Montagen aus BauTer
@@ -612,7 +613,13 @@ async function syncRights(depth = 0) {
       return undefined;
     }
   };
-  const writeRights = (obj, eTag) => (app ? od.putJson(app.id, RIGHTS_FILE, obj, eTag) : od.putJsonById(ab.rightsId, obj, eTag, { owner: viaOwner }));
+  // gemeinsame Ablage: Rechte-Datei nur über das Besitzer-Konto schreiben (Admin ohne verbundenes Besitzer-Konto: Änderungen bleiben vorgemerkt)
+  const mayWrite = !ab || !!od.ownerAccount();
+  const writeRights = async (obj, eTag) => {
+    if (!ab) return od.putJson(app.id, RIGHTS_FILE, obj, eTag);
+    try { const res = await od.putJsonById(st.rightsFileId || ab.rightsId, obj, eTag, { owner: true }); st.ownerAuthErr = false; return res; }
+    catch (e) { if (e && e.owner) { st.ownerAuthErr = true; return { skipped: true }; } throw e; }
+  };
   for (let attempt = 0; attempt < 3; attempt++) {
     const f = await readRights();
     if (f === undefined || (!app && !f)) { noShare(); return; }
@@ -639,16 +646,16 @@ async function syncRights(depth = 0) {
     const dirOp = app && r0.admin && f ? await dirMapOp(app, data) : null;
     const taken = st.rightsDirty ? st.rightsOps || [] : [];
     const ops = [...taken, ...(dirOp ? [dirOp] : [])];
-    const restore = st.rightsTampered && !st.rightsTampered.restored && r0.admin && !ops.length; // Besitzer/Admin: gültige Fassung wieder speichern
+    const restore = st.rightsTampered && !st.rightsTampered.restored && r0.admin && !ops.length && mayWrite; // Besitzer/Admin: gültige Fassung wieder speichern
     if (restore) {
       const res = await writeRights({ ...data, format: "stahlwork-rechte", version: 1, changedAt: Date.now(), changedBy: me }, f ? f.eTag : null);
       if (res.conflict) continue;
-      st.rightsOwnETag = res.eTag;
-      st.rightsTampered = { ...st.rightsTampered, restored: true };
-    } else if (ops.length && r0.admin) {
+      if (!res.skipped) { st.rightsOwnETag = res.eTag; st.rightsTampered = { ...st.rightsTampered, restored: true }; }
+    } else if (ops.length && r0.admin && mayWrite) {
       const next = { ...applyRightsOps(data, ops), changedAt: Date.now(), changedBy: me };
       const res = await writeRights(next, f ? f.eTag : null);
       if (res.conflict) continue; // inzwischen geändert: neu lesen und Schritte erneut anwenden
+      if (res.skipped) { od.setDirIds(data.ordner); st.rightsData = data; st.rights = rightsFor(data, me, owner); return; } // Besitzer-Konto abgelaufen: vorgemerkt lassen
       if (dirOp) dirChecked = true;
       st.rightsOwnETag = res.eTag;
       data = next;
