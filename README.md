@@ -88,6 +88,10 @@ Baustelle/                           Bautagesbericht (seit 3.46), eigene Freigab
     Einteilung, Montageplanung) bleiben. In `_BV` bleibt nur der Löschvermerk (400 Tage).
   - Aufbewahrung 5 Jahre: BV, die länger archiviert sind, stehen im Archiv oben in der Karte „Länger als 5 Jahre im
     Archiv“ (nur für die, die löschen dürfen).
+- **Planungen am PC** (BauMon, BauKon, BauTer, ab 1051 px Breite): die Zeitleiste (Monat/KW/Tage) bleibt beim
+  Herunterscrollen unter der Kopfleiste stehen (`stickyHead` in js/util.js; die Kopfzellen werden per transform
+  mitgeführt, da `position: sticky` im seitlich scrollbaren Raster nicht greift). BauMon Kompakt: Abwesenheit per
+  Pfeil ein-/ausklappbar, je Gerät gemerkt (`stahlwork-mon-abw-zu`).
 - **BauDoc** zeigt nur die eigenen Favoriten; über das Suchfeld sind auch andere
   BV erreichbar („Weitere Bauvorhaben“).
 - **_BV/bauvorhaben.json** (seit 3.34, **ab 3.38 allein maßgeblich**): Welche BV es gibt, steht nur hier;

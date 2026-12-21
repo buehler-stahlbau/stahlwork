@@ -8,7 +8,7 @@
 ========================================================= */
 import * as K from "./bauter.js";
 import { addDays, mondayOf, isoWeek, wdName, shortDate, longDate, holiday, schoolHoliday, parseDay } from "./plan-core.js";
-import { escapeHtml as h, toast } from "./util.js";
+import { escapeHtml as h, toast, stickyHead } from "./util.js";
 import { modal, siteField } from "./baumon-ui.js";
 import { plField, setPl, loadPlNames, plName } from "./pl.js";
 import { buildTerPdf } from "./bauter-pdf.js";
@@ -103,6 +103,7 @@ export function renderTerPlan(app) {
   sc.innerHTML = gridHtml(days, bvs, ed);
   const g = sc.querySelector(".tp");
   app.appendChild(card);
+  stickyHead(g, ".corner, .mon, .kw, .day");
   if (ed) app.appendChild(U.el(`<p class="muted center">${"ontouchstart" in window
     ? "Antippen: öffnen · freier Tag im blauen / roten Streifen: neu · kurz halten + ziehen: verschieben · Rand ziehen: Länge"
     : "Freier Tag im blauen / roten Streifen: neu (mit gedrückter Maus über mehrere Tage ziehen: Zeitraum) · Balken ziehen: verschieben · Rand ziehen: Länge ändern"}</p>`));

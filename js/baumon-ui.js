@@ -6,7 +6,7 @@
 ========================================================= */
 import * as M from "./baumon.js";
 import { S, saveSoon } from "./store.js";
-import { escapeHtml as h, toast, FOLD_ICO, foldToggle } from "./util.js";
+import { escapeHtml as h, toast, FOLD_ICO, foldToggle, stickyHead } from "./util.js";
 import { buildPlanPdf } from "./baumon-pdf.js";
 import { HOL_SHORT, schoolHoliday } from "./plan-core.js";
 import { abwListHtml, wireAbwList } from "./abw-list.js";
@@ -255,6 +255,11 @@ function bindStammButtons(root) {
    Planung: Trupps untereinander, Zeit nach rechts
 ========================================================= */
 let planKeep = null; // Scrollposition nach einer Änderung in der Detailansicht beibehalten
+const ABW_KEY = "stahlwork-mon-abw-zu";
+function abwZu(v) {
+  try { if (v === undefined) return localStorage.getItem(ABW_KEY) === "1"; if (v) localStorage.setItem(ABW_KEY, "1"); else localStorage.removeItem(ABW_KEY); } catch { /* ohne Speicher: offen */ }
+  return !!v;
+}
 function keepPlanScroll(card) { const sc = card.querySelector(".g-scroll"); planKeep = { x: sc ? sc.scrollLeft : 0, y: window.scrollY }; }
 let weekOffset = 0; // Planung: um ganze Wochen nach vorne/hinten verschoben (0 = aktuelle KW + zwei kommende)
 // Schmale Einsatz-Balken (z. B. 1 Tag): passt die BV-Nummer nicht neben Griffe und Bühnen-Symbol,
@@ -332,7 +337,9 @@ export function renderMonPlan(app) {
   const abwPeople = [...new Set(abwIn.map((a) => a.monteurId))].map((id) => M.get("monteure", id)).sort((a, b) => a.name.localeCompare(b.name, "de"));
   if (zoom === "buehnen" && orphans.length) rows.push({ sep: "Bühnen ohne Einsatz" }, ...orphans.map((b) => ({ orphan: b })));
   if ((abwPeople.length || editable()) && zoom !== "buehnen") {
-    rows.push({ sep: "Abwesenheit", add: editable() }, ...abwPeople.map((p) => ({ abw: p, list: abwIn.filter((a) => a.monteurId === p.id) })));
+    // Kompakt: Abwesenheit per Pfeil ein-/ausklappbar (je Gerät gemerkt)
+    const fold = zoom === "kompakt" && abwPeople.length > 0, zu = fold && abwZu();
+    rows.push({ sep: "Abwesenheit", add: editable(), fold, zu, n: abwPeople.length }, ...(zu ? [] : abwPeople.map((p) => ({ abw: p, list: abwIn.filter((a) => a.monteurId === p.id) }))));
   }
   // Detail je Trupp: Personal (eine Zeile je Person) oder Bühnen (eine Zeile je Bühne)
   for (const r of rows) {
@@ -418,13 +425,14 @@ export function renderMonPlan(app) {
     if (unRow) head += `<div class="g-unrow ${we ? "we" : ""}" style="grid-column:${2 + i};grid-row:3">${fr.length ? `<button type="button" class="g-unass" data-uday="${d}" title="${fr.length} nicht eingeteilt: ${h(fr.map((p) => p.name).join(", "))}">${fr.length}</button>` : ""}</div>`;
   });
   g.insertAdjacentHTML("beforeend", head);
+  stickyHead(g, ".g-corner, .g-week, .g-day, .g-unrow");
 
   // Zeilenhöhen: Trupp-Zeilen fest, Trennzeile (Maler) schmal
   g.style.gridTemplateRows = (unRow ? "auto auto auto " : "auto auto ") + rows.map((r) => (r.sep ? "30px" : r.orphan ? "44px" : ["var(--rowh)", ...(r.subs || []).map(() => "var(--subh)")].join(" "))).join(" ");
   let gridRow = unRow ? 4 : 3;
   for (const r of rows) {
     if (r.sep) {
-      g.insertAdjacentHTML("beforeend", `<div class="g-sep" style="grid-row:${gridRow}"><span>${h(r.sep)}${r.add ? ` <button type="button" class="g-sep-add" id="abwAdd">+ Abwesenheit</button>` : ""}</span></div>`);
+      g.insertAdjacentHTML("beforeend", `<div class="g-sep" style="grid-row:${gridRow}"><span>${r.fold ? `<button type="button" class="g-sep-fold${r.zu ? "" : " open"}" id="abwFold" aria-expanded="${!r.zu}" title="${r.zu ? "Einblenden" : "Ausblenden"}">${FOLD_ICO}${h(r.sep)}<em>${r.n}</em></button>` : h(r.sep)}${r.add ? ` <button type="button" class="g-sep-add" id="abwAdd">+ Abwesenheit</button>` : ""}</span></div>`);
       gridRow++;
       continue;
     }
@@ -669,6 +677,7 @@ export function renderMonPlan(app) {
       changed();
     };
   });
+  const af = card.querySelector("#abwFold"); if (af) af.onclick = () => { abwZu(!abwZu()); keepPlanScroll(card); U.render(); };
   const aa = card.querySelector("#abwAdd"); if (aa) aa.onclick = () => openAbw(null, { von: t, bis: t });
   if (editable()) enableDrag(card, g, days);
   if (editable()) {

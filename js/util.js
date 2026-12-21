@@ -121,3 +121,40 @@ export function foldToggle(card, onChange) {
   const head = card.querySelector(".fold-head");
   head.onclick = () => { const o = !card.classList.contains("open"); card.classList.toggle("open", o); head.setAttribute("aria-expanded", String(o)); if (onChange) onChange(o); };
 }
+
+// PC: Zeitleiste (Kopfzeilen eines Planungsrasters) bleibt beim Herunterscrollen unter der Kopfleiste stehen.
+// position:sticky greift im seitlich scrollbaren Raster nicht – daher werden die Kopfzellen per transform mitgeführt
+// (ein Scroll-Listener für alle Raster, höchstens einmal je Bild).
+const SH_MQ = typeof matchMedia === "function" ? matchMedia("(min-width: 1051px)") : null;
+const shGrids = new Set();
+let shQueued = false;
+function shUpdate() {
+  shQueued = false;
+  const bar = document.querySelector(".appbar");
+  const top = bar ? bar.getBoundingClientRect().bottom : 0;
+  for (const g of shGrids) {
+    if (!g.isConnected) { shGrids.delete(g); continue; }
+    let y = 0;
+    if (SH_MQ && SH_MQ.matches) {
+      const r = g.getBoundingClientRect();
+      if (r.top < top) {
+        const cells = g.__sh;
+        let hb = 0;
+        for (const c of cells) hb = Math.max(hb, c.offsetTop + c.offsetHeight);
+        y = Math.max(0, Math.min(top - r.top, r.height - hb));
+      }
+    }
+    y = Math.round(y);
+    if (g.__shY !== y) { g.__shY = y; g.style.setProperty("--sy", y + "px"); g.classList.toggle("sh-on", y > 0); }
+  }
+}
+function shQueue() { if (!shQueued) { shQueued = true; requestAnimationFrame(shUpdate); } }
+if (typeof window !== "undefined") { window.addEventListener("scroll", shQueue, { passive: true }); window.addEventListener("resize", shQueue, { passive: true }); }
+export function stickyHead(grid, sel) {
+  if (!grid) return;
+  grid.__sh = [...grid.querySelectorAll(`:scope > :is(${sel})`)];
+  grid.__sh.forEach((c) => c.classList.add("sh"));
+  grid.__shY = 0;
+  shGrids.add(grid);
+  shQueue();
+}

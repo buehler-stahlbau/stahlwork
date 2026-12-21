@@ -8,7 +8,7 @@
 ========================================================= */
 import * as K from "./baukon.js";
 import { addDays, mondayOf, isoWeek, wdName, shortDate, longDate, holiday, parseDay, HOL_SHORT, schoolHoliday } from "./plan-core.js";
-import { escapeHtml as h, toast } from "./util.js";
+import { escapeHtml as h, toast, stickyHead } from "./util.js";
 import { modal, siteField } from "./baumon-ui.js";
 import { buildKonPdf } from "./baukon-pdf.js";
 import { abwListHtml, wireAbwList, ABW_DAYS } from "./abw-list.js";
@@ -367,6 +367,7 @@ export function renderKonPlan(app) {
 
   // Scrollposition wiederherstellen (nach einer Änderung) bzw. zum heutigen Tag
   const sc = card.querySelector(".g-scroll");
+  stickyHead(g, ".g-corner, .g-month, .g-week, .g-day");
   if (keep) { const k0 = keep; keep = null; requestAnimationFrame(() => { sc.scrollLeft = k0.x; window.scrollTo(0, k0.y); }); }
 }
 // Tag unter dem Zeiger innerhalb eines mehrtägigen Blocks

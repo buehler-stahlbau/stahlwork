@@ -644,6 +644,14 @@
     .abw-grp.open .abw-grp-ico { transform: rotate(180deg); }
     .abw-grp-list { padding-left: 14px; border-left: 3px solid var(--brand-gray-100); margin: 0 0 6px 6px; }
 
+    /* PC: Zeitleiste bleibt beim Herunterscrollen stehen (util.js stickyHead) */
+    .sh { transform: translateY(var(--sy, 0px)); background-color: #fff; z-index: 20; }
+    .sh.g-corner, .sh.corner { z-index: 21; }
+    .gantt:not(.kon) .sh.g-day.hol { background-color: #fbf1f0; } .gantt:not(.kon) .sh.g-day.fer.hol { background-color: #fae9e9; } /* Feiertag deckend, damit nichts durchscheint */
+    .sh-on .sh.g-day, .sh-on .sh.day, .sh-on .sh.g-unrow, .sh-on .sh.g-corner, .sh-on .sh.corner { box-shadow: 0 3px 4px -3px rgba(0,0,0,.25); }
+    .g-sep-fold { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 0; min-height: 0; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+    .g-sep-fold .ico { width: 14px; height: 14px; transition: transform .15s; } .g-sep-fold.open .ico { transform: rotate(90deg); }
+    .g-sep-fold em { font-style: normal; font-weight: 600; margin-left: 4px; color: var(--brand-gray-500); }
     .g-sep-add { margin-left: 10px; min-height: 22px; padding: 0 8px; font-size: .7rem; letter-spacing: 0; text-transform: none; border-radius: 6px; background: #fff; border: 1px solid var(--brand-gray-200); color: var(--brand-gray-700); }
     .g-arow b { font-weight: 600; }
     .g-abw { position: relative; z-index: 1; margin: 8px 2px; min-height: 0; padding: 0 12px; border-radius: 6px; font-size: .75rem; font-weight: 700; text-align: left; overflow: hidden; white-space: nowrap; cursor: pointer;
