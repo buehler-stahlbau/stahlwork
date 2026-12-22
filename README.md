@@ -295,6 +295,8 @@ Berechtigung `Files.ReadWrite.All`.
 
 - BauTag: Größe von `Stahlwork/BauTag/_daten/bautag.json` beobachten (Berichte der letzten 120 Tage inkl. Unterschriften,
   wird bei jeder Änderung von allen Geräten ganz geladen). Ab etwa 2 MB die Unterschriften in eigene Dateien auslagern.
+- Idee: QR-Code je BV für Bauschild/Container (kleine PDF zum Ausdrucken); Scannen öffnet das BV direkt in der App
+  (z. B. BauTag schreiben, BauDoc Fotos). Noch nicht beauftragt.
 
 ## Neue Version veröffentlichen
 
