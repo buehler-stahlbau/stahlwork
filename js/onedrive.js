@@ -153,6 +153,14 @@ export function logout() {
   return pca.logoutRedirect({ account });
 }
 
+/* Neu anmelden nötig? Auch „invalid_grant“: Das Erneuerungs-Token einer Web-App gilt bei Microsoft fest 24 Stunden
+   (AADSTS700084) bzw. wurde widerrufen – dann hilft nur die Anmeldung, kein Fehler im Abgleich. */
+function needsLogin(e) {
+  if (window.msal.InteractionRequiredAuthError && e instanceof window.msal.InteractionRequiredAuthError) return true;
+  const code = `${(e && e.errorCode) || ""} ${(e && e.subError) || ""}`;
+  if (/interaction_required|login_required|consent_required|no_tokens_found|invalid_grant|bad_token|token_expired/.test(code)) return true;
+  return /AADSTS(700084|700082|50173|70043|50133)\b/.test(String((e && (e.errorMessage || e.message)) || ""));
+}
 async function getToken(forceRefresh = false) {
   if (!pca || !account) throw new AuthRequired();
   try {
@@ -160,10 +168,7 @@ async function getToken(forceRefresh = false) {
     return r.accessToken;
   } catch (e) {
     if (e instanceof GraphError) throw e; // keine Antwort: später erneut versuchen
-    if (
-      (window.msal.InteractionRequiredAuthError && e instanceof window.msal.InteractionRequiredAuthError) ||
-      /interaction_required|login_required|consent_required|no_tokens_found/.test(e && e.errorCode || "")
-    ) throw new AuthRequired();
+    if (needsLogin(e)) throw new AuthRequired();
     throw e;
   }
 }

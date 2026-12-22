@@ -24,6 +24,18 @@ const { assert } = H;
   await pa.evaluate(() => localStorage.removeItem("__hangSilent"));
   const st2 = await pa.evaluate(async () => { const s = await import("/js/sync.js"); await s.run({ full: true }); return s.status.kind; });
   assert(/idle|pending/.test(st2), "danach wieder normaler Abgleich (" + st2 + ")");
+
+  console.log("[Anmeldung nach 24 Stunden abgelaufen (Microsoft: invalid_grant / AADSTS700084)]");
+  await pa.evaluate(() => localStorage.setItem("__grantExpired", "1"));
+  const st3 = await pa.evaluate(async () => { const s = await import("/js/sync.js"); await s.run({ full: true }); return s.status.kind; });
+  await pa.waitForTimeout(500);
+  assert(st3 === "signedout", "abgelaufene Anmeldung = neu anmelden, kein Abgleichsfehler (" + st3 + ")");
+  const gate = await pa.$("#loginGate");
+  assert(gate && (await gate.textContent()).trim() === "Neu anmelden" && /Anmeldung abgelaufen/.test(await pa.textContent("#app")), "Seite „Anmeldung abgelaufen“ mit Knopf „Neu anmelden“");
+  assert(!/invalid_grant|AADSTS/.test(await pa.textContent("body")), "keine Microsoft-Fehlermeldung sichtbar");
+  await pa.evaluate(() => localStorage.removeItem("__grantExpired"));
+  const st4 = await pa.evaluate(async () => { const s = await import("/js/sync.js"); await s.run({ full: true }); return s.status.kind; });
+  assert(/idle|pending/.test(st4), "nach neuer Anmeldung wieder normaler Abgleich (" + st4 + ")");
   await browser.close();
   console.log("anmeldetest ok");
 })().catch((e) => { console.error(e); process.exit(1); });

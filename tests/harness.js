@@ -173,7 +173,7 @@ const FAKE_MSAL = `window.msal = (function(){
     getAllAccounts() { const o = localStorage.getItem("__owner"); return o ? [acc(), { username: o, name: localStorage.getItem("__ownerName") || o, homeAccountId: o, localAccountId: o }] : [acc()]; }
     setActiveAccount() {}
     getActiveAccount() { return acc(); }
-    async acquireTokenSilent(o) { window.__silentOpts = o; if (localStorage.getItem("__hangSilent") === "1") return new Promise(() => {}); const u = (o && o.account && o.account.username) || acc().username; if (localStorage.getItem("__ownerFail") === "1" && u === localStorage.getItem("__owner")) throw new InteractionRequiredAuthError("abgelaufen"); return { accessToken: u }; }
+    async acquireTokenSilent(o) { window.__silentOpts = o; if (localStorage.getItem("__hangSilent") === "1") return new Promise(() => {}); if (localStorage.getItem("__grantExpired") === "1") { const e = new Error("invalid_grant: 700084 - AADSTS700084: The refresh token was issued to a single page app (SPA), and therefore has a fixed, limited lifetime of 1.00:00:00"); e.errorCode = "invalid_grant"; e.errorMessage = e.message; throw e; } const u = (o && o.account && o.account.username) || acc().username; if (localStorage.getItem("__ownerFail") === "1" && u === localStorage.getItem("__owner")) throw new InteractionRequiredAuthError("abgelaufen"); return { accessToken: u }; }
     loginRedirect() {} logoutRedirect() {}
   }
   return { PublicClientApplication, InteractionRequiredAuthError, CacheLookupPolicy: { Default: 0, AccessToken: 1, AccessTokenAndRefreshToken: 2 } };

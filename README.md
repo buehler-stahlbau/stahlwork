@@ -173,6 +173,8 @@ BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „B
   nie über ein verstecktes Anmeldefenster (Microsoft lud dort die ganze App erneut → Handy lud nach der täglichen Anmeldung endlos).
   Im versteckten Fenster startet die App nicht; eine hängende Erneuerung bricht nach 20 s ab; kommt die Antwort von Microsoft nach dem
   Anmelden verspätet (> 10 s), startet die App von selbst mit Konto neu; abgebrochene Anmeldungen blockieren „Neu anmelden“ nicht mehr.
+  Seit 3.49.4: Das Erneuerungs-Token einer Web-App gilt bei Microsoft fest 24 Stunden; danach meldet Microsoft „invalid_grant“
+  (AADSTS700084). Das gilt als „Anmeldung abgelaufen“ (Seite mit „Neu anmelden“), nicht als Fehler im Abgleich.
 - **Admin erst mit Besitzer-Konto** (seit 3.49.1): In der gemeinsamen Ablage kann ein Admin Benutzer, Rechte und Mindestversion erst
   ändern, wenn auf seinem Gerät das Besitzer-Konto verbunden und geprüft ist (sonst Hinweis mit „Besitzer-Konto verbinden“, Liste nur
   zur Ansicht). Die Rechte-Datei wird nur noch über das Besitzer-Konto geschrieben; alle Konten (auch Admins) haben auf `rechte.json`
