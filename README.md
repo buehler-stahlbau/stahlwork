@@ -15,49 +15,92 @@ Bauvorhaben (BV) = 5-stellige Nummer + Bauherr/Auftraggeber + Bauort.
 ```
 index.html            Oberfläche + Design
 sw.js                 Service Worker (Offline-Betrieb)
-js/config.js          Einstellungen (OneDrive-Zugang)
+js/boot.js            Startwächter (läuft vor der App: startet sie nicht, Hinweis „Neu laden“)
+js/config.js          Einstellungen (OneDrive-Zugang, Ordnernamen)
 js/app.js             Bedienung / Anzeige
 js/store.js           Datenverwaltung (+ Übernahme alter Daten)
-js/sync.js            Abgleich mit OneDrive
-js/onedrive.js        Microsoft-Anmeldung + Dateizugriff
-js/pdf.js             PDF-Export
+js/db.js              Gerätespeicher (IndexedDB, Ausweichspeicher)
+js/sync.js            Abgleich mit OneDrive (Rechte, Freigaben, BV-Liste, BauDoc, Module)
+js/onedrive.js        Microsoft-Anmeldung + Dateizugriff (Hauptkonto, Besitzer-Konto)
+js/util.js            Hilfsfunktionen (IDs, Texte, Klapp-Karten, Archivdatum)
+js/pdf.js             PDF-Export BauDoc
 js/images.js          Bildverarbeitung
-js/backup.js          Sicherung speichern / laden
+js/camera.js          Kamera
+js/draw.js            Markieren (Fotos und PDF-Anlagen)
+js/anlage.js          PDF-Anlagen prüfen und einbinden
+js/signature.js       Unterschriftenfeld
+js/integrity.js       Prüfcode (SHA-256) für Dokus und Unterschriften
+js/geo.js             Ortssuche, Kartenposition
+js/plan-core.js       Gemeinsames der Planungen (Tage, Feiertage, krank vor Urlaub)
+js/plan-archive.js    Archivjahre der Module (<modul>-archiv-<Jahr>.json)
+js/abw-list.js        Abwesenheitsliste (BauMon, BauKon)
+js/baumon.js          BauMon: Daten + Abgleich (Montageplanung, Personal, Bühnen)
+js/baumon-ui.js       BauMon: Planung, Personal, Bühnen, Fenster
+js/baumon-pdf.js      BauMon: PDF Montageplanung
 js/bauter.js          BauTer: Daten + Abgleich (Terminplanung)
 js/bauter-ui.js       BauTer: Plan, Fenster
 js/bauter-pdf.js      BauTer: PDF DIN A0 quer
+js/bauter-ausw.js     BauTer-Auswertung: Daten (Anfragen, Verschiebung, Soll-Stunden)
+js/bauter-ausw-ui.js  BauTer-Auswertung: Diagramm, Fenster
+js/bauter-ausw-pdf.js BauTer-Auswertung: PDF DIN A3 quer
+js/baukon.js          BauKon: Daten + Abgleich (Einteilung Konstruktion)
+js/baukon-ui.js       BauKon: Planung, Fenster
+js/baukon-pdf.js      BauKon: PDF Einteilung
 js/bautag.js          Bautagesbericht: Daten + Abgleich + Auszug aus der Montageplanung
 js/bautag-ui.js       Bautagesbericht: Liste, Richtmeister-Ansicht, Formular, Wetter, PDF-Fenster
 js/bautag-pdf.js      Bautagesbericht: PDF A4 hoch
-js/pl.js              Projektleiter (Vorschläge, Favorit-Automatik)
+js/pl.js              Projektleiter (Vorschläge, Favorit-Automatik), Namen „Nachname, V.“
 js/bv-module.js       BV archivieren/löschen: Rechte, Einträge in BauTer, BauMon, BauKon, Bautagesbericht
 js/bv-export.js       Export eines BV als ZIP (Übersicht, Dokus, PDFs je Modul, Rohdaten)
 js/zip.js             ZIP-Datei im Browser (ohne Komprimierung)
+js/umzug.js           Umzug der Ablage in ein anderes OneDrive
+js/diag.js            Diagnose-Seite (diag.html): was kann der Browser auf diesem Gerät
 vendor/               jsPDF 2.5.1, MSAL Browser 2.39.0, pdf.js 3.11, Leaflet 1.9.4
+tests/                Browser-Tests mit nachgebildetem OneDrive (./tests/run.sh) – nur erfundene Daten
+docs/                 BauMon-Tagesmail (Power Automate), Konzept Tagesberichte
 ```
 
 ## Ablage in OneDrive
 
 ```
+rechte.json                          Benutzer, Admins, Rechte, Rollen, Ordner-Verzeichnis, Freigaben, Mindestversion
+                                     (für alle nur lesbar; geschrieben wird über das Besitzer-Konto)
 _BV/
   bauvorhaben.json                   Liste aller BV (maßgeblich ab 3.38): Nummer, Bauherr, Ort, Kartenposition,
                                      Status, PL, BauDoc-Ordner; „del“ = gelöschte BV
+  umzug.json                         nur nach einem Umzug: Zuordnung alte → neue Kennungen
+_Geraete/<Gerät>.json                je Gerät: Nutzer, Gerät, App-Version, zuletzt aktiv
 BauDoc/
   _daten/                            nur für die App – nicht anfassen
     bv-<Ordner-ID>.json              Texte + Struktur je BV
-    nutzer/<anmeldename>.json        Favoriten je Nutzer
-  _Archiv/                           archivierte Bauvorhaben
+    nutzer/<anmeldename>.json        Favoriten und Mail-Signatur je Nutzer
+    karte.json                       Kartenpunkte der BV mit Ordner
+    pruefcodes.json                  Prüfcodes aller erstellten PDFs (Echtheitsprüfung über die Suche)
+  _Archiv/                           archivierte Bauvorhaben (je BV zusätzlich Stahlwork-Daten.json)
   _Eigene/<Anmeldename>/             eigene Dokus je Nutzer (ohne BV)
-  12345 Müller GmbH, Altensteig/
-    2026-11-18 Rohbau EG/
-      12345 2026-11-18 Rohbau EG.pdf
+  NNNNN Bauherr, Ort/
+    JJJJ-MM-TT Titel/
+      NNNNN JJJJ-MM-TT Titel.pdf
       Bilder/                        Fotos, je max. 1 MB
       Anlagen/                       PDF-Anlagen zu Einträgen („<Kennung> <Name>.pdf“)
+BauMon/
+  _daten/
+    baumon.json                      Personal, Trupps, Einsätze, Abwesenheiten, Bühnen, Vermieter, Farben,
+                                     ausgeblendete Hinweise
+    baumon-archiv-<Jahr>.json        Einsätze, Abwesenheiten, abgemeldete Bühnen – vorbei seit mehr als 12 Monaten
+    abmelden.json                    fällige Bühnen-Abmeldungen für die Tagesmail (docs/BauMon-Tagesmail.md)
+  Montageplanung/                    erstellte PDFs („<Datum> Montageplanung KW…“)
 BauTer/
   _daten/
     bauter.json                      Pläne, Fertigungsabschnitte, Montagen, Betriebsurlaub
-    bauter-archiv-<Jahr>.json        vorbei seit mehr als 12 Monaten (wie BauKon)
+    bauter-archiv-<Jahr>.json        vorbei seit mehr als 12 Monaten
+    auswertung.json                  Anfragen, Verschiebungen, Soll-Stunden (eigene Datei)
   Terminplan/                        erstellte PDFs („<Datum> Terminplanung KW…“)
+BauKon/
+  _daten/
+    baukon.json                      Konstrukteure, Zuteilungen, Abwesenheiten, ausgeblendete Hinweise
+    baukon-archiv-<Jahr>.json        vorbei seit mehr als 12 Monaten
+  Einteilung/                        erstellte PDFs („<Datum> Einteilung Konstruktion KW…“)
 BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „Baustelle“), eigene Freigabe
   _daten/
     bautag.json                      Berichte und entfallene Tage
@@ -65,6 +108,12 @@ BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „B
     auszug.json                      Einsätze aus BauMon je BV und Tag (Trupps, Richtmeister, Personenzahl – keine Monteur-Namen)
   PDF/                               „<BV> Bautagesbericht KW…“ bzw. „… gesamt“ (gleicher Zeitraum wird überschrieben)
 ```
+
+Im eigenen OneDrive jedes Nutzers liegt nur `Stahlwork/gemeinsame-ablage.json` (Merkzettel mit den Kennungen der
+gemeinsamen Ablage, damit alle eigenen Geräte sie nach der Anmeldung finden).
+Modul-Dateien: `{ format, version, data: { <Art>: { <id>: Datensatz } }, tomb: { <id>: Löschzeit } }` – je Datensatz
+gewinnt der neuere `updatedAt`, Löschvermerke halten 180 Tage. Auf dem Gerät: IndexedDB (ganzer Stand als `state`,
+geladene Archivjahre, Fotos/Vorschaubilder, wartende PDFs) und localStorage (Konten, Kennung der Ablage, Sicherungskopie).
 
 - **Bauvorhaben** (Menü ganz oben, für alle Nutzer): Reiter Liste, Karte, Archiv.
   Klick auf ein BV öffnet die BV-Seite (Nummer, Bauherr, Ort, Stern, Archivieren)
@@ -115,7 +164,7 @@ BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „B
 - **Hängende Verbindung** (seit 3.36.3): Lese-Anfragen und Downloads werden beim ersten Versuch nach 10 s
   abgebrochen und sofort neu gestartet (iPhone nach dem Wiederöffnen), danach mit 30 s Zeitlimit.
 - **Lange nicht abgeglichene Geräte** (über 150 Tage, Löschvermerke halten 180 Tage): Einträge in
-  BauMon/BauKon, die nur noch auf dem Gerät liegen und dort nicht geändert wurden, werden verworfen
+  BauMon, BauKon, BauTer und BauTag, die nur noch auf dem Gerät liegen und dort nicht geändert wurden, werden verworfen
   statt wieder hochgeladen (sonst kämen gelöschte/archivierte Einträge zurück).
 - **Aktualisieren** (seit 3.36): Eine neue Version lädt die App selbst neu – beim Start, beim Wechsel in den
   Hintergrund oder nach 20 s ohne Eingabe (nicht während Fenster, Kamera, Markieren oder ein Eingabefeld offen sind).
@@ -239,8 +288,9 @@ BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „B
   Vergleich (Anzahl, Größe ohne .json), dann `fertig`. Bei Fehlern bleibt die Sperre: fortsetzen (unvollständige Kopie
   nach Rückfrage in den Papierkorb) oder abbrechen (Sperre weg, bisherige Ablage gilt weiter).
 - **Zugriffe je Ordner** (seit 3.43): Passend zu den Rechten setzt die App die Freigaben je Ordner (Rechte-Datei
-  lesen, Admins bearbeiten; `_BV`, `_Geraete`, `nutzer` bearbeiten; BauDoc mit Recht bearbeiten; BauMon bearbeiten bzw. lesen (seit 3.49); BauTer
-  bearbeiten bzw. lesen mit BauTer- oder BauMon-Recht; BauKon bearbeiten bzw. lesen; Baustelle bearbeiten mit BauTag). Setzen kann das nur der Besitzer der
+  für alle nur lesen, seit 3.49.1; `_BV`, `_Geraete`, `nutzer` bearbeiten; BauDoc mit Recht bearbeiten; BauMon bearbeiten bzw. lesen (seit 3.49); BauTer
+  bearbeiten bzw. lesen mit BauTer- oder BauMon-Recht – BauMon zeigt anstehende Montagen aus BauTer; BauKon bearbeiten bzw. lesen;
+  BauTag bearbeiten mit jedem BauTag-Recht – auch Leser, sie legen PDFs ab; was im Einzelnen erlaubt ist, prüft die App). Setzen kann das nur der Besitzer der
   Ablage: auf seinem Gerät automatisch, sonst auf dem Gerät eines Admins, der unter „Benutzer und Rechte“ zusätzlich das
   **Besitzer-Konto verbunden** hat (gearbeitet wird weiter mit dem eigenen Konto). Was gesetzt ist, steht je Person in
   `rechte.json` (`freigaben`); weicht es vom Soll ab, zeigt die Liste „Freigabe ausstehend“. Freigaben anderer Personen
@@ -287,9 +337,10 @@ BauTag/                              Bautagesbericht (seit 3.46, bis 3.48.3 „B
 3. Von der Übersichtsseite **Anwendungs-ID (Client ID)** und
    **Verzeichnis-ID (Tenant ID)** in `js/config.js` eintragen.
 
-Testphase: `driveBase: "/me/drive"` = persönliches OneDrive des angemeldeten Nutzers.
-Später für alle: `driveBase: "/sites/{site-id}/drive"` (SharePoint) und
-Berechtigung `Files.ReadWrite.All`.
+Die Daten liegen im Ordner „Stahlwork“ eines OneDrive: im eigenen (`driveBase: "/me/drive"`) oder – wie im Betrieb –
+als gemeinsame Ablage im OneDrive des Besitzer-Kontos. Dafür greift die App über `/drives/<driveId>` zu und fragt
+zusätzlich `Files.ReadWrite.All` an (delegiert, bei Bedarf in den API-Berechtigungen ergänzen). Weitere Umleitungs-URIs
+nur für Test-Adressen eintragen: Microsoft meldet nur an eingetragene Adressen zurück.
 
 ## Vorgemerkt
 
@@ -300,5 +351,8 @@ Berechtigung `Files.ReadWrite.All`.
 
 ## Neue Version veröffentlichen
 
-In `sw.js` die Konstante `CACHE` hochzählen, damit installierte Apps
-die neuen Dateien laden.
+1. Version an drei Stellen hochzählen: `CACHE` in `sw.js` („stahlwork-X-1“, damit installierte Apps die neuen
+   Dateien laden), `<meta name="app-version">` in `index.html`, `APP_VERSION` in `js/config.js`.
+2. Tests: `./tests/run.sh` (alle müssen „ok“ melden).
+3. Auf den Arbeitsstand pushen; live geht es erst mit dem Zusammenführen nach `main` (GitHub Pages).
+4. Wenn ältere Versionen nicht mehr abgleichen sollen: Mindestversion unter „Benutzer und Rechte“ setzen.
