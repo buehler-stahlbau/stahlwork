@@ -807,10 +807,12 @@ export function openZut(z, preset = {}) {
     const s = site.value();
     const von = body.querySelector(".f-von").value, bis = body.querySelector(".f-bis").value;
     if (!kId) { toast("Bitte den Konstrukteur wählen.", "warn"); return false; }
-    if (!s.bvNumber && !s.baustelle) { toast("Bitte das Bauvorhaben angeben.", "warn"); return false; }
+    // immer ein vorhandenes BV (wie BauTer und Bühnen) – sonst fehlt die Verknüpfung (BV-Seite, Archivieren, Löschen, Export)
+    const hit = s.bvNumber && U.findBV ? U.findBV(s.bvNumber) : null;
+    if (!hit) { toast("Bitte das BV aus der Liste wählen oder neu anlegen – eine Zuteilung gehört immer zu einem BV.", "warn", 5000); body.querySelector(".site-in").focus(); return false; }
     if (!von || !bis || bis < von) { toast("Bitte einen gültigen Zeitraum angeben (bis ≥ von).", "warn"); return false; }
     // gleiche Person, anderes Datum: Kürzel bleiben an ihren Tagen (außerhalb entfallen sie)
-    return saveZut({ ...cur, kId, bvNumber: s.bvNumber, baustelle: s.baustelle, von, bis, text: body.querySelector(".f-text").value.trim() }, isNew ? null : z) !== false;
+    return saveZut({ ...cur, kId, bvNumber: s.bvNumber, baustelle: hit.p.title || s.baustelle, von, bis, text: body.querySelector(".f-text").value.trim() }, isNew ? null : z) !== false;
   };
   const actions = ro ? [{ label: "Schließen", fn: () => {} }] : [
     ...(isNew ? [] : [{ label: "Löschen", cls: "danger-outline", fn: () => { if (!confirm(`Zuteilung ${K.bvLabel(cur)} löschen?`)) return false; K.remove("zuteilungen", cur.id); changed(); } }]),

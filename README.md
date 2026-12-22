@@ -209,6 +209,8 @@ geladene Archivjahre, Fotos/Vorschaubilder, wartende PDFs) und localStorage (Kon
   (BauMon-Daten, Art `ignoriert`, seit 3.42), Fenster „Ausgeblendete der letzten 4 Wochen“ mit „wieder zeigen“.
   Bühnen gehören immer zu einem vorhandenen BV (seit 3.43.1): ohne BV aus der Liste kein Speichern; eine eingetippte
   BV-Nummer wird verknüpft, alte Freitext-Einträge (nur Nummer) beim Öffnen der Bühnen-Ansicht. Einsätze dürfen Freitext haben.
+  BauKon-Zuteilungen gehören ebenso immer zu einem vorhandenen BV (seit 3.49.6, wie BauTer): ohne BV aus der Liste (oder neu
+  angelegt) kein Speichern. Ältere Freitext-Zuteilungen bleiben sichtbar und verschiebbar; im Fenster gespeichert werden sie erst mit BV.
   Bühnen-Reiter (seit 3.45.7): „Im Einsatz“ (Mietbeginn erreicht), „Geplant“ (späterer Mietbeginn, mit Mietbeginn in der Zeile)
   und „Abgemeldet (letzte 14 Tage)“ als Klapp-Karten, standardmäßig zu. Klapp-Karten sind app-weit einheitlich
   (`.fold`/`.fold-head`/`.fold-body`, `FOLD_ICO`/`foldToggle` in util.js; z. B. auch BauTer-Auswertung „Je Woche“).
@@ -346,6 +348,8 @@ nur für Test-Adressen eintragen: Microsoft meldet nur an eingetragene Adressen 
 
 - BauTag: Größe von `Stahlwork/BauTag/_daten/bautag.json` beobachten (Berichte der letzten 120 Tage inkl. Unterschriften,
   wird bei jeder Änderung von allen Geräten ganz geladen). Ab etwa 2 MB die Unterschriften in eigene Dateien auslagern.
+- Idee: Zeitstrahl je BV – Konstruktion, Fertigung, Montage, Tagesberichte und Dokus eines BV auf einer Zeitachse (z. B. auf der
+  BV-Seite, für PL). Richtung passt, noch nicht beauftragt.
 - Idee: QR-Code je BV für Bauschild/Container (kleine PDF zum Ausdrucken); Scannen öffnet das BV direkt in der App
   (z. B. BauTag schreiben, BauDoc Fotos). Noch nicht beauftragt.
 

@@ -65,6 +65,22 @@ const { assert } = H;
   await open("kon", "#tabKonPlan");
   await check("BauKon", ".gantt.kon", ".g-month");
   await pg.screenshot({ path: H.OUT + "/plan-kon.png" });
+  { // Zuteilung nur mit vorhandenem BV (kein Freitext)
+    await pg.evaluate((a) => window.__quickCreateBV(a), { num: "26071", client: "Musterbau GmbH", place: "Talheim", geo: { place: "Talheim", lat: 48.5, lon: 8.6 } });
+    const n0 = await pg.evaluate(async () => (await import("/js/baukon.js")).list("zuteilungen").length);
+    await pg.click("#konNew"); await pg.waitForSelector(".mon-modal .site-in");
+    await pg.selectOption(".mon-modal .f-k", { index: 1 });
+    await pg.fill(".mon-modal .site-in", "Freitextbau");
+    await pg.click('.mon-modal .mon-modal-foot >> text="Anlegen"'); await pg.waitForTimeout(300);
+    const n1 = await pg.evaluate(async () => (await import("/js/baukon.js")).list("zuteilungen").length);
+    assert(n1 === n0 && await pg.locator(".mon-modal .site-in").count() === 1, "BauKon: Freitext ohne BV wird nicht angelegt, Fenster bleibt offen");
+    assert(/aus der Liste wählen/.test(await pg.textContent("body")), "BauKon: Hinweis BV wählen");
+    await pg.fill(".mon-modal .site-in", "26071"); await pg.waitForTimeout(200);
+    await pg.click('.mon-modal .site-list .place-opt[data-n="26071"]');
+    await pg.click('.mon-modal .mon-modal-foot >> text="Anlegen"'); await pg.waitForTimeout(300);
+    const z = await pg.evaluate(async () => (await import("/js/baukon.js")).list("zuteilungen").find((x) => x.bvNumber === "26071"));
+    assert(z && /Musterbau/.test(z.baustelle || ""), "BauKon: Zuteilung mit BV angelegt (" + (z && z.baustelle) + ")");
+  }
   await open("ter", "#tabTerPlan");
   await check("BauTer", ".tp", ".mon");
   { const gTop = await pg.$eval(".tp", (g) => g.getBoundingClientRect().top + window.scrollY); await pg.evaluate((y) => window.scrollTo(0, y), gTop + 200); await pg.waitForTimeout(200); await pg.screenshot({ path: H.OUT + "/plan-ter.png" }); }
