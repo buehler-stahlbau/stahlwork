@@ -3542,8 +3542,8 @@ function renderRightsCard(app) {
 let umzugRunning = false, umzugOpen = false;
 function renderUmzugCard(app) {
   const st = S.state;
-  // nur in der eigenen Ablage (Besitzer); in einer gemeinsamen Ablage nur, solange ein Umzug unterbrochen ist (Abbrechen)
-  if (!bvMod.isPc() || (od.getAblage() && !(st.umzug === "sperre" && st.rights && st.rights.admin))) return;
+  // nur in der eigenen Ablage (Besitzer): Sperre und Rechte-Datei kann seit 3.49.1 nur der Besitzer schreiben – auch Abbrechen
+  if (!bvMod.isPc() || od.getAblage()) return;
   const t = od.target.account();
   const gesperrt = st.umzug === "sperre";
   const open = gesperrt || umzugOpen;

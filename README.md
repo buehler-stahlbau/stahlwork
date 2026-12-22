@@ -280,8 +280,8 @@ geladene Archivjahre, Fotos/Vorschaubilder, wartende PDFs) und localStorage (Kon
   jedes Gerät wechselt selbst zur neuen Ablage, stellt die gespeicherten OneDrive-Kennungen anhand der Zuordnungsdatei
   (`mapId`, `{ format: "stahlwork-umzug", map: { alt: neu } }`) um und führt lokale Eingaben mit dem neuen Stand
   zusammen; ohne Freigabe der neuen Ablage erscheint „Zugang wird noch eingerichtet“. Die alte Ablage bleibt als Sicherung.
-- **Umzugswerkzeug** (seit 3.47, js/umzug.js): Einstellungen → Karte „Umzug in eine neue Ablage“ (PC; Besitzer der bisherigen
-  Ablage oder Admin). Konto der neuen Ablage verbinden (zweites Konto, wie das Besitzer-Konto), „Umzug starten“: Abgleich,
+- **Umzugswerkzeug** (seit 3.47, js/umzug.js): Einstellungen → Karte „Umzug in eine neue Ablage“ (PC; seit 3.49.5 nur der
+  Besitzer der bisherigen Ablage, mit dessen Konto angemeldet – auch Fortsetzen/Abbrechen, da nur er die Rechte-Datei schreiben kann). Konto der neuen Ablage verbinden (zweites Konto, wie das Besitzer-Konto), „Umzug starten“: Abgleich,
   Sperre, Ordnerbaum kopieren (über das Gerät), inzwischen Geändertes nachkopieren, Kennungen in allen .json ersetzen,
   `bv-<Ordner>.json` umbenennen, Rechte übernehmen (bisheriger Besitzer wird Admin mit seinen Modulen, Freigaben neu),
   Zuordnung als `_BV/umzug.json`, Zugriff auf den neuen Hauptordner (bzw. Rechte-Datei + `_BV` bei Ordner-Freigaben),

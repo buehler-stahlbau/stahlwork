@@ -32,7 +32,7 @@ const lc = (x) => String(x || "").toLowerCase();
 
 // Darf / kann dieses Gerät umziehen? -> null oder Grund
 export function blocker() {
-  if (od.getAblage() && !(S.state.rights && S.state.rights.admin)) return "Umziehen können nur der Besitzer der bisherigen Ablage und Admins.";
+  if (od.getAblage()) return "Umziehen kann nur der Besitzer der Ablage (mit dessen Konto in der App angemeldet).";
   const t = od.target.account();
   if (!t) return "Erst das Konto der neuen Ablage verbinden.";
   if (lc(t.username) === me()) return "Das Konto der neuen Ablage muss ein anderes sein.";

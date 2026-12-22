@@ -110,6 +110,19 @@ const tree = (rootId) => { const out = []; const walk = (id) => { for (const k o
   assert(sa.p && sa.p.remote && sa.p.remote.folderId === folderNew && (sa.p.docs || []).some((d) => d.title === "Rohbau OG"), "A: BV mit Doku in der neuen Ablage");
   await pa.click("#menuBtn"); await pa.click("#drawerSettings"); await pa.waitForSelector(".rights-card");
   assert(await pa.locator(".umzug-card").count() === 0, "Umzug-Karte weg (gemeinsame Ablage)");
+  // Admin in einer gemeinsamen Ablage: kein Umzug, auch nicht bei Sperre (Rechte-Datei schreibt nur der Besitzer)
+  const nrFile = H.findByPath("Stahlwork/rechte.json", "drv-neufirmatest");
+  const nr0 = nrFile.content.toString();
+  H.putFile(nrFile.parentId, "rechte.json", JSON.stringify({ ...JSON.parse(nr0), umzug: { state: "sperre" } }, null, 1), NEU);
+  await syncNow(pa);
+  await pa.click("#menuBtn"); await pa.click('#drawerBv [data-sparte="bv"]'); await pa.waitForTimeout(300);
+  await pa.click("#menuBtn"); await pa.click("#drawerSettings"); await pa.waitForSelector(".rights-card");
+  const blk = await pa.evaluate(async () => ({ st: (await import("/js/store.js")).S.state.umzug, why: (await import("/js/umzug.js")).blocker() }));
+  assert(blk.st === "sperre" && await pa.locator(".umzug-card").count() === 0, "Admin, gemeinsame Ablage, Sperre: keine Umzug-Karte (" + blk.st + ")");
+  assert(/nur der Besitzer/.test(blk.why || ""), "Admin, gemeinsame Ablage: Umzug gesperrt (" + blk.why + ")");
+  H.putFile(nrFile.parentId, "rechte.json", nr0, NEU);
+  await syncNow(pa);
+  assert(await pa.evaluate(async () => (await import("/js/store.js")).S.state.umzug) == null, "Sperre wieder weg");
 
   console.log("[B wechselt beim nächsten Abgleich, lokale Eingabe kommt mit]");
   await syncNow(pb); await syncNow(pb);
